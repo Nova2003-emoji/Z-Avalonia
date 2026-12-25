@@ -33,13 +33,13 @@ jobs:
       run:
         working-directory: zcode-gui-rs
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         if: runner.os == 'Windows'
         with:
           path: |
@@ -66,9 +66,9 @@ jobs:
       run:
         working-directory: zcode-avalonia
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
