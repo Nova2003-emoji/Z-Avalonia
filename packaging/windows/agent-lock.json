@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "depsRepo": "Nova2003-emoji/Z-Avalonia-Deps",
+  "upstreamRepo": "zai-org/ZCode",
+  "upstreamTag": "v4.0.0",
+  "upstreamCommit": "a4b4445141eb7d3b3e99eada9292775383bfc44e",
+  "nodeVersion": "v24.14.0",
+  "artifacts": {
+    "seaWinX64": {
+      "filename": "zcode-agent-sea-win-x64-v4.0.0.zip",
+      "size": 70734835,
+      "sha256": "863db63870a7f12235e72a77970b3bb98013d5f1d2c77abaf0979a2d671fc9a3",
+      "url": "https://github.com/Nova2003-emoji/Z-Avalonia-Deps/releases/download/v4.0.0/zcode-agent-sea-win-x64-v4.0.0.zip"
+    },
+    "bundle": {
+      "filename": "zcode-agent-bundle-v4.0.0.zip",
+      "size": 4586433,
+      "sha256": "f39405fc0c2cd84f6671b4f6298c0466cb776e0d766d60da99fe4f92018f0f89",
+      "url": "https://github.com/Nova2003-emoji/Z-Avalonia-Deps/releases/download/v4.0.0/zcode-agent-bundle-v4.0.0.zip"
+    },
+    "nodeWinX64": {
+      "filename": "node-runtime-win-x64-v24.14.0.zip",
+      "size": 33992697,
+      "sha256": "47bc61661f34ab0e850603c9991285e9f459f9426f149761beec6ed91c7af7cf",
+      "url": "https://github.com/Nova2003-emoji/Z-Avalonia-Deps/releases/download/v4.0.0/node-runtime-win-x64-v24.14.0.zip"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+name: Package Windows Installers
+
+run-name: "Windows Package · v${{ inputs.version }} (${{ inputs.variants }} / ${{ inputs.publish_mode }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+        type: string
+      variants:
+        description: "Installer variants to build"
+        required: true
+        default: "full,slim"
+        type: choice
+        options:
+          - "full,slim"
+          - "full"
+          - "slim"
+      publish_mode:
+        description: ".NET publish mode"
+        required: true
+        default: "aot"
+        type: choice
+        options:
+          - "aot"
+          - "self-contained"
+
+concurrency:
+  group: package-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package-win-x64:
+    name: Windows x64 Inno Setup (${{ inputs.variants }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            zcode-gui-rs/target
+          key: win-cargo-hostd-${{ hashFiles('zcode-gui-rs/Cargo.lock') }}
+          restore-keys: win-cargo-hostd-
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build Windows installers (Inno Setup)
+        shell: pwsh
+        run: |
+          .\scripts\package-windows.ps1 `
+            -Version "${{ inputs.version }}" `
+            -PublishMode "${{ inputs.publish_mode }}" `
+            -Variants "${{ inputs.variants }}"
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: zcode-avalonia-${{ inputs.version }}-win-x64-installers
+          path: |
+            dist/installers/*.exe
+            dist/installers/SHA256SUMS.txt
+          retention-days: 14
