@@ -1,0 +1,354 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shell="using:ZCode.ViewModels.Shell"
+             xmlns:settings="using:ZCode.ViewModels.Settings"
+             xmlns:views="using:ZCode.App.Views.Shell"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.PluginsWorkspaceView"
+             x:DataType="shell:MainViewModel"
+             Background="{DynamicResource BgCanvas}">
+  <UserControl.Styles>
+    <Style Selector="Border.resourceCard">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Border.resourceRow">
+      <Setter Property="Padding" Value="14,12"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.resourceRow:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Border.scopePill">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.segPill">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.segPill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.segPill.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.segPill.active">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Button.pill">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Button.primaryAction">
+      <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Button.subtleAction">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+    <Style Selector="Button.dangerAction">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StatusDanger}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+    <Style Selector="Button.ghostIcon">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.ghostIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Border.searchBox">
+      <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="9,0"/>
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="920" Margin="32,28,32,40" Spacing="18">
+      <StackPanel Spacing="4">
+        <TextBlock Text="扩展中心" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+        <TextBlock Text="{Binding Settings.Plugins.StatusText}" FontSize="12" Height="18" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMuted}"/>
+      </StackPanel>
+
+      <Grid ColumnDefinitions="Auto,*,240" ColumnSpacing="12" Height="36">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="scopePill">
+            <TextBlock Text="本机 · 用户" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+          </Border>
+          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtle}"/>
+          <Button Classes="segPill" Classes.active="{Binding Settings.Plugins.IsPluginsSubTab}" Command="{Binding Settings.Plugins.SelectSubTabCommand}" CommandParameter="plugins">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Text="插件"/>
+              <TextBlock Text="{Binding Settings.Plugins.TotalPluginCount}" Foreground="{DynamicResource TextMuted}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="segPill" Classes.active="{Binding Settings.Plugins.IsMcpSubTab}" Command="{Binding Settings.Plugins.SelectSubTabCommand}" CommandParameter="mcp">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Text="MCP"/>
+              <TextBlock Text="{Binding Settings.Mcp.InstalledCount}" Foreground="{DynamicResource TextMuted}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="segPill" Classes.active="{Binding Settings.Plugins.IsSkillsSubTab}" Command="{Binding Settings.Plugins.SelectSubTabCommand}" CommandParameter="skills">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Text="技能"/>
+              <TextBlock Text="{Binding Settings.Skills.Skills.Count}" Foreground="{DynamicResource TextMuted}"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="searchBox" Height="32" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+            <Panel Grid.Column="1" VerticalAlignment="Center">
+              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索插件..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Mcp.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsMcpSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Skills.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索技能..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}"/>
+            </Panel>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <StackPanel Spacing="14" IsVisible="{Binding Settings.Plugins.IsInstalledListVisible}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="已安装" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding Settings.Plugins.InstalledUserCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="ghostIcon" Command="{Binding Settings.Plugins.LoadCommand}" ToolTip.Tip="刷新插件列表">
+              <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+            </Button>
+            <Button Classes="pill" Command="{Binding Settings.Plugins.ToggleMarketplaceCommand}">
+              <TextBlock Text="浏览插件市场"/>
+            </Button>
+            <Button Classes="primaryAction" Command="{Binding Settings.Plugins.ToggleAddSourceCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="添加"/>
+                <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" Foreground="{DynamicResource PrimaryCtaFg}"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <Border Classes="resourceCard" Padding="14,12" IsVisible="{Binding Settings.Plugins.IsAddSourceOpen}">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding Settings.Plugins.MarketplaceSource, Mode=TwoWay}" PlaceholderText="输入市场来源 URL 或本地路径..." FontSize="12.5"/>
+            <Button Grid.Column="1" Classes="primaryAction" Content="添加市场" Command="{Binding Settings.Plugins.AddMarketplaceCommand}"/>
+            <Button Grid.Column="2" Classes="pill" Content="刷新市场" Command="{Binding Settings.Plugins.UpdateMarketplaceCommand}"/>
+          </Grid>
+        </Border>
+
+        <Border Classes="resourceCard">
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding Settings.Plugins.InstalledUserPlugins}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="settings:PluginRowViewModel">
+                  <Border Classes="resourceRow">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                      <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                        <controls:LucideIcon Data="{StaticResource IconPackage}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <TextBlock Text="{Binding Version}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="subtleAction" Content="更新" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UpdatePluginCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="dangerAction" Content="卸载" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UninstallPluginCommand}" CommandParameter="{Binding}"/>
+                        <ToggleSwitch Classes="sm" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ToggleEnabledCommand}" CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Padding="24,22" IsVisible="{Binding !Settings.Plugins.InstalledUserCount}">
+              <TextBlock Text="尚未安装用户插件，点击「浏览插件市场」发现并安装。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+          <TextBlock Text="内置" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock Text="{Binding Settings.Plugins.BuiltInCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+        </StackPanel>
+        <Border Classes="resourceCard" IsVisible="{Binding Settings.Plugins.BuiltInCount}">
+          <ItemsControl ItemsSource="{Binding Settings.Plugins.BuiltInPlugins}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="settings:PluginRowViewModel">
+                <Border Classes="resourceRow">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                      <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" Classes="sm" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ToggleEnabledCommand}" CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+
+      <StackPanel Spacing="16" IsVisible="{Binding Settings.Plugins.IsMarketplaceViewVisible}">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Button Grid.Column="0" Classes="pill" Command="{Binding Settings.Plugins.CloseMarketplaceCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="13" Height="13"/>
+              <TextBlock Text="返回已安装插件"/>
+            </StackPanel>
+          </Button>
+          <TextBlock Grid.Column="1" Text="{Binding Settings.Plugins.CapabilityText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <Button Grid.Column="2" Classes="ghostIcon" Command="{Binding Settings.Plugins.UpdateMarketplaceCommand}" ToolTip.Tip="刷新市场">
+            <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+          </Button>
+        </Grid>
+
+        <Border Classes="resourceCard">
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding Settings.Plugins.Available}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="settings:PluginStoreRowViewModel">
+                  <Border Classes="resourceRow">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                      <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                        <controls:LucideIcon Data="{StaticResource IconPackage}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <TextBlock Text="{Binding Version}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="primaryAction" Content="安装" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.InstallEntryCommand}" CommandParameter="{Binding}"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Padding="24,22" IsVisible="{Binding !Settings.Plugins.Available.Count}">
+              <TextBlock Text="暂无可安装插件，请先在下方添加市场来源。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="resourceCard" Padding="18,16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="市场来源" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <ListBox ItemsSource="{Binding Settings.Plugins.Marketplaces}" SelectedItem="{Binding Settings.Plugins.SelectedMarketplace, Mode=TwoWay}" MinHeight="100" MaxHeight="180" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="settings:MarketplaceRowViewModel">
+                  <StackPanel Spacing="1" Margin="4,4">
+                    <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" Text="{Binding Settings.Plugins.MarketplaceSource, Mode=TwoWay}" PlaceholderText="市场来源（URL 或本地路径）" FontSize="12"/>
+              <Button Grid.Column="1" Classes="subtleAction" Content="添加市场" Command="{Binding Settings.Plugins.AddMarketplaceCommand}"/>
+              <Button Grid.Column="2" Classes="dangerAction" Content="移除选中" Command="{Binding Settings.Plugins.RemoveMarketplaceCommand}"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <views:McpSectionView DataContext="{Binding Settings.Mcp}" ShowTopToolbar="False" IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.IsMcpSubTab}"/>
+
+      <Border Classes="resourceCard" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding Settings.Skills.FilteredSkills}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="settings:SkillRowViewModel">
+                <Border Classes="resourceRow">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                      <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" Classes="sm" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Skills.ToggleCommand}" CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Padding="24,22" IsVisible="{Binding !Settings.Skills.FilteredSkills.Count}">
+            <TextBlock Text="暂无匹配的技能。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ZCode.Controls</RootNamespace>
+    <AssemblyName>ZCode.Controls</AssemblyName>
+    <IsTrimmable>true</IsTrimmable>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Themes\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="TKCode.Arc" Version="1.3.4" />
+    <PackageReference Include="TKCode.Arc.StreamMark" Version="1.3.4" />
+    <PackageReference Include="TKCode.Arc.Markdown" Version="1.3.4" />
+    <PackageReference Include="TKCode.Arc.Highlighting" Version="1.3.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />
+    <ProjectReference Include="../ZCode.ViewModels/ZCode.ViewModels.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,829 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
+using ZCode.Domain.Rpc;
+
+namespace ZCode.ViewModels.Session;
+
+/// <summary>What one rendered transcript card represents (M7.2 product timeline).</summary>
+public enum TranscriptCardKind
+{
+    /// <summary>User message bubble (collapsible above 120px).</summary>
+    User,
+
+    /// <summary>Assistant answer body (Markdown + ZCodeBox rate footer).</summary>
+    Assistant,
+
+    /// <summary>Collapsed reasoning capsule (`思考过程 · 4.2s`).</summary>
+    Thinking,
+
+    /// <summary>One Edit / Bash / MCP tool call summary card.</summary>
+    Tool,
+
+    /// <summary>One-line aggregate of a consecutive read-only/search tool run.</summary>
+    ToolGroup,
+
+    /// <summary>Compaction divider (`128.4k → 41.7k · 3.2s`).</summary>
+    Compression,
+
+    /// <summary>Any other system line.</summary>
+    System,
+}
+
+/// <summary>One colored diff row inside an expanded Edit card.</summary>
+public sealed record TranscriptDiffLine(string Text, bool IsAdded, bool IsRemoved, bool IsHeader)
+{
+    /// <summary>Unchanged context line (no tinted background).</summary>
+    public bool IsPlain => !IsAdded && !IsRemoved && !IsHeader;
+
+    public bool IsHeaderRow => IsHeader;
+}
+
+/// <summary>One source row inside an expanded read-only tool group.</summary>
+public sealed record TranscriptToolRow(string Name, string Detail);
+
+/// <summary>
+/// One card in the conversation timeline. Reused across streaming flushes by <see cref="Key"/>, so
+/// a running answer mutates in place instead of recreating the visual tree.
+/// </summary>
+public sealed partial class TranscriptCardViewModel : ObservableObject
+{
+    public const double CollapsedUserHeight = 120;
+    public const int UserCollapseChars = 280;
+
+    public TranscriptCardViewModel(string key, TranscriptCardKind kind, string partId, long rowId,
+        string? turnId = null)
+    {
+        Key = key;
+        Kind = kind;
+        PartId = partId;
+        RowId = rowId;
+        TurnId = turnId;
+    }
+
+    /// <summary>Stable identity across flushes (`partId#suffix`).</summary>
+    public string Key { get; }
+
+    public TranscriptCardKind Kind { get; }
+
+    public string PartId { get; }
+
+    /// <summary>Absolute transcript row id of the first source row (checkpoint target).</summary>
+    public long RowId { get; }
+
+    public string? TurnId { get; }
+
+    public bool IsUser => Kind == TranscriptCardKind.User;
+
+    public bool IsAssistant => Kind == TranscriptCardKind.Assistant;
+
+    public bool IsThinking => Kind == TranscriptCardKind.Thinking;
+
+    public bool IsTool => Kind == TranscriptCardKind.Tool;
+
+    public bool IsToolGroup => Kind == TranscriptCardKind.ToolGroup;
+
+    public bool IsCompression => Kind == TranscriptCardKind.Compression;
+
+    public bool IsSystem => Kind == TranscriptCardKind.System;
+
+    [ObservableProperty]
+    private string _text = string.Empty;
+
+    /// <summary>Markdown body for assistant cards (same value as <see cref="Text"/>).</summary>
+    [ObservableProperty]
+    private string _markdown = string.Empty;
+
+    [ObservableProperty]
+    private string _title = string.Empty;
+
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    [ObservableProperty]
+    private string _meta = string.Empty;
+
+    [ObservableProperty]
+    private string _toolName = string.Empty;
+
+    [ObservableProperty]
+    private string _toolIcon = "◈";
+
+    [ObservableProperty]
+    private bool _hasError;
+
+    [ObservableProperty]
+    private bool _isStreaming;
+
+    [ObservableProperty]
+    private string _diffBadge = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasDiff;
+
+    [ObservableProperty]
+    private bool _isExpanded;
+
+    [ObservableProperty]
+    private string? _rateSummary;
+
+    [ObservableProperty]
+    private bool _isSearchMatch;
+
+    [ObservableProperty]
+    private bool _isActiveSearchMatch;
+
+    public ObservableCollection<TranscriptDiffLine> DiffLines { get; } = [];
+
+    public ObservableCollection<TranscriptToolRow> GroupRows { get; } = [];
+
+    public bool HasRateSummary => !string.IsNullOrWhiteSpace(RateSummary);
+
+    public bool HasMeta => !string.IsNullOrWhiteSpace(Meta);
+
+    public bool HasText => Text.Length > 0;
+
+    /// <summary>True when a user bubble exceeds the 120px reading budget.</summary>
+    public bool CanCollapse => IsUser &&
+        (Text.Length > UserCollapseChars || CountLines(Text) > 5);
+
+    public bool IsBodyVisible => !(IsUser && CanCollapse && !IsExpanded);
+
+    public double UserBodyMaxHeight => IsBodyVisible ? double.PositiveInfinity : CollapsedUserHeight;
+
+    public string ExpandLabel => IsExpanded ? "收起" : "展开";
+
+    public string ExpandGlyph => IsExpanded ? "⌃" : "⌄";
+
+    /// <summary>Assistant footer (rate line + soft actions) hides while the answer streams.</summary>
+    public bool ShowFooter => !IsStreaming;
+
+    public bool IsSuccess => !HasError;
+
+    /// <summary>Tool bodies are truncated before they reach the visual tree.</summary>
+    public string PreviewText => Text.Length <= 2400 ? Text : Text[..2400] + "\n…";
+
+    public string GroupSummary => Summary;
+
+    partial void OnTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasText));
+        OnPropertyChanged(nameof(CanCollapse));
+        OnPropertyChanged(nameof(IsBodyVisible));
+        OnPropertyChanged(nameof(UserBodyMaxHeight));
+        OnPropertyChanged(nameof(PreviewText));
+    }
+
+    partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(GroupSummary));
+
+    partial void OnMetaChanged(string value) => OnPropertyChanged(nameof(HasMeta));
+
+    partial void OnRateSummaryChanged(string? value) => OnPropertyChanged(nameof(HasRateSummary));
+
+    partial void OnIsStreamingChanged(bool value) => OnPropertyChanged(nameof(ShowFooter));
+
+    partial void OnHasErrorChanged(bool value) => OnPropertyChanged(nameof(IsSuccess));
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsBodyVisible));
+        OnPropertyChanged(nameof(UserBodyMaxHeight));
+        OnPropertyChanged(nameof(ExpandLabel));
+        OnPropertyChanged(nameof(ExpandGlyph));
+    }
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
+
+    /// <summary>Plain text this card contributes to copy/export actions.</summary>
+    public string CopyText => IsThinking
+        ? $"思考过程（{Meta}）\n{Text}"
+        : Text;
+
+    internal void SetRateSummary(string? summary) => RateSummary = summary;
+
+    /// <summary>Apply a freshly parsed draft without touching the visual values that did not change.</summary>
+    internal void Apply(TranscriptCardDraft draft)
+    {
+        Title = draft.Title;
+        Summary = draft.Summary;
+        Meta = draft.Meta;
+        ToolName = draft.ToolName;
+        ToolIcon = draft.ToolIcon;
+        HasError = draft.HasError;
+        IsStreaming = draft.IsStreaming;
+        DiffBadge = draft.DiffBadge;
+        HasDiff = draft.HasDiff;
+        Text = draft.Text;
+        if (IsAssistant) Markdown = draft.Text;
+        SyncLines(DiffLines, draft.Lines);
+        SyncRows(GroupRows, draft.Rows);
+    }
+
+    private static void SyncLines(ObservableCollection<TranscriptDiffLine> target,
+        IReadOnlyList<TranscriptDiffLine> source)
+    {
+        var same = target.Count == source.Count;
+        for (var i = 0; same && i < source.Count; i++) same = target[i] == source[i];
+        if (same) return;
+        target.Clear();
+        foreach (var line in source) target.Add(line);
+    }
+
+    private static void SyncRows(ObservableCollection<TranscriptToolRow> target,
+        IReadOnlyList<TranscriptToolRow> source)
+    {
+        var same = target.Count == source.Count;
+        for (var i = 0; same && i < source.Count; i++) same = target[i] == source[i];
+        if (same) return;
+        target.Clear();
+        foreach (var row in source) target.Add(row);
+    }
+
+    private static int CountLines(string text)
+    {
+        var lines = 1;
+        foreach (var ch in text)
+        {
+            if (ch == '\n') lines++;
+        }
+
+        return lines;
+    }
+}
+
+/// <summary>Parsed card payload before it is bound to a reusable <see cref="TranscriptCardViewModel"/>.</summary>
+public sealed record TranscriptCardDraft(
+    string Key,
+    TranscriptCardKind Kind,
+    string PartId,
+    long RowId,
+    string? TurnId,
+    string Text,
+    string Title,
+    string Summary,
+    string Meta,
+    string ToolName,
+    string ToolIcon,
+    bool HasError,
+    bool IsStreaming,
+    string DiffBadge = "",
+    bool HasDiff = false,
+    IReadOnlyList<TranscriptDiffLine>? DiffLines = null,
+    IReadOnlyList<TranscriptToolRow>? GroupRows = null,
+    bool ReadOnly = false)
+{
+    public IReadOnlyList<TranscriptDiffLine> Lines => DiffLines ?? [];
+
+    public IReadOnlyList<TranscriptToolRow> Rows => GroupRows ?? [];
+}
+
+/// <summary>
+/// Turns the UTF-8 transcript rows into the M7.2 card timeline. Pure model (no Avalonia): the shell
+/// binds these cards into StreamMark's virtualized <c>TranscriptView</c>, and every visual rule
+/// (thinking capsule, tool aggregation, user collapse, compaction divider) is unit-testable here.
+/// </summary>
+public sealed partial class TranscriptCardsViewModel : ObservableObject
+{
+    private readonly Dictionary<string, TranscriptCardViewModel> _byKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CachedRow> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _rateByTurn = new(StringComparer.Ordinal);
+    private IReadOnlyList<ModelDescriptor>? _modelCatalog;
+
+    public void SetModelCatalog(IReadOnlyList<ModelDescriptor>? catalog) => _modelCatalog = catalog;
+
+    private sealed record CachedRow(string Text, TranscriptRole Role, string? ToolName, string? Kind,
+        bool IsStreaming, IReadOnlyList<TranscriptCardDraft> Drafts);
+
+    public ObservableCollection<TranscriptCardViewModel> Cards { get; } = [];
+
+    /// <summary>Raised after every sync so the renderer can patch its virtualized entries.</summary>
+    public event Action? Changed;
+
+    public int CardCount => Cards.Count;
+
+    public int TotalChars { get; private set; }
+
+    /// <summary>Cards of the newest assistant answer (footer/rate line targets).</summary>
+    public TranscriptCardViewModel? LastAssistant =>
+        Cards.LastOrDefault(card => card.IsAssistant);
+
+    /// <summary>Replace the timeline from a resident transcript window.</summary>
+    public void Sync(IReadOnlyList<TranscriptMessage> rows, int windowStart)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        var drafts = new List<TranscriptCardDraft>(rows.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var totalChars = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (string.IsNullOrEmpty(row.PartId)) continue;
+            if (!seen.Add(row.PartId)) continue;
+            drafts.AddRange(DraftsFor(row, windowStart + i));
+            totalChars += row.Text.Length;
+        }
+
+        TotalChars = totalChars;
+
+        // Aggregate consecutive read-only tool drafts into one compact line.
+        var normalized = AggregateReadOnlyTools(drafts);
+
+        var next = new List<TranscriptCardViewModel>(normalized.Count);
+        foreach (var draft in normalized)
+        {
+            if (!_byKey.TryGetValue(draft.Key, out var card))
+            {
+                card = new TranscriptCardViewModel(draft.Key, draft.Kind, draft.PartId, draft.RowId,
+                    draft.TurnId);
+                _byKey[draft.Key] = card;
+            }
+
+            card.Apply(draft);
+            if (card.IsAssistant && card.TurnId is { Length: > 0 } turn &&
+                _rateByTurn.TryGetValue(turn, out var rate))
+            {
+                card.SetRateSummary(rate);
+            }
+
+            next.Add(card);
+        }
+
+        // Drop cards (and parsed drafts) that left the window: a long session must not grow the
+        // side caches while the resident window stays capped at 300 rows.
+        var keepParts = seen;
+        var keepKeys = new HashSet<string>(next.Select(card => card.Key), StringComparer.Ordinal);
+        if (_byKey.Count != keepKeys.Count)
+        {
+            foreach (var stale in _byKey.Keys.Where(key => !keepKeys.Contains(key)).ToArray())
+            {
+                _byKey.Remove(stale);
+            }
+        }
+
+        if (_cache.Count > keepParts.Count)
+        {
+            foreach (var stale in _cache.Keys.Where(key => !keepParts.Contains(key)).ToArray())
+            {
+                _cache.Remove(stale);
+            }
+        }
+
+        if (_rateByTurn.Count > 120)
+        {
+            foreach (var stale in _rateByTurn.Keys.Take(_rateByTurn.Count - 120).ToArray())
+            {
+                _rateByTurn.Remove(stale);
+            }
+        }
+
+        ApplyCollectionOrder(next);
+        OnPropertyChanged(nameof(CardCount));
+        Changed?.Invoke();
+    }
+
+    /// <summary>Attach a turn's rate summary to its assistant card (or the running answer).</summary>
+    public void ApplyTurnMetrics(TurnMetricsDto metrics)
+    {
+        ArgumentNullException.ThrowIfNull(metrics);
+        var rate = string.IsNullOrWhiteSpace(metrics.RateSummary)
+            ? TranscriptRowViewModel.FormatTurnRateSummary(metrics, _modelCatalog)
+            : ModelDisplayFormatter.FormatRateSummary(metrics.RateSummary, _modelCatalog);
+        if (!string.IsNullOrEmpty(metrics.TurnId)) _rateByTurn[metrics.TurnId] = rate;
+
+        var target = (!string.IsNullOrEmpty(metrics.TurnId)
+                         ? Cards.LastOrDefault(card => card.IsAssistant && card.TurnId == metrics.TurnId)
+                         : null)
+                     ?? (metrics.IsRunning
+                         ? Cards.LastOrDefault(card => card.IsAssistant && card.IsStreaming)
+                         : null);
+        target?.SetRateSummary(rate);
+    }
+
+    /// <summary>Seed the cards after <c>session.turnMetrics</c> returns the recent turn history.</summary>
+    public void ApplyTurnMetrics(IEnumerable<TurnMetricsDto> history)
+    {
+        foreach (var metrics in history) ApplyTurnMetrics(metrics);
+    }
+
+    public void Clear()
+    {
+        _cache.Clear();
+        _byKey.Clear();
+        _rateByTurn.Clear();
+        TotalChars = 0;
+        Cards.Clear();
+        Changed?.Invoke();
+    }
+
+    private void ApplyCollectionOrder(IReadOnlyList<TranscriptCardViewModel> next)
+    {
+        var prefix = 0;
+        while (prefix < Cards.Count && prefix < next.Count &&
+               string.Equals(Cards[prefix].Key, next[prefix].Key, StringComparison.Ordinal))
+        {
+            prefix++;
+        }
+
+        var suffix = 0;
+        while (suffix < Cards.Count - prefix && suffix < next.Count - prefix &&
+               string.Equals(Cards[Cards.Count - 1 - suffix].Key, next[next.Count - 1 - suffix].Key,
+                   StringComparison.Ordinal))
+        {
+            suffix++;
+        }
+
+        // Remove the middle slice [prefix, Cards.Count - suffix), then insert the new middle.
+        for (var i = Cards.Count - suffix - 1; i >= prefix; i--) Cards.RemoveAt(i);
+        for (var i = prefix; i < next.Count - suffix; i++) Cards.Insert(i, next[i]);
+    }
+
+    private IReadOnlyList<TranscriptCardDraft> DraftsFor(TranscriptMessage row, long rowId)
+    {
+        if (_cache.TryGetValue(row.PartId, out var cached) &&
+            string.Equals(cached.Text, row.Text, StringComparison.Ordinal) &&
+            cached.Role == row.Role &&
+            string.Equals(cached.ToolName, row.ToolName, StringComparison.Ordinal) &&
+            string.Equals(cached.Kind, row.Kind, StringComparison.Ordinal) &&
+            cached.IsStreaming == row.IsStreaming)
+        {
+            return cached.Drafts.Select(draft => draft with { RowId = rowId, TurnId = row.TurnId, IsStreaming = row.IsStreaming }).ToArray();
+        }
+
+        var drafts = Parse(row, rowId);
+        _cache[row.PartId] = new CachedRow(row.Text, row.Role, row.ToolName, row.Kind, row.IsStreaming, drafts);
+        return drafts;
+    }
+
+    private static List<TranscriptCardDraft> Parse(TranscriptMessage row, long rowId)
+    {
+        var list = new List<TranscriptCardDraft>(2);
+        switch (row.Role)
+        {
+            case TranscriptRole.User:
+                list.Add(new TranscriptCardDraft(
+                    row.PartId + "#user", TranscriptCardKind.User, row.PartId, rowId, row.TurnId,
+                    row.Text, "你", string.Empty, string.Empty, string.Empty, "◉", false,
+                    row.IsStreaming));
+                break;
+
+            case TranscriptRole.Tool:
+                list.Add(ToolDraft(row, rowId));
+                break;
+
+            case TranscriptRole.System:
+                if (string.IsNullOrWhiteSpace(row.Text)) break;
+                list.Add(IsCompaction(row.Text)
+                    ? CompressionDraft(row, rowId)
+                    : new TranscriptCardDraft(
+                        row.PartId + "#system", TranscriptCardKind.System, row.PartId, rowId, row.TurnId,
+                        row.Text, "系统", FirstLine(row.Text), string.Empty, string.Empty, "⚙", false,
+                        row.IsStreaming));
+                break;
+
+            default:
+                var isReasoning = string.Equals(row.Kind, "reasoning", StringComparison.OrdinalIgnoreCase);
+                var thinking = ThinkingParser.Split(row.Text);
+                if (thinking.HasThinking || isReasoning)
+                {
+                    list.Add(new TranscriptCardDraft(
+                        row.PartId + "#thinking", TranscriptCardKind.Thinking, row.PartId, rowId,
+                        row.TurnId,
+                        thinking.HasThinking ? thinking.Thinking : row.Text.Trim(),
+                        "思考过程", string.Empty, thinking.HasThinking ? thinking.DurationLabel : string.Empty,
+                        string.Empty, "🧠", false, row.IsStreaming));
+                }
+
+                if (!isReasoning && !string.IsNullOrWhiteSpace(thinking.Body))
+                {
+                    list.Add(new TranscriptCardDraft(
+                        row.PartId + "#assistant", TranscriptCardKind.Assistant, row.PartId, rowId,
+                        row.TurnId, thinking.Body, "回答", string.Empty, string.Empty, string.Empty, "◆",
+                        false, row.IsStreaming));
+                }
+
+                break;
+        }
+
+        return list;
+    }
+
+    private static TranscriptCardDraft ToolDraft(TranscriptMessage row, long rowId)
+    {
+        var name = ShortToolName(row.ToolName);
+        var icon = ToolIconFor(name);
+        var summary = ToolSummary(name, row.Text);
+        var (added, removed) = DiffStats(row.Text);
+        // Only diff-capable tools (or an explicit unified diff body) get the +N -M badge; a shell
+        // command's own flags must never look like a file change.
+        var hasDiff = (name is "Edit" or "Write" or "Patch" or "ApplyPatch" ||
+                       row.Text.Contains("diff --git", StringComparison.Ordinal) ||
+                       row.Text.Contains("\n@@ ", StringComparison.Ordinal)) &&
+                      (added > 0 || removed > 0);
+        var error = LooksLikeError(row.Text);
+        var readOnly = IsReadOnlyTool(name);
+        return new TranscriptCardDraft(
+            row.PartId + "#tool", TranscriptCardKind.Tool, row.PartId, rowId, row.TurnId,
+            row.Text, name, summary, ContentLengthLabel(row.Text), name, icon, error, row.IsStreaming,
+            hasDiff ? $"+{added} -{removed}" : string.Empty, hasDiff,
+            hasDiff ? DiffLines(row.Text) : null, null, readOnly);
+    }
+
+    private static TranscriptCardDraft CompressionDraft(TranscriptMessage row, long rowId)
+    {
+        var (before, after, duration) = CompactionParser.Parse(row.Text);
+        var meta = string.IsNullOrEmpty(before)
+            ? duration
+            : $"{before} → {after}" + (string.IsNullOrEmpty(duration) ? string.Empty : $" · {duration}");
+        return new TranscriptCardDraft(
+            row.PartId + "#compaction", TranscriptCardKind.Compression, row.PartId, rowId, row.TurnId,
+            row.Text, "上下文已压缩", "上下文已压缩", meta, string.Empty, "⇣", false, row.IsStreaming);
+    }
+
+    private static List<TranscriptCardDraft> AggregateReadOnlyTools(List<TranscriptCardDraft> drafts)
+    {
+        var result = new List<TranscriptCardDraft>(drafts.Count);
+        for (var i = 0; i < drafts.Count; i++)
+        {
+            var draft = drafts[i];
+            if (draft.Kind != TranscriptCardKind.Tool || !draft.ReadOnly)
+            {
+                result.Add(draft);
+                continue;
+            }
+
+            var end = i;
+            while (end + 1 < drafts.Count &&
+                   drafts[end + 1].Kind == TranscriptCardKind.Tool &&
+                   drafts[end + 1].ReadOnly)
+            {
+                end++;
+            }
+
+            var count = end - i + 1;
+            if (count == 1)
+            {
+                result.Add(draft);
+                i = end;
+                continue;
+            }
+
+            var run = drafts.GetRange(i, count);
+            var files = 0;
+            var searches = 0;
+            var rows = new List<TranscriptToolRow>(count);
+            foreach (var tool in run)
+            {
+                var name = tool.ToolName;
+                if (IsSearchTool(name)) searches++;
+                else files += CountPathLines(tool.Text);
+                rows.Add(new TranscriptToolRow(name, tool.Summary));
+            }
+
+            var parts = new List<string>(2);
+            if (files > 0) parts.Add($"探索了 {files} 个文件");
+            if (searches > 0) parts.Add($"{searches} 次搜索");
+            if (parts.Count == 0) parts.Add($"{count} 次只读调用");
+
+            var key = run[0].PartId + "#toolgroup";
+            result.Add(new TranscriptCardDraft(
+                key, TranscriptCardKind.ToolGroup, run[0].PartId, run[0].RowId, run[0].TurnId,
+                string.Join("\n", run.Select(tool => tool.Text)), string.Join(" · ", parts),
+                string.Join(" · ", parts),
+                $"{count} 次", string.Empty, "⌕", run.Any(tool => tool.HasError), run.Any(tool => tool.IsStreaming),
+                string.Empty, false, null, rows));
+            i = end;
+        }
+
+        return result;
+    }
+
+    private static bool IsCompaction(string text) =>
+        text.Contains("compaction", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("compacted", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("压缩", StringComparison.Ordinal);
+
+    private static bool IsSearchTool(string name) => name is
+        "Search" or "Grep" or "WebSearch" or "WebFetch" or "Find" or "Glob" or "List" or "LS";
+
+    private static bool IsReadOnlyTool(string name) => name is
+        "Read" or "View" or "Open" or "Search" or "Grep" or "WebSearch" or "WebFetch" or "Find" or
+        "Glob" or "List" or "LS" or "TodoRead";
+
+    private static string ShortToolName(string? toolName)
+    {
+        if (string.IsNullOrWhiteSpace(toolName)) return "tool";
+        var name = toolName.Trim();
+        if (name.StartsWith("mcp__", StringComparison.Ordinal))
+        {
+            var parts = name.Split("__", StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 3) return parts[^1];
+        }
+
+        return name;
+    }
+
+    private static string ToolIconFor(string name) => name switch
+    {
+        "Read" or "View" or "Open" => "▤",
+        "Edit" or "Write" or "Patch" or "ApplyPatch" => "✎",
+        "Shell" or "Bash" or "Execute" or "Terminal" => "›_",
+        "Search" or "Grep" or "WebSearch" or "WebFetch" or "Find" or "Glob" or "List" or "LS" => "⌕",
+        _ => "◈",
+    };
+
+    private static string ToolSummary(string name, string text)
+    {
+        var first = FirstLine(text);
+        if (first.StartsWith("$ ", StringComparison.Ordinal)) first = first[2..];
+        if (name is "Read" or "View" or "Open" or "Glob" or "List" or "LS")
+        {
+            var fileCount = Regex.Match(text, @"(\d+)\s+files?", RegexOptions.IgnoreCase);
+            if (fileCount.Success) first = $"{fileCount.Groups[1].Value} 个文件";
+            else if (CountPathLines(text) > 1) first = $"{CountPathLines(text)} 个文件";
+        }
+        return first.Length <= 110 ? first : first[..110] + "…";
+    }
+
+    private static string ContentLengthLabel(string text) =>
+        text.Length >= 1024 ? $"{text.Length / 1024.0:0.#} KB" : $"{text.Length} B";
+
+    private static bool LooksLikeError(string text) =>
+        text.Contains("\"isError\":true", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("error:", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("权限被拒绝", StringComparison.Ordinal);
+
+    private static int CountPathLines(string text)
+    {
+        var count = 0;
+        foreach (var line in text.Split('\n'))
+        {
+            var value = line.Trim();
+            if (value.Length == 0 || value.StartsWith('—') || value.StartsWith('>') ||
+                value.StartsWith('$')) continue;
+            if (value.Contains('/') || value.Contains('\\')) count++;
+        }
+
+        return count == 0 ? 1 : count;
+    }
+
+    private static (int Added, int Removed) DiffStats(string text)
+    {
+        var added = 0;
+        var removed = 0;
+        foreach (var line in text.Split('\n'))
+        {
+            if (line.StartsWith("+++", StringComparison.Ordinal) ||
+                line.StartsWith("---", StringComparison.Ordinal)) continue;
+            if (line.StartsWith('+')) added++;
+            else if (line.StartsWith('-')) removed++;
+        }
+
+        return (added, removed);
+    }
+
+    private static IReadOnlyList<TranscriptDiffLine> DiffLines(string text)
+    {
+        var lines = new List<TranscriptDiffLine>();
+        foreach (var line in text.Split('\n'))
+        {
+            if (lines.Count >= 300) break;
+            if (line.StartsWith("+++", StringComparison.Ordinal) ||
+                line.StartsWith("---", StringComparison.Ordinal) ||
+                line.StartsWith("diff --git", StringComparison.Ordinal) ||
+                line.StartsWith("@@", StringComparison.Ordinal))
+            {
+                lines.Add(new TranscriptDiffLine(line, false, false, true));
+            }
+            else if (line.StartsWith('+'))
+            {
+                lines.Add(new TranscriptDiffLine(line, true, false, false));
+            }
+            else if (line.StartsWith('-'))
+            {
+                lines.Add(new TranscriptDiffLine(line, false, true, false));
+            }
+            else
+            {
+                lines.Add(new TranscriptDiffLine(line, false, false, false));
+            }
+        }
+
+        return lines;
+    }
+
+    private static string FirstLine(string text)
+    {
+        var index = text.IndexOf('\n');
+        return (index < 0 ? text : text[..index]).Trim();
+    }
+}
+
+/// <summary>
+/// Splits the agent's leading `&gt; 🧠 Thinking · 7s` blockquote from the answer body so the shell can
+/// render it as a collapsed reasoning capsule.
+/// </summary>
+public static class ThinkingParser
+{
+    public sealed record Result(bool HasThinking, string Thinking, string Body, string DurationLabel);
+
+    public static Result Split(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return new Result(false, string.Empty, string.Empty, string.Empty);
+
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var index = 0;
+        while (index < lines.Length && lines[index].Trim().Length == 0) index++;
+        if (index >= lines.Length || !lines[index].TrimStart().StartsWith('>'))
+        {
+            return new Result(false, string.Empty, text, string.Empty);
+        }
+
+        var header = lines[index].TrimStart().TrimStart('>').Trim();
+        if (!header.Contains("thinking", StringComparison.OrdinalIgnoreCase) &&
+            !header.Contains("思考", StringComparison.Ordinal) &&
+            !header.Contains("reasoning", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Result(false, string.Empty, text, string.Empty);
+        }
+
+        var builder = new StringBuilder();
+        var cursor = index;
+        while (cursor < lines.Length)
+        {
+            var line = lines[cursor];
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith('>'))
+            {
+                var content = trimmed.TrimStart('>');
+                if (content.StartsWith(' ')) content = content[1..];
+                if (builder.Length > 0) builder.Append('\n');
+                builder.Append(content);
+                cursor++;
+                continue;
+            }
+
+            if (trimmed.Length == 0 && cursor + 1 < lines.Length &&
+                lines[cursor + 1].TrimStart().StartsWith('>'))
+            {
+                cursor++;
+                continue;
+            }
+
+            break;
+        }
+
+        // Drop the "Thinking · Ns" header line itself from the reasoning body.
+        var body = builder.ToString();
+        var firstBreak = body.IndexOf('\n');
+        if (firstBreak >= 0 && IsHeaderLine(body[..firstBreak])) body = body[(firstBreak + 1)..];
+        else if (IsHeaderLine(body)) body = string.Empty;
+
+        var rest = string.Join('\n', lines[cursor..]).TrimStart('\n');
+        var duration = ExtractDuration(header);
+        return new Result(true, body.Trim(), rest, duration);
+    }
+
+    private static bool IsHeaderLine(string line) =>
+        line.Contains("thinking", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("思考", StringComparison.Ordinal) ||
+        line.Contains("reasoning", StringComparison.OrdinalIgnoreCase);
+
+    private static string ExtractDuration(string header)
+    {
+        var match = Regex.Match(header, @"(\d+(?:\.\d+)?)\s*(ms|s|秒)");
+        if (!match.Success) return string.Empty;
+        var unit = match.Groups[2].Value;
+        return unit == "ms" ? $"{match.Groups[1].Value}ms" : $"{match.Groups[1].Value}s";
+    }
+}
+
+/// <summary>Parses the compaction divider numbers (`before → after · duration`).</summary>
+public static class CompactionParser
+{
+    public sealed record Result(string Before, string After, string Duration);
+
+    public static (string Before, string After, string Duration) Parse(string text)
+    {
+        var arrow = Regex.Match(text,
+            @"([\d.,]+\s*[kKmM千]?)\s*(?:→|->|=>|至)\s*([\d.,]+\s*[kKmM千]?)");
+        var duration = Regex.Match(text, @"(\d+(?:\.\d+)?)\s*(ms|s|秒)");
+        var durationLabel = duration.Success
+            ? duration.Groups[2].Value == "ms"
+                ? $"{duration.Groups[1].Value}ms"
+                : $"{duration.Groups[1].Value}s"
+            : string.Empty;
+        return arrow.Success
+            ? (Compact(arrow.Groups[1].Value), Compact(arrow.Groups[2].Value), durationLabel)
+            : (string.Empty, string.Empty, durationLabel);
+    }
+
+    private static string Compact(string value) =>
+        value.Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Replace("千", "k", StringComparison.Ordinal);
+}

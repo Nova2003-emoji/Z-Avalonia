@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ZCode.Services</RootNamespace>
+    <AssemblyName>ZCode.Services</AssemblyName>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />
+    <ProjectReference Include="../ZCode.Rpc/ZCode.Rpc.csproj" />
+  </ItemGroup>
+</Project>

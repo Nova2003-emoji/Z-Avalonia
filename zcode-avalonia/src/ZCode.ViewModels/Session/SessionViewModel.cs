@@ -1,0 +1,728 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using ZCode.Domain.Models;
+using ZCode.Domain.Rpc;
+using ZCode.Services;
+using ZCode.ViewModels.Shell;
+
+namespace ZCode.ViewModels.Session;
+
+public enum TranscriptUpdateKind
+{
+    /// <summary>Whole document replaced (session switch, initial load, page-up refresh).</summary>
+    Reset,
+
+    /// <summary>Tail append: one merged delta batch (or a formatted local user message).</summary>
+    Append,
+}
+
+/// <summary>What the view should do with the transcript renderer.</summary>
+public sealed record TranscriptUpdate(
+    TranscriptUpdateKind Kind,
+    string? PartId,
+    string? Text,
+    string? Markdown,
+    RowsRange Range,
+    int TotalRows,
+    bool HasMoreBefore,
+    bool NewDocument);
+
+/// <summary>
+/// Session transcript with a bounded resident window.
+/// <para>
+/// Window rules (architecture §6.3 "历史页分页加载"):
+/// initial load = last <see cref="PageSize"/> rows; scrolling up fetches <c>rowsRange</c> pages on demand;
+/// at most <see cref="MaxResidentRows"/> rows stay resident, so a 1000-row session never holds 1000
+/// Markdown entries (the Phase 1 memory spike showed the per-session cost is the whole point).
+/// </para>
+/// </summary>
+public sealed partial class SessionViewModel : ObservableObject, IDisposable
+{
+    public const int DefaultPageSize = 200;
+    public const int DefaultMaxResidentRows = 300;
+    public const int DefaultCoalesceMs = 33;
+
+    private readonly ISessionService _sessions;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly TranscriptDocument _document;
+    private readonly StreamingCoalescer _coalescer = new();
+    private readonly bool _autoFlush;
+    private readonly int _coalesceMs;
+    private readonly List<PendingUserRow> _pendingUserRows = [];
+    private readonly Dictionary<string, string> _attachmentNotes = new(StringComparer.Ordinal);
+
+    private string _frameLogEpoch = string.Empty;
+    private long _nextFrameSeq = -1;
+    private int _resyncing;
+
+    private sealed record PendingUserRow(string PartId, string? TurnId, string Text);
+
+    private Timer? _flushTimer;
+    private int _flushScheduled;
+    private int _disposed;
+    private bool _turnActive;
+    private bool _turnEnded;
+    private long _lastFlushTicks;
+
+    [ObservableProperty]
+    private string? _sessionId;
+
+    [ObservableProperty]
+    private string _title = string.Empty;
+
+    /// <summary>Human-facing session title; hides empty or <c>sess_…</c> placeholder IDs.</summary>
+    public string DisplayTitle =>
+        TaskItemViewModel.IsPlaceholderTitle(Title, SessionId) ? "新会话" : Title;
+
+    partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(DisplayTitle));
+
+
+    [ObservableProperty]
+    private string _workspacePath = string.Empty;
+
+    [ObservableProperty]
+    private string _model = string.Empty;
+
+    [ObservableProperty]
+    private string _mode = string.Empty;
+
+    [ObservableProperty]
+    private bool _isStreaming;
+
+    [ObservableProperty]
+    private bool _isLoading;
+
+    [ObservableProperty]
+    private bool _isLoadingOlder;
+
+    [ObservableProperty]
+    private int _droppedLiveDeltas;
+
+    /// <summary>M7.2 card timeline rendered by the shell's virtualized transcript view.</summary>
+    public TranscriptCardsViewModel Cards { get; } = new();
+
+    public SessionViewModel(
+        ISessionService sessions,
+        IUiDispatcher? dispatcher = null,
+        int pageSize = DefaultPageSize,
+        int maxResidentRows = DefaultMaxResidentRows,
+        bool autoFlush = true,
+        int coalesceMs = DefaultCoalesceMs)
+    {
+        _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
+        _dispatcher = dispatcher ?? InlineUiDispatcher.Instance;
+        _document = new TranscriptDocument(maxResidentRows);
+        PageSize = Math.Clamp(pageSize, 1, maxResidentRows);
+        _autoFlush = autoFlush;
+        _coalesceMs = Math.Clamp(coalesceMs, 8, 250);
+    }
+
+    public int PageSize { get; }
+
+    public int MaxResidentRows => _document.MaxResidentRows;
+
+    public int ResidentCount => _document.ResidentCount;
+
+    public int WindowStart => _document.WindowStart;
+
+    public int WindowEnd => _document.WindowEnd;
+
+    public int TotalRows => _document.TotalRows;
+
+    public bool HasMoreBefore => _document.HasMoreBefore;
+
+    public string WindowLabel => $"rows {WindowStart}–{WindowEnd} / {TotalRows}";
+
+    /// <summary>Snapshot of resident rows (tests/diagnostics; the view renders Markdown).</summary>
+    public IReadOnlyList<TranscriptMessage> Messages => _document.Snapshot();
+
+    public bool HasSession => !string.IsNullOrEmpty(SessionId);
+
+    partial void OnSessionIdChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasSession));
+        OnPropertyChanged(nameof(DisplayTitle));
+    }
+
+    public event Action<TranscriptUpdate>? TranscriptUpdated;
+
+    public event Action<string>? TitleChanged;
+
+    /// <summary>Diagnostic/status text for a gap heal or checkpoint action.</summary>
+    public event Action<string>? RecoveryStatus;
+
+    /// <summary>True while a same-epoch frame gap is being healed through <c>session.resync</c>.</summary>
+    public bool IsResyncing => Volatile.Read(ref _resyncing) != 0;
+
+    /// <summary>Switch to a session and load its tail page.</summary>
+    public async Task LoadAsync(SessionInfo info, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+
+        SessionId = info.SessionId;
+        Title = info.Title;
+        WorkspacePath = info.WorkspacePath;
+        Model = info.Model;
+        Mode = info.Mode;
+        IsStreaming = false;
+        _turnActive = false;
+        _turnEnded = false;
+        _lastFlushTicks = 0;
+        _coalescer.Clear();
+        _pendingUserRows.Clear();
+        _attachmentNotes.Clear();
+        _frameLogEpoch = string.Empty;
+        _nextFrameSeq = -1;
+        await LoadInitialAsync(ct);
+    }
+
+    public async Task LoadInitialAsync(CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId) return;
+
+        IsLoading = true;
+        try
+        {
+            var page = await _sessions.LoadRowsAsync(sessionId, beforeRowId: null, limit: PageSize, ct);
+            if (!string.Equals(SessionId, sessionId, StringComparison.Ordinal)) return;
+
+            _document.Reset(page.Items, page.RowsRange.Start, page.TotalRows, page.HasMoreBefore);
+            RaiseWindowChanged(newDocument: true);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    /// <summary>Fetch the page before the window and slide it (resident cap enforced).</summary>
+    public async Task<bool> LoadOlderAsync(CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId || !HasMoreBefore || IsLoadingOlder) return false;
+
+        int end = WindowStart;
+        if (end <= 0) return false;
+
+        IsLoadingOlder = true;
+        try
+        {
+            // `beforeRowId` is the absolute rowId of the first resident row: the agent serves the
+            // page immediately before it, so paging needs no client-side arithmetic on row ids.
+            var page = await _sessions.LoadRowsAsync(sessionId, beforeRowId: end, limit: PageSize, ct);
+            if (!string.Equals(SessionId, sessionId, StringComparison.Ordinal)) return false;
+
+            if (!_document.PrependOlder(page.Items, page.RowsRange.Start, page.HasMoreBefore)) return false;
+
+            RaiseWindowChanged(newDocument: false);
+            return true;
+        }
+        finally
+        {
+            IsLoadingOlder = false;
+        }
+    }
+
+    /// <summary>Send a message, append the local user row optimistically, and start streaming.</summary>
+    public Task<SessionSendReceipt> SendAsync(string text, CancellationToken ct = default) =>
+        SendAsync(text, null, ct);
+
+    /// <summary>
+    /// Send with committed attachment refs. The optimistic row carries a compact attachment note
+    /// so the message line identifies what was uploaded before the agent's row arrives; the note is
+    /// re-applied when the server row replaces the optimistic text.
+    /// </summary>
+    public async Task<SessionSendReceipt> SendAsync(string text,
+        IReadOnlyList<AttachmentRefDto>? attachments, CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId) throw new InvalidOperationException("No active session.");
+        var hasAttachments = attachments is { Count: > 0 };
+        if (string.IsNullOrWhiteSpace(text) && !hasAttachments)
+        {
+            throw new ArgumentException("text or an attachment is required", nameof(text));
+        }
+
+        var receipt = await _sessions.SendAsync(sessionId, text, attachments, ct);
+        if (receipt.Accepted)
+        {
+            // Prefer the agent's user-row id so the optimistic row dedupes against the transcript
+            // page; fall back to the turn id until the row lands.
+            var partId = string.IsNullOrEmpty(receipt.UserPartId) ? receipt.TurnId : receipt.UserPartId;
+            if (!string.IsNullOrEmpty(partId))
+            {
+                var note = AttachmentNote(attachments);
+                var display = string.IsNullOrWhiteSpace(text) ? note.Trim() : text + note;
+                if (note.Length > 0) _attachmentNotes[partId] = note;
+                _document.AppendUser(partId, display);
+                // Remember the optimistic identity so the server's user row can adopt it instead
+                // of appending a second copy when the ids differ (turn id vs row entity id).
+                _pendingUserRows.Add(new PendingUserRow(partId, receipt.TurnId, text));
+            }
+            _turnActive = true;
+            _turnEnded = false;
+            _lastFlushTicks = 0;
+            IsStreaming = true;
+            RaiseWindowChanged(newDocument: false, forceAppend: TranscriptDocument.FormatMessage(TranscriptRole.User, text + AttachmentNote(attachments)));
+        }
+
+        return receipt;
+    }
+
+    private static string AttachmentNote(IReadOnlyList<AttachmentRefDto>? attachments)
+    {
+        if (attachments is not { Count: > 0 }) return string.Empty;
+        var lines = attachments.Select(attachment =>
+            $"\n\n📎 {attachment.FileName} ({FormatBytes(attachment.Bytes)}, {attachment.Mime})");
+        return string.Concat(lines);
+    }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KiB",
+        _ => $"{bytes / (1024.0 * 1024.0):0.##} MiB",
+    };
+
+    public async Task StopAsync(CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId) return;
+        await _sessions.InterruptAsync(sessionId, "user-stop", ct);
+        FinishStreaming();
+    }
+
+    public async Task RenameAsync(string title, CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId) return;
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+
+        await _sessions.SetTitleAsync(sessionId, title, ct);
+        Title = title;
+        TitleChanged?.Invoke(title);
+    }
+
+    /// <summary>Files written by the newest turn (hostd derives the target when none is given).</summary>
+    public Task<SessionFileChangesResult> GetFileChangesAsync(SessionCheckpointTarget? target = null,
+        CancellationToken ct = default) =>
+        SessionId is { Length: > 0 } sessionId
+            ? _sessions.GetFileChangesAsync(sessionId, target, ct: ct)
+            : throw new InvalidOperationException("No active session.");
+
+    public Task<SessionRewindPreviewResult> PreviewRewindAsync(SessionCheckpointTarget? target = null,
+        CancellationToken ct = default) =>
+        SessionId is { Length: > 0 } sessionId
+            ? _sessions.PreviewRewindAsync(sessionId, target, ct: ct)
+            : throw new InvalidOperationException("No active session.");
+
+    public async Task<SessionRewindResult> RewindAsync(SessionCheckpointTarget? target = null,
+        CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId) throw new InvalidOperationException("No active session.");
+        var result = await _sessions.RewindAsync(sessionId, target, ct: ct);
+        // File rewind keeps chat history, but the transcript's file summaries are now stale.
+        if (result.Applied) RecoveryStatus?.Invoke("已恢复文件到选定的 checkpoint");
+        return result;
+    }
+
+    public async Task<SessionForkResult> ForkAsync(SessionCheckpointTarget? target = null,
+        CancellationToken ct = default)
+    {
+        if (SessionId is not { Length: > 0 } sessionId) throw new InvalidOperationException("No active session.");
+        var result = await _sessions.ForkAsync(sessionId, target, ct: ct);
+        RecoveryStatus?.Invoke($"已从当前会话分叉：{result.SessionId}");
+        return result;
+    }
+
+    /// <summary>
+    /// Detect a sequence gap inside one agent log epoch. A gap means the hostd/agent push loop
+    /// dropped frames (backpressure or a reaped pipe); <c>session.resync</c> asks the agent to
+    /// replay the range, and a `snapshot` ack falls back to a full window reload.
+    /// </summary>
+    public void ApplyFrameCursor(SessionFrameCursor cursor)
+    {
+        if (cursor is null) return;
+        if (!string.IsNullOrEmpty(SessionId) &&
+            !string.Equals(cursor.SessionId, SessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (string.IsNullOrEmpty(cursor.LogEpoch)) return;
+
+        if (!string.Equals(_frameLogEpoch, cursor.LogEpoch, StringComparison.Ordinal))
+        {
+            _frameLogEpoch = cursor.LogEpoch;
+            _nextFrameSeq = cursor.ToSeq + 1;
+            return;
+        }
+
+        if (cursor.IsSnapshot)
+        {
+            _nextFrameSeq = Math.Max(_nextFrameSeq, cursor.ToSeq + 1);
+            return;
+        }
+
+        var expected = _nextFrameSeq;
+        _nextFrameSeq = Math.Max(_nextFrameSeq, cursor.ToSeq + 1);
+        if (expected < 0 || cursor.FromSeq <= expected) return;
+
+        _ = HealGapAsync(cursor);
+    }
+
+    private async Task HealGapAsync(SessionFrameCursor cursor)
+    {
+        if (Interlocked.CompareExchange(ref _resyncing, 1, 0) != 0) return;
+        try
+        {
+            RecoveryStatus?.Invoke(
+                $"检测到丢帧（期望 {_nextFrameSeq}，收到 {cursor.FromSeq}），正在请求补帧…");
+            var result = await _sessions.ResyncAsync(
+                cursor.SessionId, cursor.LogEpoch, cursor.FromSeq);
+            if (string.Equals(result.Mode, "snapshot", StringComparison.Ordinal))
+            {
+                await LoadInitialAsync();
+            }
+            RecoveryStatus?.Invoke(
+                string.Equals(result.Mode, "snapshot", StringComparison.Ordinal)
+                    ? "补帧完成：已切回快照"
+                    : "补帧完成：缺失帧已回放");
+        }
+        catch (Exception ex)
+        {
+            // Never break the live stream because recovery failed: the next frame tries again.
+            RecoveryStatus?.Invoke("补帧失败：" + ex.Message);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _resyncing, 0);
+        }
+    }
+
+    /// <summary>Called on the UI thread by the shell when <c>evt.session.frame</c> deltas arrive.</summary>
+    public void ApplyDelta(TranscriptDelta delta)
+    {
+        if (delta is null) return;
+        if (!string.IsNullOrEmpty(delta.SessionId) && !string.IsNullOrEmpty(SessionId) &&
+            !string.Equals(delta.SessionId, SessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        switch (delta.Kind)
+        {
+            case TranscriptDeltaKind.PartStart:
+                FlushPending();
+                _turnActive = true;
+                _turnEnded = false;
+                _document.StartPart(delta.PartId, delta.Role, delta.Text, delta.CreatedAt ?? DateTimeOffset.UtcNow);
+                IsStreaming = true;
+                RaiseWindowChanged(newDocument: false, forceAppend: "\n\n");
+                break;
+
+            case TranscriptDeltaKind.PartDelta:
+                if (!string.IsNullOrEmpty(delta.Delta))
+                {
+                    _coalescer.Append(delta.PartId, delta.Delta);
+                    _turnActive = true;
+                    _turnEnded = false;
+                    IsStreaming = true;
+                    var now = Environment.TickCount64;
+                    if (_autoFlush && (_lastFlushTicks == 0 || now - _lastFlushTicks >= _coalesceMs))
+                    {
+                        FlushPending();
+                    }
+                    else
+                    {
+                        ScheduleFlush();
+                    }
+                }
+
+                break;
+
+            case TranscriptDeltaKind.PartEnd:
+                FlushPending();
+                _document.EndPart(delta.PartId);
+                break;
+
+            case TranscriptDeltaKind.TurnStart:
+                _turnActive = true;
+                _turnEnded = false;
+                _lastFlushTicks = 0;
+                IsStreaming = true;
+                break;
+
+            case TranscriptDeltaKind.TurnEnd:
+                FinishStreaming();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Replace the transcript window from a v4 snapshot. This is the first-open history path and
+    /// the recovery path after the agent was reaped and re-subscribed.
+    /// </summary>
+    public void ApplySnapshot(SessionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!string.IsNullOrEmpty(SessionId) && !string.Equals(snapshot.SessionId, SessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        SessionId = snapshot.SessionId;
+        _coalescer.Clear();
+        _pendingUserRows.Clear();
+        _attachmentNotes.Clear();
+        _frameLogEpoch = snapshot.LogEpoch;
+        _nextFrameSeq = -1;
+        _document.Reset(snapshot.Items, snapshot.WindowStart, snapshot.TotalRows, snapshot.HasMoreBefore);
+
+        if (!string.IsNullOrEmpty(snapshot.Title)) Title = snapshot.Title;
+        if (!string.IsNullOrEmpty(snapshot.Model)) Model = snapshot.Model;
+        if (!string.IsNullOrEmpty(snapshot.Mode)) Mode = snapshot.Mode;
+        _turnActive = snapshot.CanStop;
+        _turnEnded = !snapshot.CanStop;
+        _lastFlushTicks = 0;
+        IsStreaming = snapshot.CanStop;
+
+        RaiseWindowChanged(newDocument: true);
+    }
+
+    /// <summary>
+    /// Apply one whole row from <c>row.appended</c>/<c>row.upserted</c>. New rows append to the
+    /// renderer; updates replace the model text and refresh the document in place.
+    /// </summary>
+    public void ApplyRow(TranscriptRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!string.IsNullOrEmpty(SessionId) && !string.Equals(row.SessionId, SessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        MergeOptimisticUserRow(row);
+        var existed = _document.Contains(row.PartId);
+        var displayText = row.Text;
+        if (row.Role == TranscriptRole.User && _attachmentNotes.TryGetValue(row.PartId, out var note))
+        {
+            displayText += note;
+        }
+        // Barrier: never let stale buffered deltas append onto a finalized row (tail duplication).
+        if (row.IsFinal)
+        {
+            _coalescer.Remove(row.PartId);
+        }
+        else
+        {
+            FlushPending();
+        }
+
+        var rowStreaming = !row.IsFinal && !_turnEnded;
+        var message = new TranscriptMessage(
+            row.PartId,
+            row.Role,
+            displayText,
+            row.CreatedAt,
+            row.ToolName,
+            rowStreaming,
+            row.TurnId,
+            row.Kind);
+
+        if (!_document.UpsertRow(message)) return;
+
+        if (rowStreaming)
+        {
+            IsStreaming = true;
+        }
+        else if (!_turnActive)
+        {
+            IsStreaming = false;
+        }
+
+        if (!existed)
+        {
+            RaiseWindowChanged(
+                newDocument: false,
+                forceAppend: TranscriptDocument.FormatMessage(row.Role, row.Text, row.ToolName));
+        }
+        else
+        {
+            RaiseWindowChanged(newDocument: false);
+        }
+    }
+
+    /// <summary>
+    /// The optimistic user row is keyed by the send receipt id; the server row may carry a
+    /// different entity id. Match by part id, turn id, then text, and rename instead of appending.
+    /// </summary>
+    private void MergeOptimisticUserRow(TranscriptRow row)
+    {
+        if (row.Role != TranscriptRole.User || _pendingUserRows.Count == 0) return;
+
+        var index = _pendingUserRows.FindIndex(pending =>
+            (!string.IsNullOrEmpty(pending.PartId) &&
+             string.Equals(pending.PartId, row.PartId, StringComparison.Ordinal)) ||
+            (!string.IsNullOrEmpty(pending.TurnId) &&
+             !string.IsNullOrEmpty(row.TurnId) &&
+             string.Equals(pending.TurnId, row.TurnId, StringComparison.Ordinal)) ||
+            string.Equals(pending.Text, row.Text, StringComparison.Ordinal));
+        if (index < 0) return;
+
+        var pending = _pendingUserRows[index];
+        _pendingUserRows.RemoveAt(index);
+
+        if (!string.Equals(pending.PartId, row.PartId, StringComparison.Ordinal))
+        {
+            _document.RekeyPart(pending.PartId, row.PartId);
+        }
+    }
+
+    /// <summary>
+    /// Authoritatively end the active turn: flush buffered deltas, clear streaming flags on both
+    /// the session and all resident cards, and re-sync cards so "生成中" can never stay stuck.
+    /// </summary>
+    public void FinishStreaming()
+    {
+        FlushPending();
+        _turnActive = false;
+        _turnEnded = true;
+        _lastFlushTicks = 0;
+        IsStreaming = false;
+        if (_document.EndAllStreaming()) SyncCards();
+    }
+
+    /// <summary>Merge buffered deltas into the document and notify the renderer once.</summary>
+    public void FlushPending()
+    {
+        DisposeFlushTimer();
+        Interlocked.Exchange(ref _flushScheduled, 0);
+
+        var drained = _coalescer.Drain();
+        if (drained.Count == 0) return;
+
+        var appended = false;
+        foreach (var (partId, text) in drained)
+        {
+            if (text.Length == 0) continue;
+            if (!_document.AppendText(partId, text))
+            {
+                _document.StartPart(partId, TranscriptRole.Assistant, text, DateTimeOffset.UtcNow);
+            }
+
+            appended = true;
+            TranscriptUpdated?.Invoke(new TranscriptUpdate(
+                TranscriptUpdateKind.Append,
+                partId,
+                text,
+                null,
+                new RowsRange(WindowStart, ResidentCount),
+                TotalRows,
+                HasMoreBefore,
+                NewDocument: false));
+        }
+
+        if (appended)
+        {
+            _lastFlushTicks = Environment.TickCount64;
+            RaiseWindowCounters();
+        }
+    }
+
+    private void ScheduleFlush()
+    {
+        if (!_autoFlush) return;
+        if (Interlocked.CompareExchange(ref _flushScheduled, 1, 0) != 0) return;
+
+        _flushTimer = new Timer(_ =>
+        {
+            try
+            {
+                _dispatcher.Post(FlushPending);
+            }
+            catch (ObjectDisposedException)
+            {
+                // ViewModel disposed while a flush was in flight.
+            }
+        }, null, _coalesceMs, Timeout.Infinite);
+    }
+
+    private void DisposeFlushTimer()
+    {
+        var timer = Interlocked.Exchange(ref _flushTimer, null);
+        timer?.Dispose();
+    }
+
+    private void RaiseWindowChanged(bool newDocument, string? forceAppend = null)
+    {
+        if (forceAppend is not null)
+        {
+            TranscriptUpdated?.Invoke(new TranscriptUpdate(
+                TranscriptUpdateKind.Append,
+                null,
+                forceAppend,
+                null,
+                new RowsRange(WindowStart, ResidentCount),
+                TotalRows,
+                HasMoreBefore,
+                newDocument));
+        }
+        else
+        {
+            TranscriptUpdated?.Invoke(new TranscriptUpdate(
+                TranscriptUpdateKind.Reset,
+                null,
+                null,
+                _document.ToMarkdown(),
+                new RowsRange(WindowStart, ResidentCount),
+                TotalRows,
+                HasMoreBefore,
+                newDocument));
+        }
+
+        RaiseWindowCounters();
+    }
+
+    private void RaiseWindowCounters()
+    {
+        OnPropertyChanged(nameof(ResidentCount));
+        OnPropertyChanged(nameof(WindowStart));
+        OnPropertyChanged(nameof(WindowEnd));
+        OnPropertyChanged(nameof(TotalRows));
+        OnPropertyChanged(nameof(HasMoreBefore));
+        OnPropertyChanged(nameof(WindowLabel));
+        OnPropertyChanged(nameof(Messages));
+        SyncCards();
+    }
+
+    /// <summary>Rebuild the M7.2 card timeline from the resident window (cheap: drafts are cached).</summary>
+    public void SyncCards() => Cards.Sync(_document.Snapshot(), WindowStart);
+
+    /// <summary>Monotonic row indices are absolute; expose for tests that assert paging math.</summary>
+    public RowsRange CurrentRange => new(WindowStart, ResidentCount);
+
+    public void Clear()
+    {
+        _coalescer.Clear();
+        DisposeFlushTimer();
+        _pendingUserRows.Clear();
+        _attachmentNotes.Clear();
+        _frameLogEpoch = string.Empty;
+        _nextFrameSeq = -1;
+        _document.Reset([], 0, 0, false);
+        Cards.Clear();
+        SessionId = null;
+        Title = string.Empty;
+        WorkspacePath = string.Empty;
+        Model = string.Empty;
+        Mode = string.Empty;
+        _turnActive = false;
+        _turnEnded = false;
+        _lastFlushTicks = 0;
+        IsStreaming = false;
+        DroppedLiveDeltas = 0;
+        RaiseWindowCounters();
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        DisposeFlushTimer();
+        _coalescer.Clear();
+    }
+}

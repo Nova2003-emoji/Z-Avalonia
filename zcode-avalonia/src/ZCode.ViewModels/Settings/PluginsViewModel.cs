@@ -1,0 +1,661 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Json;
+using ZCode.Domain.Rpc;
+using ZCode.Services;
+
+namespace ZCode.ViewModels.Settings;
+
+/// <summary>
+/// L1 plugin management (M6.3): list installed plugins, toggle/update/uninstall, install from a
+/// marketplace, and manage marketplaces + workspace trust. Everything routes through
+/// <see cref="IPluginsService"/>; the agent owns the plugin roots, the marketplace cache and the
+/// trust store.
+/// <para>
+/// Plugin *UI pages* (extension panels rendered inside the conversation) are not supported: they
+/// need a Chromium sandbox. <see cref="CapabilityText"/> prints the agent's own
+/// <c>capability.supported/reason</c> so the limitation is visible instead of hidden.
+/// </para>
+/// </summary>
+public sealed partial class PluginsViewModel : ObservableObject
+{
+    private readonly IPluginsService? _plugins;
+    private readonly Func<string?>? _workspace;
+
+    public PluginsViewModel(IPluginsService? plugins = null, Func<string?>? workspace = null)
+    {
+        _plugins = plugins;
+        _workspace = workspace;
+        StatusText = plugins is null ? "未连接 hostd（插件管理不可用）" : "插件未加载";
+        CapabilityText = "插件能力未读取";
+    }
+
+    public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
+
+    public ObservableCollection<PluginRowViewModel> InstalledUserPlugins { get; } = [];
+
+    public ObservableCollection<PluginRowViewModel> BuiltInPlugins { get; } = [];
+
+    public ObservableCollection<MarketplaceRowViewModel> Marketplaces { get; } = [];
+
+    public ObservableCollection<PluginStoreRowViewModel> Available { get; } = [];
+
+    public bool IsAvailable => _plugins is not null;
+
+    [ObservableProperty]
+    private string _searchQuery = string.Empty;
+
+    [ObservableProperty]
+    private string _activeSubTab = "plugins";
+
+    [ObservableProperty]
+    private bool _isMarketplaceOpen;
+
+    [ObservableProperty]
+    private bool _isAddSourceOpen;
+
+    public bool IsPluginsSubTab => ActiveSubTab == "plugins";
+
+    public bool IsMcpSubTab => ActiveSubTab == "mcp";
+
+    public bool IsSkillsSubTab => ActiveSubTab == "skills";
+
+    public bool IsInstalledListVisible => IsPluginsSubTab && !IsMarketplaceOpen;
+
+    public bool IsMarketplaceViewVisible => IsPluginsSubTab && IsMarketplaceOpen;
+
+    public int InstalledUserCount => InstalledUserPlugins.Count;
+
+    public int BuiltInCount => BuiltInPlugins.Count;
+
+    public int TotalPluginCount => Plugins.Count;
+
+    partial void OnSearchQueryChanged(string value) => RebuildPluginGroups();
+
+    partial void OnActiveSubTabChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsPluginsSubTab));
+        OnPropertyChanged(nameof(IsMcpSubTab));
+        OnPropertyChanged(nameof(IsSkillsSubTab));
+        OnPropertyChanged(nameof(IsInstalledListVisible));
+        OnPropertyChanged(nameof(IsMarketplaceViewVisible));
+    }
+
+    partial void OnIsMarketplaceOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsInstalledListVisible));
+        OnPropertyChanged(nameof(IsMarketplaceViewVisible));
+    }
+
+    [RelayCommand]
+    public void SelectSubTab(string? tab)
+    {
+        ActiveSubTab = string.IsNullOrWhiteSpace(tab) ? "plugins" : tab;
+        if (ActiveSubTab != "plugins") IsMarketplaceOpen = false;
+    }
+
+    [RelayCommand]
+    public void ToggleMarketplace() => IsMarketplaceOpen = !IsMarketplaceOpen;
+
+    [RelayCommand]
+    public void CloseMarketplace() => IsMarketplaceOpen = false;
+
+    [RelayCommand]
+    public void ToggleAddSource() => IsAddSourceOpen = !IsAddSourceOpen;
+
+    [RelayCommand]
+    public async Task ToggleEnabledAsync(PluginRowViewModel? plugin, CancellationToken ct = default)
+    {
+        if (_plugins is null || plugin is null) return;
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.SetEnabledAsync(plugin.Id, !plugin.Enabled, _workspace?.Invoke(), ct);
+            StatusText = $"{plugin.Name} → {(result.Enabled ? "已启用" : "已停用")}";
+        }, ct);
+        await LoadAsync(ct);
+    }
+
+    [RelayCommand]
+    public async Task UpdatePluginAsync(PluginRowViewModel? plugin, CancellationToken ct = default)
+    {
+        if (_plugins is null || plugin is null) return;
+        SelectedPlugin = plugin;
+        await UpdateAsync(ct);
+    }
+
+    [RelayCommand]
+    public async Task UninstallPluginAsync(PluginRowViewModel? plugin, CancellationToken ct = default)
+    {
+        if (_plugins is null || plugin is null) return;
+        SelectedPlugin = plugin;
+        await UninstallAsync(ct);
+    }
+
+    [RelayCommand]
+    public async Task InstallEntryAsync(PluginStoreRowViewModel? entry, CancellationToken ct = default)
+    {
+        if (_plugins is null || entry is null) return;
+        SelectedAvailable = entry;
+        InstallPluginName = entry.Name;
+        InstallMarketplace = entry.Marketplace;
+        await InstallAsync(ct);
+    }
+
+    private void RebuildPluginGroups()
+    {
+        var query = SearchQuery?.Trim() ?? string.Empty;
+        InstalledUserPlugins.Clear();
+        BuiltInPlugins.Clear();
+        foreach (var plugin in Plugins)
+        {
+            if (!string.IsNullOrEmpty(query)
+                && !plugin.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !plugin.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !plugin.Marketplace.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (plugin.IsBuiltIn) BuiltInPlugins.Add(plugin);
+            else InstalledUserPlugins.Add(plugin);
+        }
+        OnPropertyChanged(nameof(InstalledUserCount));
+        OnPropertyChanged(nameof(BuiltInCount));
+        OnPropertyChanged(nameof(TotalPluginCount));
+    }
+
+    [ObservableProperty]
+    private PluginRowViewModel? _selectedPlugin;
+
+    [ObservableProperty]
+    private PluginStoreRowViewModel? _selectedAvailable;
+
+    [ObservableProperty]
+    private MarketplaceRowViewModel? _selectedMarketplace;
+
+    [ObservableProperty]
+    private string _marketplaceSource = string.Empty;
+
+    [ObservableProperty]
+    private string _installMarketplace = string.Empty;
+
+    [ObservableProperty]
+    private string _installPluginName = string.Empty;
+
+    [ObservableProperty]
+    private string _configJson = "{\n  \n}";
+
+    [ObservableProperty]
+    private string _statusText = string.Empty;
+
+    [ObservableProperty]
+    private string _capabilityText = "插件能力未读取";
+
+    [ObservableProperty]
+    private string _detailsText = "选择插件查看详情";
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    public string CountLabel => $"{Plugins.Count} 个已安装 · {Available.Count} 个可安装";
+
+    [RelayCommand]
+    public async Task LoadAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null) return;
+        IsBusy = true;
+        try
+        {
+            var list = await _plugins.ListAsync(_workspace?.Invoke(), ct).ConfigureAwait(true);
+            var selectedId = SelectedPlugin?.Id;
+            Plugins.Clear();
+            foreach (var plugin in list.Plugins) Plugins.Add(new PluginRowViewModel(plugin));
+            SelectedPlugin = Plugins.FirstOrDefault(plugin => plugin.Id == selectedId)
+                             ?? Plugins.FirstOrDefault();
+
+            var overview = await _plugins.GetOverviewAsync(_workspace?.Invoke(), ct)
+                .ConfigureAwait(true);
+            Marketplaces.Clear();
+            foreach (var marketplace in overview.Marketplaces)
+            {
+                Marketplaces.Add(new MarketplaceRowViewModel(marketplace));
+            }
+
+            Available.Clear();
+            foreach (var entry in overview.AvailablePlugins)
+            {
+                Available.Add(new PluginStoreRowViewModel(entry));
+            }
+            SelectedAvailable = Available.FirstOrDefault();
+
+            CapabilityText = overview.Capability.Supported
+                ? "市场能力：可用（插件 UI 页面需 Chromium 沙箱，本客户端不提供）"
+                : $"市场能力：不可用（{overview.Capability.Reason ?? "unknown"}）；插件 UI 页面不提供";
+            StatusText = $"{CountLabel} · {Marketplaces.Count} 个市场";
+            if (list.Diagnostics.Length > 0)
+            {
+                StatusText += $" · {list.Diagnostics.Length} 条诊断";
+            }
+
+            RebuildPluginGroups();
+            OnPropertyChanged(nameof(CountLabel));
+        }
+        catch (Exception ex)
+        {
+            StatusText = "插件加载失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task InstallAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null) return;
+        var name = !string.IsNullOrWhiteSpace(InstallPluginName)
+            ? InstallPluginName.Trim()
+            : SelectedAvailable?.Name;
+        var marketplace = !string.IsNullOrWhiteSpace(InstallMarketplace)
+            ? InstallMarketplace.Trim()
+            : SelectedAvailable?.Marketplace ?? SelectedMarketplace?.Id;
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(marketplace))
+        {
+            StatusText = "安装需要插件名与市场（选择市场条目或手动填写）";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.InstallAsync(name, marketplace, workspacePath: _workspace?.Invoke(), ct: ct)
+                .ConfigureAwait(true);
+            StatusText = result.Diagnostics.Length > 0 && result.InstalledPlugins.Length == 0
+                ? $"安装未完成：{result.Diagnostics[0].Message}"
+                : $"已安装 {name}（依赖 {result.DependencyClosure.Length} 个）";
+        }, ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task UninstallAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.UninstallAsync(plugin.Id, workspacePath: _workspace?.Invoke(), ct: ct)
+                .ConfigureAwait(true);
+            StatusText = result.Diagnostics.Length > 0
+                ? $"卸载 {plugin.Name} 返回诊断：{result.Diagnostics[0].Message}"
+                : $"已卸载 {plugin.Name}";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task ToggleAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.SetEnabledAsync(plugin.Id, !plugin.Enabled, _workspace?.Invoke(), ct)
+                .ConfigureAwait(true);
+            StatusText = $"{plugin.Name} → {(result.Enabled ? "已启用" : "已停用")}";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task UpdateAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.UpdateAsync(plugin.Id, plugin.Marketplace, _workspace?.Invoke(), ct)
+                .ConfigureAwait(true);
+            StatusText = $"已请求更新 {plugin.Name}（{Shorten(result)}）";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task ConfigureAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        JsonElement options;
+        try
+        {
+            using var document = JsonDocument.Parse(
+                string.IsNullOrWhiteSpace(ConfigJson) ? "{}" : ConfigJson);
+            options = document.RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            StatusText = "配置 JSON 无效：" + ex.Message;
+            return;
+        }
+        if (options.ValueKind != JsonValueKind.Object)
+        {
+            StatusText = "插件配置必须是 JSON 对象";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.ConfigureAsync(plugin.Id, options, workspacePath: _workspace?.Invoke(), ct: ct)
+                .ConfigureAwait(true);
+            StatusText = result.Diagnostics.Length > 0
+                ? $"配置 {plugin.Name}：{result.Diagnostics[0].Message}"
+                : $"已保存 {plugin.Name} 的配置";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task ResetConfigAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        await RunAsync(async () =>
+        {
+            await _plugins.ResetConfigAsync(plugin.Id, workspacePath: _workspace?.Invoke(), ct: ct)
+                .ConfigureAwait(true);
+            StatusText = $"已重置 {plugin.Name} 的配置";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task ValidateAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null) return;
+        var name = SelectedPlugin?.Name ?? SelectedAvailable?.Name;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusText = "请选择一个插件再校验";
+            return;
+        }
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.ValidateAsync(name,
+                SelectedPlugin?.Marketplace ?? SelectedAvailable?.Marketplace,
+                workspacePath: _workspace?.Invoke(), ct: ct).ConfigureAwait(true);
+            StatusText = result.Ok
+                ? $"{name} 校验通过"
+                : $"{name} 校验失败：{result.Diagnostics.FirstOrDefault()?.Message ?? "unknown"}";
+        }, ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task RestoreBuiltinAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        await RunAsync(async () =>
+        {
+            await _plugins.RestoreBuiltinAsync(plugin.Id, _workspace?.Invoke(), ct)
+                .ConfigureAwait(true);
+            StatusText = $"已恢复内置 {plugin.Name}";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task TrustAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        if (plugin.Trust is not { } trust)
+        {
+            StatusText = $"{plugin.Name} 没有待授权的插件根（不需要信任）";
+            return;
+        }
+        await RunAsync(async () =>
+        {
+            await _plugins.SetWorkspaceTrustAsync(trust.PluginRoot, trust.DeclarationDigest, true,
+                _workspace?.Invoke(), ct).ConfigureAwait(true);
+            StatusText = $"已信任 {plugin.Name}（{trust.PluginRoot}）";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task RevokeTrustAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        if (plugin.Trust is not { } trust)
+        {
+            StatusText = $"{plugin.Name} 没有插件根信任记录";
+            return;
+        }
+        await RunAsync(async () =>
+        {
+            await _plugins.SetWorkspaceTrustAsync(trust.PluginRoot, trust.DeclarationDigest, false,
+                _workspace?.Invoke(), ct).ConfigureAwait(true);
+            StatusText = $"已撤销 {plugin.Name} 的信任";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task AddMarketplaceAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null) return;
+        if (string.IsNullOrWhiteSpace(MarketplaceSource))
+        {
+            StatusText = "请填写市场来源（URL 或本地路径）";
+            return;
+        }
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.AddMarketplaceAsync(MarketplaceSource.Trim(),
+                _workspace?.Invoke(), ct).ConfigureAwait(true);
+            StatusText = result.Diagnostics.Length > 0
+                ? $"添加市场返回诊断：{result.Diagnostics[0].Message}"
+                : $"已添加市场 {MarketplaceSource.Trim()}";
+            MarketplaceSource = string.Empty;
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task RemoveMarketplaceAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null || SelectedMarketplace is not { } marketplace) return;
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.RemoveMarketplaceAsync(marketplace.Id, _workspace?.Invoke(), ct)
+                .ConfigureAwait(true);
+            StatusText = result.Diagnostics.Length > 0
+                ? $"移除市场返回诊断：{result.Diagnostics[0].Message}"
+                : $"已移除市场 {marketplace.Id}";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    public async Task UpdateMarketplaceAsync(CancellationToken ct = default)
+    {
+        if (_plugins is null) return;
+        await RunAsync(async () =>
+        {
+            var result = await _plugins.UpdateMarketplaceAsync(SelectedMarketplace?.Id,
+                _workspace?.Invoke(), ct).ConfigureAwait(true);
+            StatusText = result.Diagnostics.Length > 0
+                ? $"刷新市场返回诊断：{result.Diagnostics[0].Message}"
+                : "已刷新市场";
+        }, ct).ConfigureAwait(true);
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    partial void OnSelectedPluginChanged(PluginRowViewModel? value)
+    {
+        if (value is null)
+        {
+            DetailsText = "选择插件查看详情";
+            return;
+        }
+
+        var parts = new List<string>
+        {
+            $"{value.Name} {value.Version}",
+            $"市场：{value.Marketplace} · 来源：{value.Source}",
+            value.Description,
+            $"技能根 {value.SkillRootCount} · 命令根 {value.CommandRootCount} · MCP {value.McpServerNames.Length}",
+            value.Trust is { } trust
+                ? $"插件根：{trust.PluginRoot} · 信任：{trust.State}"
+                : "插件根：—",
+            value.RootPath,
+        };
+        DetailsText = string.Join('\n', parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+    }
+
+    partial void OnSelectedAvailableChanged(PluginStoreRowViewModel? value)
+    {
+        if (value is null) return;
+        InstallPluginName = value.Name;
+        InstallMarketplace = value.Marketplace;
+    }
+
+    private async Task RunAsync(Func<Task> action, CancellationToken ct)
+    {
+        _ = ct;
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            await action().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "插件操作失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private static string Shorten(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined) return "ok";
+        var text = ZCodeJson.Serialize(value);
+        return text.Length > 80 ? text[..80] + "…" : text;
+    }
+}
+
+/// <summary>One installed plugin row.</summary>
+public sealed partial class PluginRowViewModel : ObservableObject
+{
+    public PluginRowViewModel(PluginInfoDto plugin)
+    {
+        Id = plugin.Id;
+        Name = plugin.Name;
+        Description = plugin.Description ?? string.Empty;
+        Version = string.IsNullOrWhiteSpace(plugin.Version) ? "—" : plugin.Version!;
+        Enabled = plugin.Enabled;
+        Source = plugin.Source;
+        Marketplace = plugin.Marketplace;
+        SkillRootCount = plugin.SkillRootCount;
+        CommandRootCount = plugin.CommandRootCount;
+        McpServerNames = plugin.McpServerNames;
+        RootPath = plugin.RootPath;
+        Trust = plugin.WorkspaceTrust;
+    }
+
+    public string Id { get; }
+
+    public string Name { get; }
+
+    public string Description { get; }
+
+    public string Version { get; }
+
+    [ObservableProperty]
+    private bool _enabled;
+
+    public string Source { get; }
+
+    public string Marketplace { get; }
+
+    public int SkillRootCount { get; }
+
+    public int CommandRootCount { get; }
+
+    public string[] McpServerNames { get; }
+
+    public string RootPath { get; }
+
+    public PluginWorkspaceTrustDto? Trust { get; }
+
+    public string StateLabel => Enabled ? "已启用" : "已停用";
+
+    public string TrustLabel => Trust is null
+        ? "无需信任"
+        : Trust.Trusted ? "已信任" : "待信任";
+
+    public string DisplayName => Name;
+
+    public bool IsBuiltIn =>
+        string.Equals(Source, "builtin", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Marketplace, "builtin", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsStatusReady => Enabled;
+
+    public string Subtitle => $"{Version} · {Marketplace} · {TrustLabel}";
+
+    partial void OnEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(StateLabel));
+        OnPropertyChanged(nameof(IsStatusReady));
+    }
+}
+
+/// <summary>One marketplace row.</summary>
+public sealed partial class MarketplaceRowViewModel : ObservableObject
+{
+    public MarketplaceRowViewModel(PluginMarketplaceDto marketplace)
+    {
+        Id = marketplace.Id;
+        Name = string.IsNullOrWhiteSpace(marketplace.Name) ? marketplace.Id : marketplace.Name!;
+        Description = marketplace.Description ?? string.Empty;
+        PluginCount = marketplace.PluginCount ?? 0;
+    }
+
+    public string Id { get; }
+
+    public string Name { get; }
+
+    public string Description { get; }
+
+    public int PluginCount { get; }
+
+    public string Label => PluginCount > 0 ? $"{Name}（{PluginCount}）" : Name;
+}
+
+/// <summary>One installable marketplace entry.</summary>
+public sealed partial class PluginStoreRowViewModel : ObservableObject
+{
+    public PluginStoreRowViewModel(PluginStoreEntryDto entry)
+    {
+        Name = entry.Name;
+        Label = entry.Label;
+        Marketplace = entry.Marketplace;
+        Description = entry.Description ?? string.Empty;
+        Category = entry.Category ?? string.Empty;
+        Version = entry.Version ?? string.Empty;
+    }
+
+    public string Name { get; }
+
+    public string Label { get; }
+
+    public string Marketplace { get; }
+
+    public string Description { get; }
+
+    public string Category { get; }
+
+    public string Version { get; }
+
+    public string Subtitle => string.IsNullOrWhiteSpace(Category)
+        ? $"{Marketplace} · {Version}"
+        : $"{Marketplace} · {Category} · {Version}";
+}

@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             xmlns:interaction="using:ZCode.ViewModels.Interaction"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.TranscriptView"
+             x:DataType="vm:MainViewModel">
+  <!--
+    M8.1 de-boxed transcript canvas: messages flow directly on BgCanvas (centered MaxWidth 780).
+    No outer border box and no redundant "对话 zcode/default" header bar.
+  -->
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource BgCanvas}">
+    <!-- Visible dismissible error banner for real API/network/auth errors -->
+    <Border Grid.Row="0" Margin="16,10,16,0" Padding="12,8"
+            CornerRadius="8"
+            Background="{DynamicResource StatusDangerBg}"
+            BorderBrush="{DynamicResource StatusDanger}" BorderThickness="1"
+            IsVisible="{Binding HasLastError}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAlertTriangle}"
+                             Width="14" Height="14"
+                             Foreground="{DynamicResource StatusDanger}"
+                             VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding LastError}"
+                   FontSize="12.5" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextPrimary}"
+                   VerticalAlignment="Center"/>
+        <Button Grid.Column="2" Classes="ghost-icon" Width="22" Height="22"
+                Command="{Binding DismissErrorCommand}"
+                ToolTip.Tip="关闭错误提示">
+          <controls:LucideIcon Data="{StaticResource IconClose}" Width="12" Height="12"
+                               Foreground="{DynamicResource TextSecondary}"/>
+        </Button>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1">
+      <ContentControl x:Name="TranscriptHost" VerticalAlignment="Stretch"/>
+
+      <Button Classes="pill" Command="{Binding LoadOlderCommand}"
+              IsVisible="{Binding Session.HasMoreBefore}"
+              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0"
+              Padding="10,4">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <controls:LucideIcon Data="{StaticResource IconChevronUp}" Width="12" Height="12"
+                               Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock Text="加载更早消息" FontSize="11.5"/>
+        </StackPanel>
+      </Button>
+
+      <ProgressBar IsIndeterminate="True" Height="2"
+                   VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                   Foreground="{DynamicResource AccentPrimary}"
+                   Background="Transparent"
+                   IsVisible="{Binding Session.IsLoading}"/>
+
+      <!-- Calm Welcome Empty State when session has zero cards -->
+      <StackPanel x:Name="WelcomePanel" IsVisible="False"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  MaxWidth="560" Spacing="16" Margin="24">
+        <Border Width="44" Height="44" CornerRadius="14"
+                Background="{DynamicResource BgElevated}"
+                BorderThickness="0"
+                HorizontalAlignment="Center">
+          <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="20" Height="20"
+                               Foreground="{DynamicResource TextPrimary}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock Text="有什么可以帮你？" FontSize="22" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+          <TextBlock Text="输入问题、贴上代码，或选择一个快速开始提示。"
+                     FontSize="13" Foreground="{DynamicResource TextMuted}"
+                     HorizontalAlignment="Center"/>
+        </StackPanel>
+        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+          <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
+                  Background="{DynamicResource BgSurface}"
+                  Tag="分析当前仓库架构">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Data="{StaticResource IconFileCode}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="分析当前仓库架构" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimary}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
+                  Background="{DynamicResource BgSurface}"
+                  Tag="检查未提交的 Git 改动">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="检查未提交的 Git 改动" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimary}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
+                  Background="{DynamicResource BgSurface}"
+                  Tag="规划下一步功能">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:LucideIcon Data="{StaticResource IconListChecks}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="规划下一步功能" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimary}"/>
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+      </StackPanel>
+    </Grid>
+
+    <!-- Inline, non-blocking approval card (the independent window is still presented). -->
+    <Border Grid.Row="2" IsVisible="{Binding HasPendingApproval}"
+            MaxWidth="780" HorizontalAlignment="Stretch"
+            Margin="16,0,16,8"
+            Background="{DynamicResource BgElevated}"
+            BorderBrush="{DynamicResource AccentPrimary}" BorderThickness="1"
+            CornerRadius="10" Padding="12,10">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <Border Grid.Column="0" Background="{DynamicResource StatusWarningBg}"
+                  CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <controls:LucideIcon Data="{StaticResource IconClock}" Width="11" Height="11"
+                                   Foreground="{DynamicResource StatusWarning}"/>
+              <TextBlock Text="待确认" FontSize="11"
+                         Foreground="{DynamicResource StatusWarning}"/>
+            </StackPanel>
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding PendingApproval.ToolLabel}"
+                     FontSize="12.5" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Text="{Binding PendingApproval.RiskLabel}"
+                     FontSize="11" Foreground="{DynamicResource StatusDanger}"
+                     VerticalAlignment="Center" IsVisible="{Binding PendingApproval.HasRiskLabel}"/>
+        </Grid>
+        <TextBlock Text="{Binding PendingApproval.Question}" FontSize="12.5"
+                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+        <TextBlock Text="请在独立窗口中补充回答（输入法安全）。"
+                   FontSize="11" Foreground="{DynamicResource TextMuted}"
+                   IsVisible="{Binding !PendingApproval.HasOptions}"/>
+        <ItemsControl ItemsSource="{Binding PendingApproval.Options}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="interaction:PendingApprovalOption">
+              <Grid Margin="0,0,6,0">
+                <Button Classes="primary" Content="{Binding Label}" IsVisible="{Binding IsPrimary}"
+                        Padding="12,4"
+                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ResolvePendingApprovalCommand}"
+                        CommandParameter="{Binding}"/>
+                <Button Classes="danger-ghost" Content="{Binding Label}" IsVisible="{Binding IsDanger}"
+                        Padding="12,4" Background="{DynamicResource StatusDangerBg}"
+                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ResolvePendingApprovalCommand}"
+                        CommandParameter="{Binding}"/>
+                <Button Classes="pill" Content="{Binding Label}" IsVisible="{Binding IsNeutral}"
+                        Padding="12,4"
+                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ResolvePendingApprovalCommand}"
+                        CommandParameter="{Binding}"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

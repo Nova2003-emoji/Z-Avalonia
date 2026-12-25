@@ -1,0 +1,615 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
+using ZCode.Domain.Rpc;
+using ZCode.Services;
+
+namespace ZCode.ViewModels.Session;
+
+/// <summary>
+/// Composer state. IME rules (architecture §6.3/§6.5):
+/// Enter submits only when the platform layer says no composition is in progress;
+/// Shift+Enter inserts a newline. <see cref="IsComposing"/> is driven by the view so this type
+/// stays Avalonia-free and the guard can be tested.
+/// <para>
+/// Model/mode switching is session-scoped: the shell answers <see cref="ModelSelected"/> with
+/// <c>model.select {sessionId, providerId, modelId}</c> and <see cref="ModeChanged"/> with
+/// <c>session.set {sessionId, mode}</c>.
+/// </para>
+/// </summary>
+public sealed partial class ComposerViewModel : ObservableObject
+{
+    public const int MaxLength = 200_000;
+
+    /// <summary>Submission modes the agent accepts on <c>session.set</c>.</summary>
+    public static readonly string[] Modes = ["build", "edit", "plan", "guarded"];
+
+    private bool _suppressSelection;
+    private ModelDescriptor? _confirmedModel;
+    private string? _confirmedMode;
+    private readonly ISessionGoalService? _goals;
+    private readonly Func<string?> _sessionId;
+    private readonly Func<string?> _workspacePath;
+    private long _predictionRevision;
+
+    public ComposerViewModel(Func<string?>? sessionId = null, Func<string?>? workspacePath = null,
+        ISessionGoalService? goals = null)
+    {
+        _sessionId = sessionId ?? (() => null);
+        _workspacePath = workspacePath ?? (() => null);
+        _goals = goals;
+    }
+
+    [ObservableProperty]
+    private string _text = string.Empty;
+
+    [ObservableProperty]
+    private bool _isComposing;
+
+    [ObservableProperty]
+    private bool _isEnabled = true;
+
+    [ObservableProperty]
+    private string _placeholder = "输入消息，/ 命令，@ 引用文件（Enter 发送 · Shift+Enter 换行）";
+
+    [ObservableProperty]
+    private ModelDescriptor? _selectedModel;
+
+    [ObservableProperty]
+    private string _mode = "build";
+
+    [ObservableProperty]
+    private bool _isModelSwitching;
+
+    public ObservableCollection<ModelDescriptor> Models { get; } = [];
+
+    public ObservableCollection<ModelDescriptor> FilteredModels { get; } = [];
+
+    [ObservableProperty]
+    private string _modelSearchQuery = string.Empty;
+
+    public bool HasModelSearchQuery => !string.IsNullOrWhiteSpace(ModelSearchQuery);
+
+    [RelayCommand]
+    private void ClearModelSearch() => ModelSearchQuery = string.Empty;
+
+    partial void OnModelSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasModelSearchQuery));
+        RebuildFilteredModels();
+    }
+
+    private void RebuildFilteredModels()
+    {
+        var prevSuppress = _suppressSelection;
+        var keep = SelectedModel;
+        _suppressSelection = true;
+        try
+        {
+            var query = ModelSearchQuery.Trim();
+            FilteredModels.Clear();
+            foreach (var model in Models)
+            {
+                if (query.Length == 0 ||
+                    model.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    model.ModelId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    model.ProviderDisplayLabel.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    model.ProviderId.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    FilteredModels.Add(model);
+                }
+            }
+            if (keep is not null && !Equals(SelectedModel, keep))
+            {
+                SelectedModel = keep;
+            }
+        }
+        finally
+        {
+            _suppressSelection = prevSuppress;
+        }
+    }
+
+    /// <summary>
+    /// Inline `/` and `@` candidate list (never a Flyout: a Chinese IME preedit inside a Flyout
+    /// loses focus on Linux/Windows and the candidate panel must stay in the main window).
+    /// The view keeps focus in the composer; Up/Down/Tab/Enter are routed here.
+    /// </summary>
+    public ObservableCollection<ComposerCandidateViewModel> Candidates { get; } = [];
+
+    [ObservableProperty]
+    private bool _isCandidateListOpen;
+
+    [ObservableProperty]
+    private string _candidateTitle = string.Empty;
+
+    [ObservableProperty]
+    private ComposerCandidateViewModel? _selectedCandidate;
+
+    /// <summary>Top input-prediction suggestion (M6.4), shown inline above the composer.</summary>
+    [ObservableProperty]
+    private string _predictionText = string.Empty;
+
+    [ObservableProperty]
+    private string _predictionStatus = string.Empty;
+
+    [ObservableProperty]
+    private string _predictionDecision = string.Empty;
+
+    public bool HasPrediction => !string.IsNullOrWhiteSpace(PredictionText);
+
+    /// <summary>M7.2: the compact `/goal` banner is folded into the composer's top strip.</summary>
+    [ObservableProperty]
+    private bool _isGoalEditorOpen;
+
+    /// <summary>Raised on every text change that leaves a `/`/`@` token at the caret end.</summary>
+    public event Action<ComposerCompletionRequest>? CompletionRequested;
+
+    /// <summary>Raised when the inline candidate list must close (token gone / dismissed).</summary>
+    public event Action? CompletionDismissed;
+
+    public bool HasCandidates => IsCandidateListOpen && Candidates.Count > 0;
+
+    /// <summary>Committed uploads waiting to ride the next <c>session.send</c>.</summary>
+    public ObservableCollection<AttachmentRefDto> PendingAttachments { get; } = [];
+
+    public bool HasAttachments => PendingAttachments.Count > 0;
+
+    public int AttachmentCount => PendingAttachments.Count;
+
+    public bool CanSend => IsEnabled && !IsComposing &&
+        (!string.IsNullOrWhiteSpace(Text) || HasAttachments);
+
+    public int Length => Text.Length;
+
+    /// <summary>Right-aligned counter; the view centres it on the toolbar's baseline.</summary>
+    public string LengthLabel => $"{Length} 字";
+
+    /// <summary>Human-readable collaboration mode (M7.2 replaced the blank dropdown).</summary>
+    public string ModeLabel => Mode switch
+    {
+        "build" or "default" => "Agent",
+        "edit" => "Edit",
+        "plan" => "Plan",
+        "guarded" => "Ask",
+        _ => string.IsNullOrWhiteSpace(Mode) ? "Agent" : Mode,
+    };
+
+    public string ModeHint => $"当前模式：{ModeLabel} · 点击切换 Agent / Edit / Plan / Ask";
+
+    /// <summary>Small glyph shown next to the mode label.</summary>
+    public string ModeGlyph => Mode switch
+    {
+        "plan" => "◫",
+        "guarded" => "◇",
+        "edit" => "✎",
+        _ => "◆",
+    };
+
+    public string ModelLabel => SelectedModel is null
+        ? "模型"
+        : SelectedModel.DisplayName;
+
+    public string[] AvailableModes => Modes;
+
+    /// <summary>Ask the agent for a completion of the current draft (empty draft is allowed).</summary>
+    public async Task<InputPredictionResult?> RequestPredictionAsync(string? draft = null,
+        CancellationToken ct = default)
+    {
+        if (_goals is null || _sessionId() is not { Length: > 0 } sessionId)
+        {
+            PredictionStatus = "输入预测不可用（无活动会话）";
+            return null;
+        }
+        var result = await _goals.PredictAsync(sessionId, ++_predictionRevision,
+            draft ?? Text, workspacePath: _workspacePath(), ct: ct).ConfigureAwait(true);
+        var top = result.Candidates
+            .OrderByDescending(candidate => candidate.Confidence)
+            .FirstOrDefault();
+        PredictionText = top?.Text ?? string.Empty;
+        PredictionDecision = result.Decision;
+        PredictionStatus = string.IsNullOrEmpty(PredictionText)
+            ? $"无建议（{result.Decision}）"
+            : $"建议（{result.Decision}，{result.TopConfidence:0.00}）";
+        return result;
+    }
+
+    /// <summary>Append the suggestion to the draft and clear the hint.</summary>
+    public bool AcceptPrediction()
+    {
+        if (string.IsNullOrEmpty(PredictionText)) return false;
+        Text = string.IsNullOrEmpty(Text) ? PredictionText : Text + PredictionText;
+        PredictionText = string.Empty;
+        PredictionStatus = "已采纳输入预测";
+        return true;
+    }
+
+    public void DismissPrediction()
+    {
+        PredictionText = string.Empty;
+        PredictionStatus = "已忽略输入预测";
+    }
+
+    /// <summary>Button glue for the shell (prediction never lives in a Flyout).</summary>
+    [RelayCommand]
+    private async Task PredictInputAsync() => await RequestPredictionAsync();
+
+    [RelayCommand]
+    private void AcceptSuggestion() => AcceptPrediction();
+
+    [RelayCommand]
+    private void DismissSuggestion() => DismissPrediction();
+
+    [RelayCommand]
+    private void RemoveAttachmentRef(AttachmentRefDto? attachment) => RemoveAttachment(attachment);
+
+    /// <summary>Cycle Agent → Edit → Plan → Ask without a popup (the old blank ComboBox).</summary>
+    [RelayCommand]
+    private void CycleMode()
+    {
+        var index = Array.IndexOf(Modes, Mode);
+        Mode = Modes[(index + 1 + Modes.Length) % Modes.Length];
+    }
+
+    /// <summary>Open/close the inline `/goal` editor in the composer's top strip.</summary>
+    [RelayCommand]
+    private void ToggleGoalEditor() => IsGoalEditorOpen = !IsGoalEditorOpen;
+
+    public event Action<string>? SendRequested;
+
+    /// <summary>Raised when the user picks a model (never during a programmatic load).</summary>
+    public event Action<ModelDescriptor>? ModelSelected;
+
+    /// <summary>Raised when the user switches the submission mode.</summary>
+    public event Action<string>? ModeChanged;
+
+    partial void OnTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(Length));
+        OnPropertyChanged(nameof(LengthLabel));
+        UpdateCompletion();
+    }
+
+    partial void OnPredictionTextChanged(string value) => OnPropertyChanged(nameof(HasPrediction));
+
+    partial void OnIsComposingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        // A composition start must not fight the inline completion list: close it and let the IME
+        // own the keyboard until the preedit commits.
+        if (value) DismissCandidates();
+    }
+
+    partial void OnIsEnabledChanged(bool value) => OnPropertyChanged(nameof(CanSend));
+
+    partial void OnSelectedModelChanged(ModelDescriptor? value)
+    {
+        OnPropertyChanged(nameof(ModelLabel));
+        if (_suppressSelection || value is null) return;
+        ModelSelected?.Invoke(value);
+    }
+
+    partial void OnModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(ModeLabel));
+        OnPropertyChanged(nameof(ModeHint));
+        OnPropertyChanged(nameof(ModeGlyph));
+        if (_suppressSelection || string.IsNullOrWhiteSpace(value)) return;
+        ModeChanged?.Invoke(value);
+    }
+
+    /// <summary>Replace the catalog without echoing a <c>model.select</c>.</summary>
+    public void SetModels(IReadOnlyList<ModelDescriptor> models, string? currentModel = null)
+    {
+        _suppressSelection = true;
+        try
+        {
+            Models.Clear();
+            foreach (var model in models) Models.Add(model);
+            RebuildFilteredModels();
+            var selected = models.FirstOrDefault(model => model.Selected)
+                           ?? (currentModel is null
+                               ? null
+                               : models.FirstOrDefault(model =>
+                                   string.Equals($"{model.ProviderId}/{model.ModelId}", currentModel,
+                                       StringComparison.Ordinal)));
+            SelectedModel = selected ?? models.FirstOrDefault();
+            _confirmedModel = SelectedModel;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+    }
+
+    /// <summary>Set the mode from state (snapshot <c>config.mode</c>) without emitting an RPC.</summary>
+    public void SetMode(string mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) return;
+        _suppressSelection = true;
+        try
+        {
+            Mode = mode;
+            _confirmedMode = mode;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+    }
+
+    /// <summary>The agent accepted the switch: the current selection becomes the fallback.</summary>
+    public void ConfirmModelSelection() => _confirmedModel = SelectedModel;
+
+    /// <summary>The switch failed: show the model the session really uses again (no RPC echo).</summary>
+    public void RevertModelSelection()
+    {
+        _suppressSelection = true;
+        try
+        {
+            SelectedModel = _confirmedModel;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+    }
+
+    public void ConfirmMode() => _confirmedMode = Mode;
+
+    public void RevertMode()
+    {
+        if (string.IsNullOrWhiteSpace(_confirmedMode)) return;
+        SetMode(_confirmedMode);
+    }
+
+    /// <summary>Command used by the Send button; no-ops while composing.</summary>
+    [RelayCommand]
+    private void Send()
+    {
+        if (!TryTake(out var text)) return;
+        SendRequested?.Invoke(text);
+    }
+
+    /// <summary>Returns false (and leaves the text untouched) during IME composition.</summary>
+    public bool TryTake(out string text)
+    {
+        text = string.Empty;
+        if (!CanSend) return false;
+
+        text = Text.Trim();
+        if (text.Length == 0 && !HasAttachments) return false;
+
+        Text = string.Empty;
+        return true;
+    }
+
+    public void AddAttachment(AttachmentRefDto attachment)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        PendingAttachments.Add(attachment);
+        RaiseAttachmentState();
+    }
+
+    public void RemoveAttachment(AttachmentRefDto? attachment)
+    {
+        if (attachment is null) return;
+        if (PendingAttachments.Remove(attachment)) RaiseAttachmentState();
+    }
+
+    public void ClearAttachments()
+    {
+        if (PendingAttachments.Count == 0) return;
+        PendingAttachments.Clear();
+        RaiseAttachmentState();
+    }
+
+    private void RaiseAttachmentState()
+    {
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(AttachmentCount));
+        OnPropertyChanged(nameof(CanSend));
+    }
+
+    public void Clear()
+    {
+        Text = string.Empty;
+        ClearAttachments();
+    }
+
+    public void InsertNewline()
+    {
+        if (Text.Length >= MaxLength) return;
+        Text += Environment.NewLine;
+    }
+
+    // ── inline completion (`/` slash commands, `@` mentions) ────────────────────────────────
+
+    /// <summary>Parse the trailing token and ask the shell for candidates (or close the list).</summary>
+    private void UpdateCompletion()
+    {
+        if (!ComposerCompletion.TryParse(Text, out var request) || IsComposing)
+        {
+            DismissCandidates();
+            return;
+        }
+
+        CompletionRequested?.Invoke(request);
+    }
+
+    /// <summary>Replace the inline list with a fresh result set. Keeps the first row selected.</summary>
+    public void SetCandidates(ComposerCompletionKind kind,
+        IEnumerable<ComposerCandidateViewModel> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        var previous = SelectedCandidate?.InsertText;
+        Candidates.Clear();
+        foreach (var candidate in candidates) Candidates.Add(candidate);
+        CandidateTitle = kind == ComposerCompletionKind.Slash ? "斜杠命令" : "@ 引用";
+        IsCandidateListOpen = Candidates.Count > 0;
+        OnPropertyChanged(nameof(HasCandidates));
+        var restored = previous is null
+            ? null
+            : Candidates.FirstOrDefault(candidate =>
+                string.Equals(candidate.InsertText, previous, StringComparison.Ordinal));
+        SelectedCandidate = restored ?? Candidates.FirstOrDefault();
+    }
+
+    public void DismissCandidates()
+    {
+        if (!IsCandidateListOpen && Candidates.Count == 0) return;
+        IsCandidateListOpen = false;
+        Candidates.Clear();
+        SelectedCandidate = null;
+        OnPropertyChanged(nameof(HasCandidates));
+        CompletionDismissed?.Invoke();
+    }
+
+    /// <summary>Up (-1) / Down (+1) inside the inline list; wraps at both ends.</summary>
+    public void MoveCandidateSelection(int delta)
+    {
+        if (Candidates.Count == 0) return;
+        var index = SelectedCandidate is null ? -1 : Candidates.IndexOf(SelectedCandidate);
+        var next = index + delta;
+        if (next < 0) next = Candidates.Count - 1;
+        if (next >= Candidates.Count) next = 0;
+        SelectedCandidate = Candidates[next];
+    }
+
+    /// <summary>
+    /// Insert the selected candidate's text in place of the trailing token. Returns false when
+    /// there is nothing to accept (the caller then handles the key normally).
+    /// </summary>
+    public bool TryAcceptSelectedCandidate()
+    {
+        if (!HasCandidates || SelectedCandidate is not { } candidate) return false;
+        if (!ComposerCompletion.TryParse(Text, out var request)) return false;
+
+        var insert = string.IsNullOrEmpty(candidate.InsertText)
+            ? candidate.Label
+            : candidate.InsertText!;
+        var head = Text[..request.Start];
+        var tailStart = Math.Min(request.Start + request.Length, Text.Length);
+        var tail = Text[tailStart..];
+        var text = head + insert + tail;
+        if (!text.EndsWith(' ')) text += " ";
+        DismissCandidates();
+        Text = text.Length > MaxLength ? text[..MaxLength] : text;
+        return true;
+    }
+
+    /// <summary>Close the list without touching the text (Esc).</summary>
+    public bool TryDismissCandidates()
+    {
+        if (!IsCandidateListOpen) return false;
+        DismissCandidates();
+        return true;
+    }
+}
+
+public enum ComposerCompletionKind
+{
+    /// <summary>`/` at the start of a line: the agent's slash-command catalog.</summary>
+    Slash,
+
+    /// <summary>`@` anywhere after whitespace: workspace files, skills and plugins.</summary>
+    Mention,
+}
+
+/// <summary>One inline candidate row. Bound directly by the composer's inline panel.</summary>
+public sealed partial class ComposerCandidateViewModel : ObservableObject
+{
+    public ComposerCandidateViewModel(string kind, string label, string? description,
+        string? insertText)
+    {
+        Kind = kind;
+        Label = label;
+        Description = description ?? string.Empty;
+        InsertText = insertText;
+    }
+
+    /// <summary>`file` | `skill` | `plugin` | `pluginItem` | `command`.</summary>
+    public string Kind { get; }
+
+    public string Label { get; }
+
+    public string Description { get; }
+
+    public string? InsertText { get; }
+
+    public string KindLabel => Kind switch
+    {
+        "file" => "文件",
+        "skill" => "技能",
+        "plugin" => "插件",
+        "pluginItem" => "插件条目",
+        "command" => "命令",
+        _ => Kind,
+    };
+
+    public string HintLabel => string.IsNullOrWhiteSpace(Description)
+        ? InsertText ?? string.Empty
+        : Description;
+
+    [ObservableProperty]
+    private bool _isSelected;
+}
+
+/// <summary>What the shell should query after the composer sees a `/`/`@` token.</summary>
+public readonly record struct ComposerCompletionRequest(
+    ComposerCompletionKind Kind,
+    string Query,
+    int Start,
+    int Length);
+
+/// <summary>
+/// Trailing-token parser for composer completion. Rules (mirroring the desktop composer):
+/// <list type="bullet">
+/// <item>`/` only starts a command when it is the first character of the text or follows a newline,
+/// and the token contains no whitespace (so a path like <c>a/b</c> never opens the command list);</item>
+/// <item>`@` must follow the start or whitespace and the token contains no whitespace;</item>
+/// <item>completion always applies to the token at the end of the text (the composer has no caret
+/// API in the view model, and the view only asks after typing).</item>
+/// </list>
+/// </summary>
+public static class ComposerCompletion
+{
+    public static bool TryParse(string text, out ComposerCompletionRequest request)
+    {
+        request = default;
+        if (string.IsNullOrEmpty(text)) return false;
+
+        var start = 0;
+        for (var i = text.Length - 1; i >= 0; i--)
+        {
+            if (!char.IsWhiteSpace(text[i])) continue;
+            start = i + 1;
+            break;
+        }
+
+        var token = text[start..];
+        if (token.Length < 1) return false;
+
+        var sigil = token[0];
+        if (sigil == '/')
+        {
+            // Only line-leading command tokens, and never the second slash of a path/URL.
+            var lineStart = start == 0 || text[start - 1] == '\n' || text[start - 1] == '\r';
+            if (!lineStart) return false;
+            request = new ComposerCompletionRequest(ComposerCompletionKind.Slash,
+                token[1..], start, token.Length);
+            return true;
+        }
+
+        if (sigil == '@')
+        {
+            request = new ComposerCompletionRequest(ComposerCompletionKind.Mention,
+                token[1..], start, token.Length);
+            return true;
+        }
+
+        return false;
+    }
+}

@@ -1,0 +1,223 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZCode.ViewModels.Shell"
+        xmlns:shell="using:ZCode.App.Views.Shell"
+        xmlns:controls="using:ZCode.Controls"
+        x:Class="ZCode.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="ZCode"
+        Width="1440" Height="920"
+        MinWidth="1080" MinHeight="680"
+        Background="{DynamicResource BgCanvas}"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="Button.menuItem">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.menuItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+  </Window.Styles>
+
+  <Grid x:Name="ShellRoot" Background="{DynamicResource BgCanvas}">
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource BgCanvas}">
+      <shell:TitleBarView Grid.Row="0" x:Name="TitleBar" />
+
+      <Grid Grid.Row="1" x:Name="WorkspaceGrid" ColumnDefinitions="Auto,Auto,*">
+        <Border Grid.Column="0" x:Name="SidebarHost"
+                Width="{Binding EffectiveSidebarWidth}"
+                Opacity="{Binding EffectiveSidebarOpacity}"
+                IsHitTestVisible="{Binding IsSidebarShown}"
+                ClipToBounds="True">
+          <Border.Transitions>
+            <Transitions>
+              <DoubleTransition Property="Width" Duration="0:0:0.20" Easing="CubicEaseOut"/>
+              <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+            </Transitions>
+          </Border.Transitions>
+          <shell:SidebarView x:Name="Sidebar" Width="{Binding Layout.SidebarWidth}" />
+        </Border>
+        <GridSplitter Grid.Column="1" x:Name="SidebarSplitter" Width="3"
+                      ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                      Background="Transparent"
+                      IsVisible="{Binding IsSidebarShown}" />
+
+        <Grid Grid.Column="2" x:Name="ChatGrid" ColumnDefinitions="*,Auto,Auto"
+              IsVisible="{Binding IsChatVisible}">
+        <Grid Grid.Column="0" x:Name="CenterGrid" RowDefinitions="*,Auto,Auto,Auto"
+              Background="{DynamicResource BgCanvas}">
+          <shell:TranscriptView Grid.Row="0" x:Name="Transcript" />
+          <shell:ComposerView Grid.Row="1" x:Name="Composer" Margin="16,4,16,12" />
+          <GridSplitter Grid.Row="2" x:Name="TerminalSplitter" Height="3" Margin="16,0"
+                        ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                        Background="Transparent"
+                        IsVisible="{Binding Layout.TerminalVisible}" />
+          <Border Grid.Row="3" x:Name="TerminalHost"
+                  Height="{Binding Layout.TerminalAnimatedHeight}"
+                  Opacity="{Binding Layout.TerminalOpacity}"
+                  IsHitTestVisible="{Binding Layout.TerminalVisible}"
+                  ClipToBounds="True">
+            <Border.Transitions>
+              <Transitions>
+                <DoubleTransition Property="Height" Duration="0:0:0.20" Easing="CubicEaseOut"/>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+              </Transitions>
+            </Border.Transitions>
+            <shell:TerminalDockView x:Name="TerminalDock" Margin="16,4,16,10" />
+          </Border>
+        </Grid>
+
+        <GridSplitter Grid.Column="1" x:Name="DrawerSplitter" Width="3"
+                      ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                      Background="Transparent"
+                      IsVisible="{Binding Layout.RightDrawerOpen}" />
+        <Border Grid.Column="2" x:Name="RightDrawerHost"
+                Width="{Binding Layout.RightDrawerAnimatedWidth}"
+                Opacity="{Binding Layout.RightDrawerOpacity}"
+                IsHitTestVisible="{Binding Layout.RightDrawerOpen}"
+                ClipToBounds="True">
+          <Border.Transitions>
+            <Transitions>
+              <DoubleTransition Property="Width" Duration="0:0:0.20" Easing="CubicEaseOut"/>
+              <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+            </Transitions>
+          </Border.Transitions>
+          <shell:RightDrawerView x:Name="RightDrawer" Width="{Binding Layout.RightDrawerWidth}" />
+        </Border>
+        </Grid>
+
+        <Border Grid.Column="2" x:Name="AutomationWorkspaceHost"
+                IsVisible="{Binding IsAutomationPageOpen}"
+                Background="{DynamicResource BgCanvas}">
+          <shell:AutomationWorkspaceView x:Name="AutomationWorkspace" />
+        </Border>
+
+        <Border Grid.Column="2" x:Name="PluginsWorkspaceHost"
+                IsVisible="{Binding IsPluginsPageOpen}"
+                Background="{DynamicResource BgCanvas}">
+          <shell:PluginsWorkspaceView x:Name="PluginsWorkspace" />
+        </Border>
+
+        <Border Grid.Column="2" x:Name="InsightsWorkspaceHost"
+                IsVisible="{Binding IsInsightsPageOpen}"
+                Background="{DynamicResource BgCanvas}">
+          <shell:InsightsWorkspaceView x:Name="InsightsWorkspace" />
+        </Border>
+
+        <Border Grid.Column="2" x:Name="EmbeddedSettingsHost"
+                IsVisible="{Binding IsSettingsOpen}"
+                Background="{DynamicResource BgCanvas}">
+          <shell:SettingsView x:Name="EmbeddedSettings" DataContext="{Binding Settings}" />
+        </Border>
+      </Grid>
+
+      <shell:StatusBarView Grid.Row="2" />
+    </Grid>
+
+    <!-- Session action menu: a plain same-window overlay (IME-safe). -->
+    <Grid IsVisible="{Binding IsSessionMenuOpen}" ZIndex="80">
+      <Button Background="Transparent" BorderThickness="0"
+              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+              Command="{Binding CloseSessionMenuCommand}"/>
+      <Border Width="248" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Margin="0,44,14,0"
+              Background="{DynamicResource BgElevated}"
+              BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1"
+              CornerRadius="10" Padding="5">
+        <StackPanel Spacing="1">
+          <TextBlock Text="会话操作" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextMuted}" Margin="10,4,10,2"/>
+          <TextBlock Text="{Binding Session.Model}" FontSize="11"
+                     Foreground="{DynamicResource TextSecondary}" Margin="10,0,10,6"
+                     TextTrimming="CharacterEllipsis"/>
+          <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="6,0,6,4"/>
+          <Button Classes="menuItem" Command="{Binding RenameCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconMessageSquare}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="重命名会话"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Command="{Binding OpenModelPickerCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconCpu}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="切换模型"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Command="{Binding SearchCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconSearch}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="搜索会话内容"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Command="{Binding LoadOlderCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconChevronUp}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="向上翻页"/>
+            </StackPanel>
+          </Button>
+          <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="6,3"/>
+          <Button Classes="menuItem" Click="OnFileChangesMenuClick"
+                  IsEnabled="{Binding Session.HasSession}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconFileCode}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="文件改动…"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Click="OnRewindMenuClick"
+                  IsEnabled="{Binding Session.HasSession}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconRewind}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="回退文件…"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Click="OnForkMenuClick"
+                  IsEnabled="{Binding Session.HasSession}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconFork}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="分叉会话…"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Click="OnCopyMenuClick">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconCopy}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="复制选中内容"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Command="{Binding OpenTrustReviewCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconSliders}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="信任与权限设置"/>
+            </StackPanel>
+          </Button>
+          <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="6,3"/>
+          <Button Classes="menuItem" Command="{Binding StopCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconStop}" Width="13" Height="13"
+                                   Foreground="{DynamicResource StatusDanger}"/>
+              <TextBlock Text="停止当前回合" Foreground="{DynamicResource StatusDanger}"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Ctrl+K command center: in-window overlay with a real TextBox for Chinese IME. -->
+    <shell:CommandPaletteOverlay x:Name="PaletteOverlay" ZIndex="90" />
+  </Grid>
+</Window>

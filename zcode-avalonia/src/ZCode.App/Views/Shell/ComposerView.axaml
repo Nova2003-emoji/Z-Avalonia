@@ -1,0 +1,223 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             xmlns:session="using:ZCode.ViewModels.Session"
+             xmlns:rpc="using:ZCode.Domain.Rpc"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.ComposerView"
+             x:DataType="vm:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox.composerCandidates ListBoxItem">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+    </Style>
+  </UserControl.Styles>
+
+  <!-- Single floating Composer card centered to align with the 780px transcript reading column. -->
+  <Border x:Name="ComposerCard" Classes="composerCard"
+          MaxWidth="780" HorizontalAlignment="Stretch"
+          Padding="16,12,12,10">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+      <StackPanel Grid.Row="0" Spacing="6">
+        <ItemsControl ItemsSource="{Binding Composer.PendingAttachments}"
+                      IsVisible="{Binding Composer.HasAttachments}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="rpc:AttachmentRefDto">
+              <Border Background="{DynamicResource BgSurface}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                      CornerRadius="6" Padding="7,3" Margin="0,0,6,6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:LucideIcon Data="{StaticResource IconPaperclip}" Width="11" Height="11"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding FileName}" FontSize="11.5"
+                             Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                  <Button Classes="ghost" Padding="2,0"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Composer.RemoveAttachmentRefCommand}"
+                          CommandParameter="{Binding}" ToolTip.Tip="移除附件">
+                    <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
+                                         Foreground="{DynamicResource TextMuted}"/>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Background="{DynamicResource AccentSoft}"
+                CornerRadius="6" Padding="8,4" Margin="0,0,0,6"
+                IsVisible="{Binding Goal.HasGoal}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconTarget}" Width="12" Height="12"
+                                 Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding Goal.GoalText}" FontSize="11.5"
+                       Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center"/>
+            <Button Grid.Column="2" Classes="ghost" Content="编辑" FontSize="11" Padding="5,1"
+                    Command="{Binding Composer.ToggleGoalEditorCommand}"/>
+          </Grid>
+        </Border>
+
+        <Border Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="8" Margin="0,0,0,6"
+                IsVisible="{Binding Composer.IsGoalEditorOpen}">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <TextBox Grid.Column="0" Classes="flat"
+                     Text="{Binding Goal.Objective, Mode=TwoWay}"
+                     PlaceholderText="输入会话目标（留空保存以清除）"
+                     FontSize="12.5" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="primary" Content="保存" FontSize="11.5"
+                    Padding="9,3" Command="{Binding Goal.SetCommand}"/>
+            <Button Grid.Column="2" Classes="ghost" Content="取消" FontSize="11.5"
+                    Padding="7,3" Command="{Binding Composer.ToggleGoalEditorCommand}"/>
+          </Grid>
+        </Border>
+      </StackPanel>
+
+      <Border Grid.Row="1" IsVisible="{Binding Composer.HasCandidates}"
+              Background="{DynamicResource BgSurface}"
+              BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+              CornerRadius="8" Padding="4" Margin="0,0,0,6" MaxHeight="240">
+        <ListBox Classes="composerCandidates"
+                 ItemsSource="{Binding Composer.Candidates}"
+                 SelectedItem="{Binding Composer.SelectedCandidate, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="session:ComposerCandidateViewModel">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="{Binding InsertText}"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="12" Foreground="{DynamicResource AccentPrimary}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Label}"
+                           FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{Binding KindLabel}"
+                           FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <TextBox Grid.Row="2" x:Name="ComposerBox" Classes="flat"
+               AutomationProperties.AutomationId="ComposerInput"
+               Text="{Binding Composer.Text, Mode=TwoWay}"
+               AcceptsReturn="True" TextWrapping="Wrap"
+               VerticalAlignment="Stretch" VerticalContentAlignment="Top"
+               MinHeight="44" MaxHeight="240"
+               FontSize="{DynamicResource FontSizeBase}"
+               LineHeight="21"
+               PlaceholderText="向 ZCode 提问，或输入 / 命令、@ 文件…（Shift+Enter 换行）"
+               ScrollViewer.VerticalScrollBarVisibility="Auto"
+               Margin="0,2,0,8"/>
+
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button Classes="pill" Command="{Binding Composer.CycleModeCommand}"
+                  AutomationProperties.AutomationId="ModePillButton"
+                  IsEnabled="{Binding Session.HasSession}" Padding="8,3"
+                  ToolTip.Tip="{Binding Composer.ModeHint}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <controls:LucideIcon Data="{StaticResource IconSliders}" Width="12" Height="12"
+                                   Foreground="{DynamicResource AccentPrimary}"/>
+              <TextBlock Text="{Binding Composer.ModeLabel}"
+                         FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
+            </StackPanel>
+          </Button>
+
+          <Button Classes="pill" Command="{Binding OpenModelPickerCommand}"
+                  AutomationProperties.AutomationId="ModelPillButton"
+                  IsEnabled="{Binding Session.HasSession}" MaxWidth="320" Padding="8,3"
+                  ClipToBounds="True"
+                  ToolTip.Tip="{Binding Composer.ModelLabel}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+              <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconCpu}" Width="12" Height="12"
+                                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding Composer.ModelLabel}"
+                         FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                         TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+
+          <Button Classes="ghost-icon" Click="OnAddAttachmentClick"
+                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="添加附件">
+            <controls:LucideIcon Data="{StaticResource IconPaperclip}" Width="14" Height="14"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+          </Button>
+
+          <Button Classes="ghost-icon" Command="{Binding Composer.PredictInputCommand}"
+                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="预测下一句（/predict）">
+            <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="14" Height="14"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+          </Button>
+
+          <Button Classes="ghost-icon" Command="{Binding Composer.ToggleGoalEditorCommand}"
+                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="会话目标（/goal）">
+            <controls:LucideIcon Data="{StaticResource IconTarget}" Width="14" Height="14"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+          </Button>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="ghost" Command="{Binding CompactContextCommand}" Padding="5,2"
+                  ToolTip.Tip="{Binding Context.ContextTooltip}" ToolTip.Placement="Top">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Grid Width="16" Height="16" VerticalAlignment="Center">
+                <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
+                                      Stroke="{DynamicResource AccentPrimary}"
+                                      Track="{DynamicResource BorderSubtle}"
+                                      IsVisible="{Binding Context.IsRingSky}"/>
+                <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
+                                      Stroke="{DynamicResource StatusWarning}"
+                                      Track="{DynamicResource BorderSubtle}"
+                                      IsVisible="{Binding Context.IsRingWarning}"/>
+                <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
+                                      Stroke="{DynamicResource StatusDanger}"
+                                      Track="{DynamicResource BorderSubtle}"
+                                      IsVisible="{Binding Context.IsRingDanger}"/>
+              </Grid>
+              <TextBlock Text="{Binding Context.UsagePercentLabel}"
+                         FontSize="11" FontFamily="{DynamicResource MonoFontFamily}"
+                         Foreground="{DynamicResource TextMuted}"/>
+            </StackPanel>
+          </Button>
+
+          <Button Width="28" Height="28" Padding="0" CornerRadius="14"
+                  Background="{DynamicResource AccentPrimary}"
+                  BorderThickness="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  IsVisible="{Binding !Session.IsStreaming}"
+                  AutomationProperties.AutomationId="SendButton"
+                  Command="{Binding SendCommand}"
+                  IsEnabled="{Binding Session.HasSession}"
+                  ToolTip.Tip="发送 (Enter · Shift+Enter 换行)">
+            <controls:LucideIcon Data="{StaticResource IconArrowUp}" Width="15" Height="15"
+                                 StrokeThickness="2.2"
+                                 Foreground="{DynamicResource OnAccentFg}"/>
+          </Button>
+
+          <Button Width="28" Height="28" Padding="0" CornerRadius="14"
+                  IsVisible="{Binding Session.IsStreaming}"
+                  AutomationProperties.AutomationId="StopButton"
+                  Command="{Binding StopCommand}"
+                  Background="{DynamicResource StatusDangerBg}"
+                  BorderThickness="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  ToolTip.Tip="停止当前回合">
+            <controls:LucideIcon Data="{StaticResource IconStop}" Width="12" Height="12"
+                                 IsFilled="True"
+                                 Foreground="{DynamicResource StatusDanger}"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

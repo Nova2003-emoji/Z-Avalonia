@@ -1,0 +1,527 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using ZCode.App.Platform;
+using ZCode.Domain.Rpc;
+using ZCode.ViewModels.Session;
+using ZCode.ViewModels.Shell;
+
+namespace ZCode.App.Views;
+
+/// <summary>
+/// Shell window. M7.1 owns the single-line title bar, resizable five-tab inspector, the Ctrl+K
+/// command overlay, the in-window session menu and the full keyboard map. Pure state actions stay
+/// in <see cref="MainViewModel"/>; this class only schedules dialogs, storage pickers and clipboard.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private const int DrawerColumnIndex = 2;
+    private readonly MainViewModel _viewModel = null!;
+    private bool _initialized;
+    private bool _syncingDrawerWidth;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
+    public MainWindow(MainViewModel viewModel) : this()
+    {
+        _viewModel = viewModel;
+        DataContext = viewModel;
+
+        Sidebar.RemoveProjectRequested += OnRemoveProjectRequested;
+        Sidebar.PurgeProjectRequested += OnPurgeProjectRequested;
+        Sidebar.OpenProjectRequested += OnOpenProjectRequested;
+        Sidebar.SetProjectIconRequested += OnSetProjectIconRequested;
+        Composer.AttachmentRequested += OnAttachmentRequested;
+        EmbeddedSettings.CloseRequested += OnEmbeddedSettingsCloseRequested;
+        UpdateWindowTitle();
+
+        viewModel.Session.PropertyChanged += OnSessionPropertyChanged;
+        viewModel.SearchRequested += OnSearchRequested;
+        viewModel.OpenWorkspaceRequested += OnOpenWorkspaceRequested;
+        viewModel.CommandPalette.PropertyChanged += OnPalettePropertyChanged;
+        viewModel.Layout.PropertyChanged += OnLayoutPropertyChanged;
+        viewModel.ClipboardTextRequested += OnClipboardTextRequested;
+        viewModel.RewindRequested += OnRewindTargetRequested;
+        viewModel.ForkRequested += OnForkTargetRequested;
+        viewModel.DeleteTaskRequested += OnDeleteTaskRequested;
+
+        Opened += OnOpened;
+        Closed += OnClosed;
+        KeyDown += OnWindowKeyDown;
+        SizeChanged += OnWindowSizeChanged;
+        AddHandler(PointerReleasedEvent, OnWindowPointerReleased,
+            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    private async void OnOpened(object? sender, EventArgs e)
+    {
+        StartupProbe.Log("first-frame");
+        if (_initialized) return;
+        _initialized = true;
+        SyncDrawerWidthFromLayout();
+        UpdateNarrowFlag();
+
+        try
+        {
+            await _viewModel.InitializeCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            // InitializeAsync already maps failures into StatusText; this is the last-resort guard.
+            Console.Error.WriteLine("[fatal] initialize failed: " + ex);
+        }
+
+        // Headless E2E: drives the same commands the shell buttons use, then closes the window.
+        if (E2eHarness.Enabled)
+        {
+            await E2eHarness.RunAsync(_viewModel, Transcript.Renderer, this);
+        }
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _viewModel.Session.PropertyChanged -= OnSessionPropertyChanged;
+        _viewModel.SearchRequested -= OnSearchRequested;
+        _viewModel.OpenWorkspaceRequested -= OnOpenWorkspaceRequested;
+        _viewModel.CommandPalette.PropertyChanged -= OnPalettePropertyChanged;
+        _viewModel.Layout.PropertyChanged -= OnLayoutPropertyChanged;
+        _viewModel.RewindRequested -= OnRewindTargetRequested;
+        _viewModel.ForkRequested -= OnForkTargetRequested;
+        _viewModel.DeleteTaskRequested -= OnDeleteTaskRequested;
+        Sidebar.RemoveProjectRequested -= OnRemoveProjectRequested;
+        Sidebar.PurgeProjectRequested -= OnPurgeProjectRequested;
+        Sidebar.OpenProjectRequested -= OnOpenProjectRequested;
+        Sidebar.SetProjectIconRequested -= OnSetProjectIconRequested;
+        Composer.AttachmentRequested -= OnAttachmentRequested;
+        EmbeddedSettings.CloseRequested -= OnEmbeddedSettingsCloseRequested;
+        Transcript.DisposeRenderer();
+    }
+
+    private void OnEmbeddedSettingsCloseRequested(object? sender, EventArgs e) =>
+        _viewModel.CloseSettings();
+
+    private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(SessionViewModel.Title) or nameof(SessionViewModel.DisplayTitle))) return;
+        UpdateWindowTitle();
+    }
+
+    private void UpdateWindowTitle() =>
+        Title = _viewModel.Session.DisplayTitle + " · ZCode Avalonia";
+
+    /// <summary>Card copy buttons: the window owns the platform clipboard (M7.2).</summary>
+    private async void OnClipboardTextRequested(string text)
+    {
+        if (string.IsNullOrEmpty(text) || Clipboard is null) return;
+        try
+        {
+            await Clipboard.SetTextAsync(text);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[clipboard] copy failed: " + ex.Message);
+        }
+    }
+
+    private void OnSearchRequested(string query)
+    {
+        int matches = Transcript.Renderer.Find(query);
+        _viewModel.StatusText = matches > 0 ? $"搜索：{query}（{matches} 处）" : $"搜索：{query}（无匹配）";
+    }
+
+    private void OnPalettePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CommandPaletteViewModel.IsOpen)) return;
+        if (_viewModel.CommandPalette.IsOpen)
+        {
+            PaletteOverlay.FocusInput();
+        }
+    }
+
+    private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.RightDrawerOpen))
+        {
+            if (_viewModel.Layout.RightDrawerOpen) ApplyDrawerWidth(_viewModel.Layout.RightDrawerWidth);
+            else if (ChatGrid.ColumnDefinitions.Count > DrawerColumnIndex)
+                ChatGrid.ColumnDefinitions[DrawerColumnIndex].Width = new GridLength(0);
+            return;
+        }
+
+        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.RightDrawerWidth) &&
+            !_syncingDrawerWidth)
+        {
+            ApplyDrawerWidth(_viewModel.Layout.RightDrawerWidth);
+        }
+        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.SidebarWidth))
+        {
+            Sidebar.Width = Math.Clamp(_viewModel.Layout.SidebarWidth, 200, 480);
+        }
+        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.TerminalHeight))
+        {
+            TerminalDock.Height = Math.Clamp(_viewModel.Layout.TerminalHeight, 120, 500);
+        }
+    }
+
+    private void SyncDrawerWidthFromLayout() =>
+        ApplyDrawerWidth(_viewModel.Layout.RightDrawerOpen ? _viewModel.Layout.RightDrawerWidth : 0);
+
+    private void ApplyDrawerWidth(double width)
+    {
+        if (ChatGrid.ColumnDefinitions.Count <= DrawerColumnIndex) return;
+        _syncingDrawerWidth = true;
+        try
+        {
+            ChatGrid.ColumnDefinitions[DrawerColumnIndex].Width = new GridLength(width);
+        }
+        finally
+        {
+            _syncingDrawerWidth = false;
+        }
+    }
+
+    private void OnWindowPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_viewModel.Layout.SidebarVisible && WorkspaceGrid.ColumnDefinitions.Count > 0)
+        {
+            var sidebarWidth = WorkspaceGrid.ColumnDefinitions[0].ActualWidth;
+            if (sidebarWidth >= 180 && sidebarWidth <= 520)
+            {
+                var clamped = Math.Clamp(sidebarWidth, 200, 480);
+                if (Math.Abs(clamped - _viewModel.Layout.SidebarWidth) > 2)
+                {
+                    _viewModel.Layout.SidebarWidth = clamped;
+                }
+            }
+        }
+
+        if (_viewModel.Layout.TerminalVisible && CenterGrid.RowDefinitions.Count > 3)
+        {
+            var termHeight = CenterGrid.RowDefinitions[3].ActualHeight;
+            if (termHeight >= 100 && termHeight <= 540)
+            {
+                var clamped = Math.Clamp(termHeight, 120, 500);
+                if (Math.Abs(clamped - _viewModel.Layout.TerminalHeight) > 2)
+                {
+                    _viewModel.Layout.TerminalHeight = clamped;
+                }
+            }
+        }
+
+        if (!_viewModel.Layout.RightDrawerOpen) return;
+        if (ChatGrid.ColumnDefinitions.Count <= DrawerColumnIndex) return;
+        var width = ChatGrid.ColumnDefinitions[DrawerColumnIndex].Width;
+        if (!width.IsAbsolute || double.IsNaN(width.Value) || width.Value <= 0) return;
+        _viewModel.Layout.RightDrawerWidth = width.Value;
+    }
+
+    private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateNarrowFlag();
+
+    private void UpdateNarrowFlag()
+    {
+        var width = ClientSize.Width > 0 ? ClientSize.Width : Bounds.Width;
+        _viewModel.IsNarrowShell = width < 1440;
+    }
+
+    private async void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        bool control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+
+        // M7.1 global shortcuts (before transcript/composer text handling).
+        if (control)
+        {
+            switch (e.Key)
+            {
+                case Key.K when !shift && !alt:
+                    e.Handled = true;
+                    _viewModel.CommandPalette.Toggle();
+                    return;
+                case Key.B when alt:
+                    e.Handled = true;
+                    _viewModel.Layout.ToggleRightDrawerCommand.Execute(null);
+                    return;
+                case Key.B when !shift:
+                    e.Handled = true;
+                    _viewModel.Layout.ToggleSidebarCommand.Execute(null);
+                    return;
+                case Key.J when !shift:
+                    e.Handled = true;
+                    _viewModel.Layout.ToggleTerminalCommand.Execute(null);
+                    return;
+                case Key.OemComma when !shift:
+                    e.Handled = true;
+                    _viewModel.OpenSettingsAtCommand.Execute("basics");
+                    return;
+                case Key.N when !shift && !alt:
+                    e.Handled = true;
+                    _viewModel.NewSessionCommand.Execute(null);
+                    return;
+                case Key.L when shift:
+                    e.Handled = true;
+                    _viewModel.ToggleLightDarkThemeCommand.Execute(null);
+                    return;
+                case Key.O when !shift && !alt:
+                    e.Handled = true;
+                    OnOpenWorkspaceRequested();
+                    return;
+            }
+        }
+
+        if (_viewModel.CommandPalette.IsOpen)
+        {
+            switch (e.Key)
+            {
+                case Key.Escape:
+                    e.Handled = true;
+                    _viewModel.CommandPalette.Close();
+                    return;
+                case Key.Down:
+                    e.Handled = true;
+                    _viewModel.CommandPalette.Move(1);
+                    return;
+                case Key.Up:
+                    e.Handled = true;
+                    _viewModel.CommandPalette.Move(-1);
+                    return;
+                case Key.Enter:
+                    e.Handled = true;
+                    await _viewModel.CommandPalette.ExecuteSelectedAsync();
+                    return;
+            }
+        }
+
+        if (!_viewModel.IsChatVisible && e.Key == Key.Escape && !control && !shift && !alt)
+        {
+            e.Handled = true;
+            _viewModel.CloseSettings();
+            return;
+        }
+
+        // Ctrl+Shift+C always copies the transcript selection.
+        if (e.Key == Key.C && control && shift)
+        {
+            e.Handled = true;
+            await Transcript.Renderer.CopySelectionAsync();
+            _viewModel.StatusText = "已复制选中内容";
+            return;
+        }
+
+        // Plain Ctrl+C/Ctrl+A belong to the composer when it has focus; otherwise they act on the
+        // transcript (StreamMark selection), matching the desktop convention.
+        if (Composer.IsInputFocused) return;
+
+        if (e.Key == Key.A && control)
+        {
+            e.Handled = true;
+            Transcript.Renderer.SelectAll();
+            _viewModel.StatusText = "已全选会话内容（Ctrl+C 复制）";
+            return;
+        }
+
+        if (e.Key == Key.C && control && Transcript.Renderer.HasSelection)
+        {
+            e.Handled = true;
+            await Transcript.Renderer.CopySelectionAsync();
+            _viewModel.StatusText = "已复制选中内容";
+        }
+    }
+
+    private async void OnCopyRequested(object? sender, EventArgs e)
+    {
+        await Transcript.Renderer.CopySelectionAsync();
+        _viewModel.StatusText = "已复制选中内容（Ctrl+Shift+C 同效）";
+    }
+
+    private async void OnAttachmentRequested(object? sender, EventArgs e)
+    {
+        if (!_viewModel.Session.HasSession) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "选择要发送的附件",
+            AllowMultiple = true,
+            FileTypeFilter = [FilePickerFileTypes.All],
+        });
+        foreach (var file in files)
+        {
+            var path = file.TryGetLocalPath();
+            if (string.IsNullOrEmpty(path)) continue;
+            await _viewModel.AddAttachmentAsync(path);
+        }
+    }
+
+    private async void OnOpenWorkspaceRequested()
+    {
+        try
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "打开工作区",
+                AllowMultiple = false,
+            });
+            var path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _viewModel.OpenWorkspaceAsync(path);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusText = "打开工作区失败：" + ex.Message;
+        }
+    }
+
+    private async void OnFileChangesRequested(object? sender, EventArgs e)
+    {
+        var changes = await _viewModel.LoadFileChangesAsync();
+        if (changes is null) return;
+
+        var lines = changes.Items
+            .Select(item =>
+                $"{item.Path}  +{item.Additions} -{item.Deletions}  ({item.WriteCount} 次写入 · {string.Join(", ", item.ToolNames)})")
+            .ToList();
+        if (lines.Count == 0) lines.Add("（该 checkpoint 没有记录文件改动）");
+
+        var window = new SessionChangesWindow(
+            "文件改动",
+            $"共 {changes.Files} 个文件，+{changes.Additions} / -{changes.Deletions}。",
+            lines,
+            confirmLabel: null);
+        await window.ShowDialog(this);
+    }
+
+    private async void OnRewindRequested(object? sender, EventArgs e) =>
+        await ShowRewindDialogAsync(null);
+
+    private async void OnRewindTargetRequested(SessionCheckpointTarget? target) =>
+        await ShowRewindDialogAsync(target);
+
+    private async Task ShowRewindDialogAsync(SessionCheckpointTarget? target)
+    {
+        var preview = await _viewModel.PreviewRewindAsync(target);
+        if (preview is null) return;
+
+        var lines = new List<string>();
+        foreach (var file in preview.SafeFiles)
+        {
+            lines.Add($"[恢复] {file.Path}（{file.Action}，{file.OperationCount} 次操作）");
+        }
+        foreach (var file in preview.UnsafeFiles)
+        {
+            lines.Add($"[冲突] {file.Path}：{file.Reason ?? file.Message}");
+        }
+        foreach (var file in preview.IgnoredFiles)
+        {
+            lines.Add($"[忽略] {file.Path}：{file.Reason}");
+        }
+        if (lines.Count == 0) lines.Add("（没有可回退的文件）");
+
+        var window = new SessionChangesWindow(
+            "回退文件",
+            preview.CanApply
+                ? "将把下列文件恢复到该 checkpoint。聊天记录不会删除。"
+                : "该 checkpoint 存在冲突或缺失，无法回退。",
+            lines,
+            confirmLabel: preview.CanApply ? "确认回退" : null);
+        if (!await window.ShowAsync(this) || !preview.CanApply) return;
+        await _viewModel.RewindAsync(target);
+    }
+
+    private async void OnForkRequested(object? sender, EventArgs e)
+    {
+        var confirm = new ConfirmActionWindow(
+            "分叉会话",
+            "从最近一条助手回复分叉一个新会话？当前会话保持不变。",
+            "分叉");
+        if (!await confirm.ShowAsync(this)) return;
+        await _viewModel.ForkAsync();
+    }
+
+    private async void OnForkTargetRequested(SessionCheckpointTarget? target)
+    {
+        var confirm = new ConfirmActionWindow(
+            "分叉会话",
+            "从这条助手回复分叉一个新会话？当前会话保持不变。",
+            "分叉");
+        if (!await confirm.ShowAsync(this)) return;
+        await _viewModel.ForkAsync(target);
+    }
+
+    private async void OnDeleteTaskRequested(TaskItemViewModel task)
+    {
+        var title = string.IsNullOrWhiteSpace(task.Title) ? task.TaskId : task.Title;
+        var confirm = new ConfirmActionWindow(
+            "删除会话",
+            $"确定要删除会话「{title}」吗？此操作无法撤销。",
+            "删除");
+        if (!await confirm.ShowAsync(this)) return;
+        await _viewModel.DeleteTaskAsync(task);
+    }
+
+    private void OnFileChangesMenuClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.CloseSessionMenuCommand.Execute(null);
+        OnFileChangesRequested(sender, e);
+    }
+
+    private void OnRewindMenuClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.CloseSessionMenuCommand.Execute(null);
+        OnRewindRequested(sender, e);
+    }
+
+    private void OnForkMenuClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.CloseSessionMenuCommand.Execute(null);
+        OnForkRequested(sender, e);
+    }
+
+    private void OnCopyMenuClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.CloseSessionMenuCommand.Execute(null);
+        OnCopyRequested(sender, e);
+    }
+
+    private async void OnRemoveProjectRequested(object? sender, EventArgs e)
+    {
+        var project = _viewModel.Projects.SelectedProject;
+        if (project is null) return;
+        var dialog = new ConfirmActionWindow(
+            "移除项目",
+            $"移除「{project.Name}」？\n只会从 ZCode 侧栏移除；磁盘上的项目文件夹不会被删除，可随时恢复。",
+            "移除");
+        if (!await dialog.ShowAsync(this)) return;
+        await _viewModel.RemoveSelectedProjectCommand.ExecuteAsync(null);
+    }
+
+    private async void OnPurgeProjectRequested(object? sender, EventArgs e)
+    {
+        var removed = _viewModel.ProjectData.SelectedRemoved;
+        if (removed is null) return;
+        var dialog = new ConfirmActionWindow(
+            "删除项目数据",
+            $"永久删除「{removed.Name}」的 ZCode 会话、checkpoint 与索引数据？\n" +
+            "磁盘上的用户项目文件夹绝对不会被删除；有会话运行时会保留数据供稍后重试。",
+            "删除数据");
+        if (!await dialog.ShowAsync(this)) return;
+        await _viewModel.PurgeProjectDataCommand.ExecuteAsync(removed);
+    }
+
+    private async void OnOpenProjectRequested(ProjectViewModel project) =>
+        await _viewModel.OpenProjectFolderCommand.ExecuteAsync(project);
+
+    private async void OnSetProjectIconRequested(ProjectViewModel project) =>
+        await _viewModel.CycleProjectIconCommand.ExecuteAsync(project);
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        Composer.FocusInput();
+    }
+}

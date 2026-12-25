@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vmi="using:ZCode.ViewModels.Interaction"
+        xmlns:m="using:ZCode.Domain.Models"
+        x:Class="ZCode.App.Views.AskUserWindow"
+        x:DataType="vmi:AskUserViewModel"
+        Title="需要你的输入"
+        Width="600" Height="460"
+        MinWidth="520" MinHeight="320"
+        CanResize="False"
+        Background="{DynamicResource BgSurface}"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="22" Background="{DynamicResource BgSurface}">
+    <TextBlock Grid.Row="0" Text="{Binding Question}" TextWrapping="Wrap" FontSize="15"/>
+
+    <ListBox Grid.Row="1"
+             Margin="0,14,0,0"
+             MaxHeight="180"
+             ScrollViewer.VerticalScrollBarVisibility="Auto"
+             ItemsSource="{Binding Options}"
+             SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+             IsVisible="{Binding HasOptions}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="m:PermissionOption">
+          <TextBlock Text="{Binding Label}"/>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <TextBlock Grid.Row="2" Text="或直接输入回答（支持中文输入法）" FontSize="12" Opacity="0.6" Margin="0,14,0,6"/>
+    <TextBox Grid.Row="3"
+             x:Name="AnswerBox"
+             AcceptsReturn="True"
+             TextWrapping="Wrap"
+             MinHeight="90"
+             MaxHeight="220"
+             ScrollViewer.VerticalScrollBarVisibility="Auto"
+             PlaceholderText="在这里输入中文回答…"
+             Text="{Binding FreeText, Mode=TwoWay}"/>
+
+    <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,14,0,0">
+      <Button Content="取消" Command="{Binding CancelCommand}" MinWidth="96"/>
+      <Button Content="提交" Command="{Binding SubmitCommand}" MinWidth="96"/>
+    </StackPanel>
+  </Grid>
+</Window>

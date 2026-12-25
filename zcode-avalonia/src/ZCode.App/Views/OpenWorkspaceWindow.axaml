@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:ZCode.App.Views"
+        x:Class="ZCode.App.Views.OpenWorkspaceWindow"
+        x:DataType="local:OpenWorkspaceWindow"
+        Title="打开工作区"
+        Width="560" Height="250"
+        CanResize="False"
+        Background="{DynamicResource BgSurface}"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="24" Spacing="14" Background="{DynamicResource BgSurface}">
+    <TextBlock Text="zcode://workspace/open" FontSize="16" FontWeight="SemiBold"/>
+    <TextBlock Text="外部链接请求打开以下本地工作区。已校验为绝对路径且不是 UNC 网络路径。"
+               FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+    <Border Background="{DynamicResource BgElevated}" CornerRadius="6" Padding="10">
+      <TextBlock x:Name="PathText" FontFamily="Consolas, Menlo, monospace" FontSize="12"
+                 TextWrapping="Wrap"/>
+    </Border>
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button Content="取消" Click="OnCancel" MinWidth="96"/>
+      <Button Content="打开工作区" Click="OnAccept" MinWidth="120" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

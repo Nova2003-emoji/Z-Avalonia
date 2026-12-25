@@ -1,0 +1,330 @@
+using Avalonia.VisualTree;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Styling;
+using Xunit;
+using ZCode.App.Views.Shell;
+
+namespace ZCode.GuiTests;
+
+/// <summary>T01, T37, T38 — Shell realization, theme switching, command palette, layout toggles.</summary>
+public sealed class ShellAndThemeGuiTests
+{
+    [AvaloniaFact]
+    public async Task T01_MainWindow_realizes_core_controls_and_welcome_state()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        Assert.True(h.Window.IsVisible);
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "NewSessionButton"));
+        Assert.NotNull(GuiTestHarness.FindById<TextBox>(h.Window, "ComposerInput"));
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "SendButton"));
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "ModelPillButton"));
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "ModePillButton"));
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "OpenSettingsButton"));
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "ThemeToggleButton"));
+        Assert.NotNull(GuiTestHarness.FindById<Button>(h.Window, "CommandPaletteButton"));
+
+        var welcome = h.Window.FindControl<TranscriptView>("Transcript")
+            ?.FindControl<StackPanel>("WelcomePanel");
+        Assert.NotNull(welcome);
+        Assert.True(welcome!.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task T37_ThemeToggleButton_flips_RequestedThemeVariant_between_Light_and_Dark()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var toggle = GuiTestHarness.FindById<Button>(h.Window, "ThemeToggleButton");
+        var initial = Application.Current!.RequestedThemeVariant;
+
+        GuiTestHarness.ClickButton(toggle);
+        var afterFirst = Application.Current.RequestedThemeVariant;
+        Assert.True(afterFirst == ThemeVariant.Light || afterFirst == ThemeVariant.Dark);
+        if (initial == ThemeVariant.Light || initial == ThemeVariant.Dark)
+        {
+            Assert.NotEqual(initial, afterFirst);
+        }
+
+        GuiTestHarness.ClickButton(toggle);
+        var afterSecond = Application.Current.RequestedThemeVariant;
+        Assert.NotEqual(afterFirst, afterSecond);
+        Assert.True(afterSecond == ThemeVariant.Light || afterSecond == ThemeVariant.Dark);
+    }
+
+    [AvaloniaFact]
+    public async Task T38_CommandPalette_opens_filters_and_closes_on_Escape()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var paletteBtn = GuiTestHarness.FindById<Button>(h.Window, "CommandPaletteButton");
+        GuiTestHarness.ClickButton(paletteBtn);
+
+        Assert.True(h.ViewModel.CommandPalette.IsOpen);
+        var overlay = GuiTestHarness.FindAll<CommandPaletteOverlay>(h.Window).Single();
+        Assert.True(overlay.IsVisible);
+
+        var totalItems = h.ViewModel.CommandPalette.Items.Count;
+        Assert.True(totalItems > 0);
+
+        var searchBox = overlay.FindControl<TextBox>("SearchBox");
+        Assert.NotNull(searchBox);
+        searchBox!.Text = "设置";
+        GuiTestHarness.PumpUi();
+        Assert.InRange(h.ViewModel.CommandPalette.Items.Count, 1, totalItems);
+
+        searchBox.Focus();
+        h.Window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        GuiTestHarness.PumpUi();
+
+        Assert.False(h.ViewModel.CommandPalette.IsOpen);
+        Assert.False(overlay.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task T38_Layout_toggles_update_Sidebar_RightDrawer_and_Terminal_visibility()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var sidebarHost = h.Window.FindControl<Border>("SidebarHost")!;
+        var drawerHost = h.Window.FindControl<Border>("RightDrawerHost")!;
+        var terminalHost = h.Window.FindControl<Border>("TerminalHost")!;
+
+        // Sidebar toggle (animated container)
+        var initialSidebar = h.ViewModel.Layout.SidebarVisible;
+        h.ViewModel.Layout.ToggleSidebarCommand.Execute(null);
+        GuiTestHarness.PumpUi();
+        Assert.Equal(!initialSidebar, h.ViewModel.Layout.SidebarVisible);
+        Assert.Equal(!initialSidebar, sidebarHost.IsHitTestVisible);
+        Assert.Equal(!initialSidebar ? h.ViewModel.Layout.SidebarWidth : 0.0, h.ViewModel.Layout.SidebarAnimatedWidth);
+
+        // RightDrawer toggle via real button (animated container)
+        var drawerBtn = GuiTestHarness.FindById<Button>(h.Window, "ToggleRightDrawerButton");
+        var initialDrawer = h.ViewModel.Layout.RightDrawerOpen;
+        GuiTestHarness.ClickButton(drawerBtn);
+        Assert.Equal(!initialDrawer, h.ViewModel.Layout.RightDrawerOpen);
+        Assert.Equal(!initialDrawer, drawerHost.IsHitTestVisible);
+        Assert.Equal(!initialDrawer ? h.ViewModel.Layout.RightDrawerWidth : 0.0, h.ViewModel.Layout.RightDrawerAnimatedWidth);
+
+        // Terminal toggle via real button (animated container)
+        var termBtn = GuiTestHarness.FindById<Button>(h.Window, "ToggleTerminalButton");
+        var initialTerm = h.ViewModel.Layout.TerminalVisible;
+        GuiTestHarness.ClickButton(termBtn);
+        Assert.Equal(!initialTerm, h.ViewModel.Layout.TerminalVisible);
+        Assert.Equal(!initialTerm, terminalHost.IsHitTestVisible);
+        Assert.Equal(!initialTerm ? h.ViewModel.Layout.TerminalHeight : 0.0, h.ViewModel.Layout.TerminalAnimatedHeight);
+    }
+
+    [AvaloniaFact]
+    public async Task T41_Placeholder_session_title_never_leaks_sess_id_into_WindowTitle_or_Header()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        h.ViewModel.Session.SessionId = "sess_f88ac530-b76a-437e-a358-13a347a90edb";
+        h.ViewModel.Session.Title = "sess_f88ac530-b76a-437e-a358-13a347a90edb";
+        GuiTestHarness.PumpUi();
+
+        Assert.Equal("新会话", h.ViewModel.Session.DisplayTitle);
+        Assert.Equal("新会话", h.ViewModel.SessionHeaderTitle);
+        Assert.Equal("新会话 · ZCode Avalonia", h.Window.Title);
+        Assert.DoesNotContain("sess_", h.Window.Title);
+
+        h.ViewModel.Session.Title = "我的正式会话";
+        GuiTestHarness.PumpUi();
+
+        Assert.Equal("我的正式会话", h.ViewModel.SessionHeaderTitle);
+        Assert.Equal("我的正式会话 · ZCode Avalonia", h.Window.Title);
+    }
+
+    [AvaloniaFact]
+    public async Task T42_Settings_opens_embedded_inside_MainWindow_and_returns_to_chat()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var settingsBtn = GuiTestHarness.FindById<Button>(h.Window, "OpenSettingsButton");
+        GuiTestHarness.ClickButton(settingsBtn);
+
+        Assert.True(h.ViewModel.IsSettingsOpen);
+        Assert.False(h.ViewModel.IsChatVisible);
+        Assert.False(h.ViewModel.IsSidebarShown);
+        Assert.Equal(0, h.ViewModel.EffectiveSidebarWidth);
+        var embeddedHost = h.Window.FindControl<Border>("EmbeddedSettingsHost");
+        var chatGrid = h.Window.FindControl<Grid>("ChatGrid");
+        Assert.NotNull(embeddedHost);
+        Assert.NotNull(chatGrid);
+        Assert.True(embeddedHost!.IsVisible);
+        Assert.False(chatGrid!.IsVisible);
+
+        var backBtn = GuiTestHarness.FindById<Button>(h.Window, "BackToChatButton");
+        Assert.NotNull(backBtn);
+        GuiTestHarness.ClickButton(backBtn);
+
+        Assert.False(h.ViewModel.IsSettingsOpen);
+        Assert.True(h.ViewModel.IsChatVisible);
+        Assert.True(h.ViewModel.IsSidebarShown);
+        Assert.True(h.ViewModel.EffectiveSidebarWidth > 0);
+        Assert.False(embeddedHost.IsVisible);
+        Assert.True(chatGrid.IsVisible);
+
+        // Open standalone automation page (sidebar stays visible), then return via NewSessionButton.
+        await h.ViewModel.OpenAutomationCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+        Assert.False(h.ViewModel.IsSettingsOpen);
+        Assert.True(h.ViewModel.IsAutomationPageOpen);
+        Assert.True(h.ViewModel.IsSidebarShown);
+
+        var newSessionBtn = GuiTestHarness.FindById<Button>(h.Window, "NewSessionButton");
+        GuiTestHarness.ClickButton(newSessionBtn);
+        Assert.False(h.ViewModel.IsAutomationPageOpen);
+        Assert.True(h.ViewModel.IsChatVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task T43_Input_theme_tokens_and_scrollable_sizes_are_configured()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var requiredTokens = new[]
+        {
+            "InputBg", "InputBgHover", "InputBgReadOnly",
+            "InputBorder", "InputBorderHover", "InputFocusRing"
+        };
+
+        foreach (var variant in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+        {
+            h.Window.RequestedThemeVariant = variant;
+            GuiTestHarness.PumpUi();
+            foreach (var key in requiredTokens)
+            {
+                var found = Avalonia.Application.Current!.TryFindResource(key, variant, out var value);
+                Assert.True(found, $"Missing token {key} for {variant}");
+                Assert.IsAssignableFrom<Avalonia.Media.IBrush>(value);
+            }
+        }
+
+        var composerBox = h.Window.GetVisualDescendants()
+            .OfType<TextBox>()
+            .FirstOrDefault(tb => tb.Name == "ComposerBox");
+        Assert.NotNull(composerBox);
+        Assert.Equal(240, composerBox!.MaxHeight);
+
+        var settingsBtn = GuiTestHarness.FindById<Button>(h.Window, "OpenSettingsButton");
+        GuiTestHarness.ClickButton(settingsBtn);
+        var has880Panel = h.Window.GetVisualDescendants()
+            .OfType<StackPanel>()
+            .Any(sp => Math.Abs(sp.MaxWidth - 880) < 0.1);
+        Assert.True(has880Panel, "Expected Settings main content StackPanel with MaxWidth=880");
+    }
+
+    [AvaloniaFact]
+    public async Task T45_Standalone_Plugins_Automation_Insights_keep_sidebar_visible()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var autoHost = h.Window.FindControl<Border>("AutomationWorkspaceHost");
+        var pluginsHost = h.Window.FindControl<Border>("PluginsWorkspaceHost");
+        var insightsHost = h.Window.FindControl<Border>("InsightsWorkspaceHost");
+        var settingsHost = h.Window.FindControl<Border>("EmbeddedSettingsHost");
+        Assert.NotNull(autoHost);
+        Assert.NotNull(pluginsHost);
+        Assert.NotNull(insightsHost);
+        Assert.NotNull(settingsHost);
+
+        // Automation
+        await h.ViewModel.OpenAutomationCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsAutomationPageOpen);
+        Assert.False(h.ViewModel.IsSettingsOpen);
+        Assert.True(h.ViewModel.IsSidebarShown);
+        Assert.True(autoHost!.IsVisible);
+        Assert.False(settingsHost!.IsVisible);
+
+        // Plugins
+        await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsPluginsPageOpen);
+        Assert.False(h.ViewModel.IsAutomationPageOpen);
+        Assert.False(h.ViewModel.IsSettingsOpen);
+        Assert.True(h.ViewModel.IsSidebarShown);
+        Assert.True(pluginsHost!.IsVisible);
+        Assert.False(autoHost.IsVisible);
+
+        // Insights
+        await h.ViewModel.OpenInsightsPageCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsInsightsPageOpen);
+        Assert.False(h.ViewModel.IsPluginsPageOpen);
+        Assert.False(h.ViewModel.IsSettingsOpen);
+        Assert.True(h.ViewModel.IsSidebarShown);
+        Assert.True(insightsHost!.IsVisible);
+        Assert.False(pluginsHost.IsVisible);
+
+        // Settings still hides sidebar
+        await h.ViewModel.OpenSettingsAtCommand.ExecuteAsync("basics");
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsSettingsOpen);
+        Assert.False(h.ViewModel.IsSidebarShown);
+        Assert.True(settingsHost.IsVisible);
+
+        // Close returns to chat and restores sidebar
+        h.ViewModel.CloseSettings();
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsChatVisible);
+        Assert.True(h.ViewModel.IsSidebarShown);
+    }
+
+    [AvaloniaFact]
+    public async Task T46_ExtensionsCenterNamingAndMcpToolbarVisibility()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+        await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+
+        var sidebarBtn = h.Window.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "SidebarPluginsButton");
+        Assert.NotNull(sidebarBtn);
+        var btnText = sidebarBtn!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("扩展中心", btnText);
+        Assert.DoesNotContain("插件市场", btnText);
+
+        var pluginsView = h.Window.GetVisualDescendants().OfType<PluginsWorkspaceView>().Single();
+        var heading = pluginsView.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.FontSize == 22);
+        Assert.NotNull(heading);
+        Assert.Equal("扩展中心", heading!.Text);
+
+        var embeddedMcp = pluginsView.GetVisualDescendants().OfType<McpSectionView>().Single();
+        Assert.False(embeddedMcp.ShowTopToolbar);
+
+        var segPills = pluginsView.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(b => b.Classes.Contains("segPill"))
+            .ToList();
+        Assert.Equal(3, segPills.Count);
+
+        h.ViewModel.Settings.Plugins.SelectSubTabCommand.Execute("plugins");
+        GuiTestHarness.PumpUi();
+        var pluginsWidths = segPills.Select(b => b.Bounds.Width).ToArray();
+        var pluginsHeights = segPills.Select(b => b.Bounds.Height).ToArray();
+
+        h.ViewModel.Settings.Plugins.SelectSubTabCommand.Execute("mcp");
+        GuiTestHarness.PumpUi();
+        Assert.Equal(pluginsWidths, segPills.Select(b => b.Bounds.Width).ToArray());
+        Assert.Equal(pluginsHeights, segPills.Select(b => b.Bounds.Height).ToArray());
+
+        h.ViewModel.Settings.Plugins.SelectSubTabCommand.Execute("skills");
+        GuiTestHarness.PumpUi();
+        Assert.Equal(pluginsWidths, segPills.Select(b => b.Bounds.Width).ToArray());
+        Assert.Equal(pluginsHeights, segPills.Select(b => b.Bounds.Height).ToArray());
+
+        await h.ViewModel.OpenSettingsAtCommand.ExecuteAsync("mcp");
+        GuiTestHarness.PumpUi();
+        var settingsView = h.Window.GetVisualDescendants().OfType<SettingsView>().Single();
+        var settingsMcp = settingsView.GetVisualDescendants().OfType<McpSectionView>().Single();
+        Assert.True(settingsMcp.ShowTopToolbar);
+    }
+}

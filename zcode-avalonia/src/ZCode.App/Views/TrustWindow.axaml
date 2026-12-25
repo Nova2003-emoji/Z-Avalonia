@@ -1,0 +1,131 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZCode.ViewModels.Settings"
+        x:Class="ZCode.App.Views.TrustWindow"
+        x:DataType="vm:TrustViewModel"
+        Title="工作区信任 · Hooks / MCP"
+        Width="880" Height="700"
+        MinWidth="720" MinHeight="540"
+        Background="{DynamicResource BgSurface}"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+      <TextBlock Text="工作区信任审核" FontSize="19" FontWeight="Bold"/>
+      <TextBlock Text="运行工作区 Hook 与连接第三方 MCP 服务都需要显式授权；授权以摘要（sha256）绑定，声明变化后需要重新确认。"
+                 FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" TextWrapping="Wrap"/>
+      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}"/>
+    </StackPanel>
+
+    <TabControl Grid.Row="1">
+      <!-- Hooks -->
+      <TabItem Header="工作区 Hooks">
+        <Grid ColumnDefinitions="*,12,340" RowDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Text="待审 Hook 声明" FontSize="13" FontWeight="SemiBold"
+                         VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding HooksStatusText}" FontSize="10" Opacity="0.55"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                <Button Content="刷新" FontSize="10" Padding="8,2" Command="{Binding LoadHooksCommand}"/>
+              </StackPanel>
+            </Grid>
+
+            <ListBox ItemsSource="{Binding HookItems}" Background="{DynamicResource BgElevated}" BorderThickness="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:HookReviewItemViewModel">
+                  <StackPanel Spacing="2" Margin="2,4">
+                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                              Content="{Binding DisplayName}" FontSize="12"/>
+                    <TextBlock Text="{Binding DisplayCommand}" FontSize="10"
+                               FontFamily="Consolas, Menlo, monospace" TextWrapping="Wrap" Opacity="0.8"/>
+                    <TextBlock Text="{Binding Subtitle}" FontSize="9" Opacity="0.5"
+                               TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="信任所选 Hook" FontSize="11" Padding="12,4"
+                      Command="{Binding ApproveHooksCommand}" IsEnabled="{Binding CanApproveHooks}"/>
+              <TextBlock Text="（回答 agent 的 workspaceHookReview 审核流）" FontSize="10"
+                         Opacity="0.5" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+
+          <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel Spacing="10">
+              <TextBlock Text="按摘要授权" FontSize="13" FontWeight="SemiBold"/>
+              <TextBlock Text="当审核流不在当前会话（例如已关闭的会话）时，用已审核过的摘要直接授权。"
+                         FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
+              <TextBlock Text="bundleDigest" FontSize="11" Opacity="0.7"/>
+              <TextBox Text="{Binding BundleDigest, Mode=TwoWay}" FontSize="10"
+                       FontFamily="Consolas, Menlo, monospace" TextWrapping="Wrap"/>
+              <TextBlock Text="hookDeclarationDigest" FontSize="11" Opacity="0.7"/>
+              <TextBox Text="{Binding HookDeclarationDigest, Mode=TwoWay}" FontSize="10"
+                       FontFamily="Consolas, Menlo, monospace" TextWrapping="Wrap"/>
+              <Button Content="授权摘要" FontSize="11" Padding="12,4" HorizontalAlignment="Left"
+                      Command="{Binding GrantDigestCommand}" IsEnabled="{Binding CanGrantDigest}"/>
+              <TextBlock Text="两个摘要都必须是 64 位 sha256 十六进制；hostd 只转发，不自行计算 Hook 摘要。"
+                         FontSize="10" Opacity="0.5" TextWrapping="Wrap"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+
+      <!-- MCP -->
+      <TabItem Header="MCP 信任">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <TextBlock Grid.Column="0" Text="MCP 服务声明" FontSize="13" FontWeight="SemiBold"
+                       VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding McpStatusText}" FontSize="10" Opacity="0.55"
+                         VerticalAlignment="Center"/>
+              <Button Content="刷新" FontSize="10" Padding="8,2" Command="{Binding LoadMcpCommand}"/>
+            </StackPanel>
+          </Grid>
+
+          <ListBox Grid.Row="1" ItemsSource="{Binding McpServers}" Background="{DynamicResource BgElevated}"
+                   BorderThickness="0" SelectedItem="{Binding SelectedMcpServer, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:McpTrustRowViewModel">
+                <Grid ColumnDefinitions="*,Auto" Margin="2,4">
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding TrustLabel}" FontSize="10" Opacity="0.6"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Subtitle}" FontSize="10" Opacity="0.55"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding DeclarationDigest}" FontSize="9" Opacity="0.4"
+                               FontFamily="Consolas, Menlo, monospace"
+                               TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                              VerticalAlignment="Center">
+                    <Button Content="信任" FontSize="10" Padding="8,2"
+                            Click="OnGrantMcpClick" Tag="{Binding}"/>
+                    <Button Content="撤销" FontSize="10" Padding="8,2"
+                            Click="OnRevokeMcpClick" Tag="{Binding}"/>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Grid.Row="2" Text="信任状态由 agent 保存；声明摘要变化时授权会被拒绝并要求重新审核。"
+                     FontSize="10" Opacity="0.5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </Grid>
+      </TabItem>
+    </TabControl>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8"
+                Margin="0,12,0,0">
+      <Button Content="刷新全部" FontSize="11" Padding="14,5" Command="{Binding LoadCommand}"/>
+      <Button Content="关闭" FontSize="11" Padding="14,5" Click="OnClose"/>
+    </StackPanel>
+  </Grid>
+</Window>

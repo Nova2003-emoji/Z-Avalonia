@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ZCode.Domain</RootNamespace>
+    <AssemblyName>ZCode.Domain</AssemblyName>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+</Project>

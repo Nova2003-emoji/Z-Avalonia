@@ -1,0 +1,11 @@
+# Windows scripts must keep CRLF even when core.autocrlf is off.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Shell/JS sources stay LF.
+*.sh  text eol=lf
+*.mjs text eol=lf
+
+# Vendored upstream renderer: keep it out of our language statistics.
+vendor/zcode-renderer/** linguist-vendored

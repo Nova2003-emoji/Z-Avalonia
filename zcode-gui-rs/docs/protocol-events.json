@@ -1,0 +1,3195 @@
+{
+  "generated_by": "tools/extract-protocol.py",
+  "count": 25,
+  "host_enum_var": "Nse",
+  "daemon_enum_var": null,
+  "enum": [
+    "session.created",
+    "session.resumed",
+    "session.updated",
+    "session.titleUpdated",
+    "session.closed",
+    "turn.started",
+    "turn.steerQueued",
+    "turn.steerDrained",
+    "turn.completed",
+    "turn.failed",
+    "message.upserted",
+    "message.removed",
+    "part.started",
+    "part.delta",
+    "part.upserted",
+    "part.removed",
+    "model.streaming",
+    "tool.updated",
+    "permission.requested",
+    "permission.resolved",
+    "userInput.requested",
+    "userInput.resolved",
+    "checkpoint.created",
+    "rewind.triggered",
+    "streamRecovery.updated"
+  ],
+  "payload_schemas_from_server_core": {
+    "session.created": {
+      "type": "object (strict)",
+      "fields": {
+        "mode": {
+          "type": "enum",
+          "values": [
+            "plan",
+            "build",
+            "edit",
+            "yolo",
+            "guarded",
+            "auto"
+          ]
+        },
+        "contextWindow": {
+          "type": "number"
+        }
+      }
+    },
+    "session.resumed": {
+      "type": "object (strict)",
+      "fields": {
+        "directory": {
+          "type": "string"
+        },
+        "interruptedToolCount": {
+          "type": "number"
+        },
+        "messageCount": {
+          "type": "number"
+        },
+        "partCount": {
+          "type": "number"
+        },
+        "recoveredCompactTimelineCount": {
+          "type": "number",
+          "optional": true
+        },
+        "recoveredSteerInputCount": {
+          "type": "number",
+          "optional": true
+        },
+        "resumedTodoCount": {
+          "type": "number",
+          "optional": true
+        }
+      }
+    },
+    "session.updated": {
+      "type": "record",
+      "key": "z85.string()",
+      "value": "z85.unknown()"
+    },
+    "session.titleUpdated": {
+      "type": "object (strict)",
+      "fields": {
+        "messageID": {
+          "type": "string",
+          "optional": true
+        },
+        "previousTitle": {
+          "type": "string"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "default",
+            "first_input",
+            "generated",
+            "custom"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "session.closed": {
+      "type": "object (strict)",
+      "fields": {
+        "reason": {
+          "type": "string",
+          "optional": true
+        }
+      }
+    },
+    "turn.started": {
+      "type": "object (strict)",
+      "fields": {
+        "isFirstMessage": {
+          "type": "boolean",
+          "optional": true
+        },
+        "executionStartedAt": {
+          "type": "number",
+          "optional": true
+        },
+        "workflowLaunch": {
+          "type": "object",
+          "fields": {
+            "runId": {
+              "type": "string"
+            },
+            "toolCallId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string",
+              "optional": true
+            },
+            "scope": {
+              "type": "enum",
+              "values": [
+                "project",
+                "global"
+              ],
+              "optional": true
+            },
+            "path": {
+              "type": "string",
+              "optional": true
+            },
+            "args": {
+              "type": "record",
+              "key": "z55.string()",
+              "value": "z55.unknown()",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "display": {
+              "type": "object (strict)",
+              "fields": {
+                "kind": {
+                  "type": "literal",
+                  "value": "create_workflow"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "errorCount": {
+                  "type": "number"
+                },
+                "diagnostics": {
+                  "type": "array",
+                  "items": {
+                    "type": "object (strict)",
+                    "fields": {
+                      "line": {
+                        "...": "z54.number().int().nonnegative()"
+                      },
+                      "column": {
+                        "...": "z54.number().int().nonnegative()"
+                      },
+                      "code": {
+                        "...": "z54.number().int().nonnegative()"
+                      },
+                      "message": {
+                        "...": "z54.string().min(1).max(2048)"
+                      }
+                    }
+                  }
+                },
+                "causalityGraph": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "steps": {
+                      "...": "z54.array(\n    z54.object({\n      id: z54.string().min(1).max(64),\n      \n      "
+                    },
+                    "lanes": {
+                      "...": "z54.array(\n    z54.object({\n      id: z54.string().min(1).max(64),\n      name: z"
+                    },
+                    "participants": {
+                      "...": "z54.array(\n    z54.object({\n      id: z54.string().min(1).max(64),\n      phase: "
+                    },
+                    "handoffs": {
+                      "...": "z54.array(\n    workflowEdgeSchema.extend({ types: z54.array(z54.string().min(1)."
+                    },
+                    "phases": {
+                      "...": "z54.array(\n    z54.object({\n      id: z54.string().min(1).max(64),\n      name: z",
+                      "optional": true
+                    },
+                    "phaseEdges": {
+                      "...": "z54.array(workflowEdgeSchema).max(128).optional()",
+                      "optional": true
+                    },
+                    "phaseStreams": {
+                      "...": "z54.array(z54.object({ from: z54.string().min(1).max(64), to: z54.string().min(1",
+                      "optional": true
+                    },
+                    "holes": {
+                      "...": "z54.array(\n    z54.object({\n      siteId: z54.string().min(1).max(64),\n      nam",
+                      "optional": true
+                    },
+                    "exits": {
+                      "...": "z54.array(z54.string().min(1).max(64)).max(32).optional()",
+                      "optional": true
+                    },
+                    "sink": {
+                      "...": "z54.array(z54.string().min(1).max(64)).max(64).optional()",
+                      "optional": true
+                    },
+                    "truncated": {
+                      "...": "z54.boolean().optional()",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "truncated": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "fill": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "siteId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "draftPath": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "line": {
+                      "type": "number",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                }
+              },
+              "optional": true
+            },
+            "script": {
+              "type": "string",
+              "optional": true
+            },
+            "amend": {
+              "type": "object",
+              "fields": {
+                "predecessorRunId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "subagentModel": {
+                  "type": "object",
+                  "fields": {
+                    "from": {
+                      "...": "z55.string().min(1).max(WORKFLOW_RUNS_LIMITS.maxSubagentModelLength)",
+                      "optional": true
+                    },
+                    "to": {
+                      "...": "z55.string().min(1).max(WORKFLOW_RUNS_LIMITS.maxSubagentModelLength)",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "maxConcurrency": {
+                  "type": "object",
+                  "fields": {
+                    "from": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "to": {
+                      "type": "number",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "ceiling": {
+                  "type": "number",
+                  "optional": true
+                }
+              },
+              "optional": true
+            }
+          },
+          "optional": true
+        },
+        "epilogueStart": {
+          "type": "number",
+          "optional": true
+        },
+        "turnNumber": {
+          "type": "number"
+        },
+        "input": {
+          "type": "string"
+        },
+        "inputId": {
+          "type": "string",
+          "optional": true
+        },
+        "queryId": {
+          "type": "string",
+          "optional": true
+        },
+        "automationId": {
+          "type": "string",
+          "optional": true
+        },
+        "offPeakTaskId": {
+          "type": "string",
+          "optional": true
+        },
+        "offPeakRunType": {
+          "type": "enum",
+          "values": [
+            "init",
+            "resume"
+          ],
+          "optional": true
+        },
+        "inputSource": {
+          "type": "enum",
+          "values": [
+            "agent_listing_delta",
+            "background_task",
+            "fork",
+            "goal_state_change",
+            "goal-continuation",
+            "plugin_reference",
+            "bot_topic_context",
+            "rewind",
+            "selection_side_chat",
+            "subagent",
+            "subagent_message",
+            "todo_reminder",
+            "workflow_launch",
+            "shared_context"
+          ],
+          "optional": true
+        },
+        "inputOrigin": {
+          "type": "enum",
+          "values": [
+            "desktop",
+            "mobile"
+          ],
+          "optional": true
+        },
+        "inputVisibility": {
+          "type": "enum",
+          "values": [
+            "user-visible",
+            "model-only"
+          ],
+          "optional": true
+        },
+        "executionKind": {
+          "type": "enum",
+          "values": [
+            "agent",
+            "controlOnly"
+          ],
+          "optional": true
+        },
+        "targetId": {
+          "type": "string",
+          "optional": true
+        },
+        "messageId": {
+          "type": "string",
+          "optional": true
+        },
+        "foregroundExecutionId": {
+          "type": "string",
+          "optional": true
+        },
+        "intent": {
+          "type": "record",
+          "key": "z85.string()",
+          "value": "z85.unknown()",
+          "optional": true
+        },
+        "originMeta": {
+          "type": "record",
+          "key": "z85.string()",
+          "value": "z85.unknown()",
+          "optional": true
+        },
+        "backgroundSource": {
+          "type": "enum",
+          "values": [
+            "bash",
+            "subagent"
+          ],
+          "optional": true
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "record",
+            "key": "z85.string()",
+            "value": "z85.unknown()"
+          },
+          "optional": true
+        }
+      }
+    },
+    "turn.steerQueued": {
+      "type": "object (strict)",
+      "fields": {
+        "pendingInputId": {
+          "type": "string"
+        },
+        "inputId": {
+          "type": "string",
+          "optional": true
+        },
+        "queryId": {
+          "type": "string",
+          "optional": true
+        },
+        "input": {
+          "type": "string"
+        },
+        "inputPreview": {
+          "type": "string"
+        },
+        "inputSize": {
+          "type": "number"
+        },
+        "commandKind": {
+          "type": "enum",
+          "values": [
+            "sendText",
+            "sendGoalCommand",
+            "compact"
+          ],
+          "optional": true
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "plan_approval_feedback",
+            "workflow_refine_feedback"
+          ],
+          "optional": true
+        },
+        "inputPresentation": {
+          "type": "string",
+          "optional": true
+        },
+        "automationId": {
+          "type": "string",
+          "optional": true
+        },
+        "toolDisallowlist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "optional": true
+        },
+        "delivery": {
+          "type": "enum",
+          "values": [
+            "queue",
+            "guide"
+          ],
+          "optional": true
+        },
+        "targetTurnId": {
+          "type": "string"
+        },
+        "queueLength": {
+          "type": "number"
+        },
+        "intent": {
+          "type": "record",
+          "key": "z85.string()",
+          "value": "z85.unknown()",
+          "optional": true
+        }
+      }
+    },
+    "turn.steerDrained": {
+      "type": "object (strict)",
+      "fields": {
+        "pendingInputIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "queryIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "optional": true
+        },
+        "targetTurnId": {
+          "type": "string"
+        },
+        "injectedMessageIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drainedInputs": {
+          "type": "array",
+          "items": {
+            "type": "object (strict)",
+            "fields": {
+              "pendingInputId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "delivery": {
+                "type": "enum",
+                "values": [
+                  "queue",
+                  "guide"
+                ],
+                "optional": true
+              },
+              "intent": {
+                "type": "record",
+                "key": "z85.string()",
+                "value": "z85.unknown()",
+                "optional": true
+              },
+              "toolDisallowlist": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "optional": true
+              }
+            }
+          },
+          "optional": true
+        }
+      }
+    },
+    "turn.completed": {
+      "type": "object (strict)",
+      "fields": {
+        "response": {
+          "type": "string"
+        },
+        "tokenCount": {
+          "type": "number"
+        },
+        "usage": {
+          "type": "z85.unknown().optional()",
+          "optional": true
+        },
+        "toolCallCount": {
+          "type": "number"
+        },
+        "historyRoundCount": {
+          "type": "number",
+          "optional": true
+        },
+        "duration": {
+          "type": "number"
+        },
+        "cacheStats": {
+          "type": "object (strict)",
+          "fields": {
+            "totalMessages": {
+              "type": "number"
+            },
+            "cachedMessages": {
+              "type": "number"
+            },
+            "lastCacheHit": {
+              "type": "boolean"
+            },
+            "cacheReadTokens": {
+              "type": "number",
+              "optional": true
+            }
+          },
+          "optional": true
+        },
+        "inputId": {
+          "type": "string",
+          "optional": true
+        },
+        "resultType": {
+          "type": "enum",
+          "values": [
+            "success",
+            "cancelled",
+            "error_max_turns",
+            "error_max_budget",
+            "error_during_execution",
+            "error_max_tool_calls"
+          ]
+        },
+        "backgroundSubagentResultConsumed": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "turn.failed": {
+      "type": "object (strict)",
+      "fields": {
+        "error": {
+          "type": "object (strict)",
+          "fields": {
+            "type": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "stack": {
+              "type": "string",
+              "optional": true
+            },
+            "code": {
+              "type": "string",
+              "optional": true
+            },
+            "detail": {
+              "type": "string",
+              "optional": true
+            },
+            "underlyingErrorMessage": {
+              "type": "string",
+              "optional": true
+            },
+            "underlyingErrorDetail": {
+              "type": "string",
+              "optional": true
+            },
+            "attribution": {
+              "type": "object (strict)",
+              "fields": {
+                "source": {
+                  "type": "enum",
+                  "values": [
+                    "provider",
+                    "runtime",
+                    "tool",
+                    "network"
+                  ],
+                  "optional": true
+                },
+                "reason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "errorPhase": {
+                  "type": "enum",
+                  "values": [
+                    "prepare",
+                    "configuration",
+                    "connect",
+                    "response",
+                    "stream",
+                    "parse",
+                    "validation",
+                    "unhandled"
+                  ],
+                  "optional": true
+                },
+                "exceptionKind": {
+                  "type": "enum",
+                  "values": [
+                    "api_call",
+                    "generic",
+                    "protocol",
+                    "provider_business",
+                    "transport",
+                    "type_error",
+                    "validation"
+                  ],
+                  "optional": true
+                },
+                "providerId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "modelId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "providerKind": {
+                  "type": "string",
+                  "optional": true
+                },
+                "transport": {
+                  "type": "enum",
+                  "values": [
+                    "http",
+                    "sse",
+                    "websocket"
+                  ],
+                  "optional": true
+                },
+                "statusCode": {
+                  "type": "number",
+                  "optional": true
+                },
+                "providerErrorCode": {
+                  "type": "string",
+                  "optional": true
+                },
+                "retryable": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "highspeedCardId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "highspeedFallbackUnavailable": {
+                  "type": "boolean",
+                  "optional": true
+                }
+              },
+              "optional": true
+            },
+            "retryable": {
+              "type": "boolean",
+              "optional": true
+            },
+            "data": {
+              "type": "z85.unknown().optional()",
+              "optional": true
+            }
+          }
+        },
+        "turnPhase": {
+          "type": "string"
+        },
+        "inputId": {
+          "type": "string",
+          "optional": true
+        },
+        "backgroundSubagentResultConsumed": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "message.upserted": {
+      "type": "object (strict)",
+      "fields": {
+        "content": {
+          "type": "string"
+        },
+        "attachments": {
+          "type": "array",
+          "items": "z85.unknown()",
+          "optional": true
+        },
+        "toolCalls": {
+          "type": "array",
+          "items": "z85.unknown()",
+          "optional": true
+        },
+        "type": {
+          "type": "string",
+          "optional": true
+        },
+        "compactBoundary": {
+          "type": "z85.unknown().optional()",
+          "optional": true
+        }
+      }
+    },
+    "message.removed": {
+      "type": "object (strict)",
+      "fields": {
+        "messageId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "optional": true
+        }
+      }
+    },
+    "part.started": {
+      "type": "object (strict)",
+      "fields": {
+        "part": {
+          "type": "discriminatedUnion",
+          "by": "type",
+          "variants": [
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "text"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "synthetic": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "reasoning"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "file"
+                },
+                "mime": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "filename": {
+                  "type": "string",
+                  "optional": true
+                },
+                "url": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "tool"
+                },
+                "callId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "tool": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "state": {
+                  "type": "discriminatedUnion",
+                  "by": "status",
+                  "variants": [
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"pending\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "raw": {
+                          "...": "z29.string()"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"running\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "title": {
+                          "...": "z29.string().optional()",
+                          "optional": true
+                        },
+                        "metadata": {
+                          "...": "jsonObjectSchema.optional()",
+                          "optional": true
+                        },
+                        "startedAt": {
+                          "...": "timestampMsSchema"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"completed\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "output": {
+                          "...": "z29.string()"
+                        },
+                        "title": {
+                          "...": "z29.string()"
+                        },
+                        "metadata": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "startedAt": {
+                          "...": "timestampMsSchema"
+                        },
+                        "completedAt": {
+                          "...": "timestampMsSchema"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"error\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "error": {
+                          "...": "z29.string()"
+                        },
+                        "metadata": {
+                          "...": "jsonObjectSchema.optional()",
+                          "optional": true
+                        },
+                        "startedAt": {
+                          "...": "timestampMsSchema"
+                        },
+                        "completedAt": {
+                          "...": "timestampMsSchema"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "step-start"
+                },
+                "snapshot": {
+                  "type": "string",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "step-finish"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "snapshot": {
+                  "type": "string",
+                  "optional": true
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "total": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "input": {
+                      "type": "number"
+                    },
+                    "output": {
+                      "type": "number"
+                    },
+                    "reasoning": {
+                      "type": "number"
+                    },
+                    "cache": {
+                      "type": "object (strict)",
+                      "fields": {
+                        "read": {
+                          "...": "z29.number().int().nonnegative()"
+                        },
+                        "write": {
+                          "...": "z29.number().int().nonnegative()"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "snapshot"
+                },
+                "snapshot": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "patch"
+                },
+                "hash": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "compaction"
+                },
+                "auto": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "summaryMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "timeline"
+                },
+                "timelineType": {
+                  "type": "enum",
+                  "values": [
+                    "context_compaction",
+                    "goal_verification",
+                    "session_fork",
+                    "model_change",
+                    "worktree_creation"
+                  ]
+                },
+                "display": {
+                  "type": "enum",
+                  "values": [
+                    "separator",
+                    "worklog"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "optional": true
+                },
+                "anchorMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "anchorTurnId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "time": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "start": {
+                      "...": "timestampMsSchema.optional()",
+                      "optional": true
+                    },
+                    "end": {
+                      "...": "timestampMsSchema.optional()",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "operationId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "trigger": {
+                  "type": "enum",
+                  "values": [
+                    "manual",
+                    "auto",
+                    "partial",
+                    "reactive",
+                    "session_memory"
+                  ],
+                  "optional": true
+                },
+                "phase": {
+                  "type": "enum",
+                  "values": [
+                    "standalone_turn",
+                    "pre_request",
+                    "mid_turn",
+                    "reactive"
+                  ],
+                  "optional": true
+                },
+                "compactReason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "boundaryId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "summaryMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "preCompactTokenCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "postCompactTokenCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "truePostCompactTokenCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "attempt": {
+                  "type": "number",
+                  "optional": true
+                },
+                "maxAttempts": {
+                  "type": "number",
+                  "optional": true
+                },
+                "reason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "targetId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "verificationId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "goalIteration": {
+                  "type": "number",
+                  "optional": true
+                },
+                "verification": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "passed": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "nextAction": {
+                      "type": "string",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "parentSessionId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "targetMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "targetCheckpointId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "restoredFileCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "fromModel": {
+                  "type": "extend",
+                  "base": "modelSelectionSchema",
+                  "fields": {
+                    "label": {
+                      "...": "z29.string().optional()",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "toModel": {
+                  "type": "extend",
+                  "base": "zcodeTimelineModelSelectionSchema",
+                  "fields": {
+                    "label": {
+                      "...": "z29.string().trim().min(1)"
+                    }
+                  },
+                  "optional": true
+                },
+                "worktreeCreation": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "path": {
+                      "...": "z29.string().trim().min(1)"
+                    },
+                    "sha": {
+                      "...": "z29.string().trim().min(1)"
+                    },
+                    "ref": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "output": {
+                      "type": "string"
+                    }
+                  },
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "subagent"
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "agent": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "model": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "providerId": {
+                      "type": "string"
+                    },
+                    "modelId": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "object (strict)",
+                      "fields": {
+                        "reasoningLevel": {
+                          "...": "z14.string().trim().min(1).optional()",
+                          "optional": true
+                        }
+                      },
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "command": {
+                  "type": "string",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "agent"
+                },
+                "name": {
+                  "...": "z29.string().trim().min(1)"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "retry"
+                },
+                "attempt": {
+                  "type": "number"
+                },
+                "error": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "part.delta": {
+      "type": "object (strict)",
+      "fields": {
+        "messageId": {
+          "type": "string"
+        },
+        "partId": {
+          "type": "string"
+        },
+        "field": {
+          "type": "enum",
+          "values": [
+            "text",
+            "reasoning",
+            "input",
+            "output"
+          ],
+          "optional": true
+        },
+        "delta": {
+          "type": "string"
+        }
+      }
+    },
+    "part.upserted": {
+      "type": "object (strict)",
+      "fields": {
+        "part": {
+          "type": "discriminatedUnion",
+          "by": "type",
+          "variants": [
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "text"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "synthetic": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "reasoning"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "file"
+                },
+                "mime": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "filename": {
+                  "type": "string",
+                  "optional": true
+                },
+                "url": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "tool"
+                },
+                "callId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "tool": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "state": {
+                  "type": "discriminatedUnion",
+                  "by": "status",
+                  "variants": [
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"pending\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "raw": {
+                          "...": "z29.string()"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"running\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "title": {
+                          "...": "z29.string().optional()",
+                          "optional": true
+                        },
+                        "metadata": {
+                          "...": "jsonObjectSchema.optional()",
+                          "optional": true
+                        },
+                        "startedAt": {
+                          "...": "timestampMsSchema"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"completed\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "output": {
+                          "...": "z29.string()"
+                        },
+                        "title": {
+                          "...": "z29.string()"
+                        },
+                        "metadata": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "startedAt": {
+                          "...": "timestampMsSchema"
+                        },
+                        "completedAt": {
+                          "...": "timestampMsSchema"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object (strict)",
+                      "fields": {
+                        "status": {
+                          "...": "z29.literal(\"error\")"
+                        },
+                        "input": {
+                          "...": "jsonObjectSchema"
+                        },
+                        "error": {
+                          "...": "z29.string()"
+                        },
+                        "metadata": {
+                          "...": "jsonObjectSchema.optional()",
+                          "optional": true
+                        },
+                        "startedAt": {
+                          "...": "timestampMsSchema"
+                        },
+                        "completedAt": {
+                          "...": "timestampMsSchema"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "step-start"
+                },
+                "snapshot": {
+                  "type": "string",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "step-finish"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "snapshot": {
+                  "type": "string",
+                  "optional": true
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "total": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "input": {
+                      "type": "number"
+                    },
+                    "output": {
+                      "type": "number"
+                    },
+                    "reasoning": {
+                      "type": "number"
+                    },
+                    "cache": {
+                      "type": "object (strict)",
+                      "fields": {
+                        "read": {
+                          "...": "z29.number().int().nonnegative()"
+                        },
+                        "write": {
+                          "...": "z29.number().int().nonnegative()"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "snapshot"
+                },
+                "snapshot": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "patch"
+                },
+                "hash": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "compaction"
+                },
+                "auto": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "summaryMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "metadata": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "timeline"
+                },
+                "timelineType": {
+                  "type": "enum",
+                  "values": [
+                    "context_compaction",
+                    "goal_verification",
+                    "session_fork",
+                    "model_change",
+                    "worktree_creation"
+                  ]
+                },
+                "display": {
+                  "type": "enum",
+                  "values": [
+                    "separator",
+                    "worklog"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "optional": true
+                },
+                "anchorMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "anchorTurnId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "time": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "start": {
+                      "...": "timestampMsSchema.optional()",
+                      "optional": true
+                    },
+                    "end": {
+                      "...": "timestampMsSchema.optional()",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "operationId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "trigger": {
+                  "type": "enum",
+                  "values": [
+                    "manual",
+                    "auto",
+                    "partial",
+                    "reactive",
+                    "session_memory"
+                  ],
+                  "optional": true
+                },
+                "phase": {
+                  "type": "enum",
+                  "values": [
+                    "standalone_turn",
+                    "pre_request",
+                    "mid_turn",
+                    "reactive"
+                  ],
+                  "optional": true
+                },
+                "compactReason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "boundaryId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "summaryMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "preCompactTokenCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "postCompactTokenCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "truePostCompactTokenCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "attempt": {
+                  "type": "number",
+                  "optional": true
+                },
+                "maxAttempts": {
+                  "type": "number",
+                  "optional": true
+                },
+                "reason": {
+                  "type": "string",
+                  "optional": true
+                },
+                "targetId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "verificationId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "goalIteration": {
+                  "type": "number",
+                  "optional": true
+                },
+                "verification": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "passed": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "nextAction": {
+                      "type": "string",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "parentSessionId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "targetMessageId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "targetCheckpointId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "restoredFileCount": {
+                  "type": "number",
+                  "optional": true
+                },
+                "fromModel": {
+                  "type": "extend",
+                  "base": "modelSelectionSchema",
+                  "fields": {
+                    "label": {
+                      "...": "z29.string().optional()",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "toModel": {
+                  "type": "extend",
+                  "base": "zcodeTimelineModelSelectionSchema",
+                  "fields": {
+                    "label": {
+                      "...": "z29.string().trim().min(1)"
+                    }
+                  },
+                  "optional": true
+                },
+                "worktreeCreation": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "path": {
+                      "...": "z29.string().trim().min(1)"
+                    },
+                    "sha": {
+                      "...": "z29.string().trim().min(1)"
+                    },
+                    "ref": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "output": {
+                      "type": "string"
+                    }
+                  },
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "subagent"
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "agent": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "model": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "providerId": {
+                      "type": "string"
+                    },
+                    "modelId": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "object (strict)",
+                      "fields": {
+                        "reasoningLevel": {
+                          "...": "z14.string().trim().min(1).optional()",
+                          "optional": true
+                        }
+                      },
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "command": {
+                  "type": "string",
+                  "optional": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "agent"
+                },
+                "name": {
+                  "...": "z29.string().trim().min(1)"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "fields": {
+                "partId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "sessionId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "messageId": {
+                  "...": "z29.string().trim().min(1)"
+                },
+                "type": {
+                  "type": "literal",
+                  "value": "retry"
+                },
+                "attempt": {
+                  "type": "number"
+                },
+                "error": {
+                  "type": "record",
+                  "key": "z29.string()",
+                  "value": "z29.unknown()"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "part.removed": {
+      "type": "object (strict)",
+      "fields": {
+        "messageId": {
+          "type": "string"
+        },
+        "partId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "optional": true
+        }
+      }
+    },
+    "model.streaming": {
+      "type": "object (strict)",
+      "fields": {
+        "assistantMessageId": {
+          "type": "string",
+          "optional": true
+        },
+        "delta": {
+          "type": "string",
+          "optional": true
+        },
+        "done": {
+          "type": "boolean",
+          "optional": true
+        },
+        "input": {
+          "type": "z85.unknown().optional()",
+          "optional": true
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "start",
+            "finish",
+            "error",
+            "text_start",
+            "text_delta",
+            "text_end",
+            "reasoning_start",
+            "reasoning_delta",
+            "reasoning_end",
+            "tool_input_start",
+            "tool_input_delta",
+            "tool_input_end",
+            "tool_call"
+          ]
+        },
+        "partId": {
+          "type": "string",
+          "optional": true
+        },
+        "providerExecuted": {
+          "type": "boolean",
+          "optional": true
+        },
+        "toolCallId": {
+          "type": "string",
+          "optional": true
+        },
+        "toolName": {
+          "type": "string",
+          "optional": true
+        }
+      }
+    },
+    "tool.updated": {
+      "type": "discriminatedUnion",
+      "by": "kind",
+      "variants": [
+        {
+          "type": "object (strict)",
+          "fields": {
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "source": {
+              "type": "enum",
+              "values": [
+                "subagent"
+              ],
+              "optional": true
+            },
+            "agentId": {
+              "type": "string",
+              "optional": true
+            },
+            "agentType": {
+              "type": "string",
+              "optional": true
+            },
+            "background": {
+              "type": "boolean",
+              "optional": true
+            },
+            "childSessionId": {
+              "type": "string",
+              "optional": true
+            },
+            "childToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "kind": {
+              "type": "literal",
+              "value": "scheduled"
+            },
+            "assistantMessageId": {
+              "type": "string",
+              "optional": true
+            },
+            "input": {
+              "type": "z85.unknown().optional()",
+              "optional": true
+            },
+            "inputByteLength": {
+              "type": "number",
+              "optional": true
+            },
+            "inputOmitted": {
+              "type": "boolean",
+              "optional": true
+            },
+            "inputRef": {
+              "type": "literal",
+              "value": "model_stream",
+              "optional": true
+            },
+            "dependencies": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "optional": true
+            },
+            "parallelGroupIndex": {
+              "type": "number",
+              "optional": true
+            },
+            "canRunParallel": {
+              "type": "boolean",
+              "optional": true
+            },
+            "schedule": {
+              "type": "record",
+              "key": "z85.string()",
+              "value": "z85.unknown()",
+              "optional": true
+            }
+          }
+        },
+        {
+          "type": "object (strict)",
+          "fields": {
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string",
+              "optional": true
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "source": {
+              "type": "enum",
+              "values": [
+                "subagent"
+              ],
+              "optional": true
+            },
+            "agentId": {
+              "type": "string",
+              "optional": true
+            },
+            "agentType": {
+              "type": "string",
+              "optional": true
+            },
+            "background": {
+              "type": "boolean",
+              "optional": true
+            },
+            "childSessionId": {
+              "type": "string",
+              "optional": true
+            },
+            "childToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "kind": {
+              "type": "literal",
+              "value": "started"
+            },
+            "startedAt": {
+              "type": "union",
+              "variants": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                "z85.date()"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object (strict)",
+          "fields": {
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string",
+              "optional": true
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "source": {
+              "type": "enum",
+              "values": [
+                "subagent"
+              ],
+              "optional": true
+            },
+            "agentId": {
+              "type": "string",
+              "optional": true
+            },
+            "agentType": {
+              "type": "string",
+              "optional": true
+            },
+            "background": {
+              "type": "boolean",
+              "optional": true
+            },
+            "childSessionId": {
+              "type": "string",
+              "optional": true
+            },
+            "childToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "kind": {
+              "type": "literal",
+              "value": "progress"
+            },
+            "elapsedMs": {
+              "type": "number",
+              "optional": true
+            },
+            "pid": {
+              "type": "number",
+              "optional": true
+            },
+            "stdoutBytes": {
+              "type": "number",
+              "optional": true
+            },
+            "stderrBytes": {
+              "type": "number",
+              "optional": true
+            },
+            "outputBytes": {
+              "type": "number",
+              "optional": true
+            },
+            "outputPreview": {
+              "type": "object (strict)",
+              "fields": {
+                "text": {
+                  "type": "string"
+                },
+                "fullText": {
+                  "type": "string"
+                },
+                "totalLines": {
+                  "type": "number"
+                },
+                "totalBytes": {
+                  "type": "number"
+                },
+                "linesEstimated": {
+                  "type": "boolean"
+                }
+              },
+              "optional": true
+            },
+            "stdoutTail": {
+              "type": "string",
+              "optional": true
+            },
+            "stderrTail": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        {
+          "type": "object (strict)",
+          "fields": {
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string",
+              "optional": true
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "source": {
+              "type": "enum",
+              "values": [
+                "subagent"
+              ],
+              "optional": true
+            },
+            "agentId": {
+              "type": "string",
+              "optional": true
+            },
+            "agentType": {
+              "type": "string",
+              "optional": true
+            },
+            "background": {
+              "type": "boolean",
+              "optional": true
+            },
+            "childSessionId": {
+              "type": "string",
+              "optional": true
+            },
+            "childToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "kind": {
+              "type": "literal",
+              "value": "result"
+            },
+            "result": {
+              "type": "record",
+              "key": "z85.string()",
+              "value": "z85.unknown()"
+            },
+            "duration": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object (strict)",
+          "fields": {
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string",
+              "optional": true
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "source": {
+              "type": "enum",
+              "values": [
+                "subagent"
+              ],
+              "optional": true
+            },
+            "agentId": {
+              "type": "string",
+              "optional": true
+            },
+            "agentType": {
+              "type": "string",
+              "optional": true
+            },
+            "background": {
+              "type": "boolean",
+              "optional": true
+            },
+            "childSessionId": {
+              "type": "string",
+              "optional": true
+            },
+            "childToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "kind": {
+              "type": "literal",
+              "value": "error"
+            },
+            "error": {
+              "type": "object (strict)",
+              "fields": {
+                "type": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "stack": {
+                  "type": "string",
+                  "optional": true
+                },
+                "code": {
+                  "type": "string",
+                  "optional": true
+                },
+                "detail": {
+                  "type": "string",
+                  "optional": true
+                },
+                "underlyingErrorMessage": {
+                  "type": "string",
+                  "optional": true
+                },
+                "underlyingErrorDetail": {
+                  "type": "string",
+                  "optional": true
+                },
+                "attribution": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "source": {
+                      "type": "enum",
+                      "values": [
+                        "provider",
+                        "runtime",
+                        "tool",
+                        "network"
+                      ],
+                      "optional": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "errorPhase": {
+                      "type": "enum",
+                      "values": [
+                        "prepare",
+                        "configuration",
+                        "connect",
+                        "response",
+                        "stream",
+                        "parse",
+                        "validation",
+                        "unhandled"
+                      ],
+                      "optional": true
+                    },
+                    "exceptionKind": {
+                      "type": "enum",
+                      "values": [
+                        "api_call",
+                        "generic",
+                        "protocol",
+                        "provider_business",
+                        "transport",
+                        "type_error",
+                        "validation"
+                      ],
+                      "optional": true
+                    },
+                    "providerId": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "modelId": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "providerKind": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "transport": {
+                      "type": "enum",
+                      "values": [
+                        "http",
+                        "sse",
+                        "websocket"
+                      ],
+                      "optional": true
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "optional": true
+                    },
+                    "providerErrorCode": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "retryable": {
+                      "type": "boolean",
+                      "optional": true
+                    },
+                    "highspeedCardId": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "highspeedFallbackUnavailable": {
+                      "type": "boolean",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
+                "retryable": {
+                  "type": "boolean",
+                  "optional": true
+                },
+                "data": {
+                  "type": "z85.unknown().optional()",
+                  "optional": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object (strict)",
+          "fields": {
+            "kind": {
+              "type": "literal",
+              "value": "batch"
+            },
+            "toolCallIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "successCount": {
+              "type": "number"
+            },
+            "errorCount": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object (strict)",
+          "fields": {
+            "toolCallId": {
+              "type": "string"
+            },
+            "toolName": {
+              "type": "string",
+              "optional": true
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "source": {
+              "type": "enum",
+              "values": [
+                "subagent"
+              ],
+              "optional": true
+            },
+            "agentId": {
+              "type": "string",
+              "optional": true
+            },
+            "agentType": {
+              "type": "string",
+              "optional": true
+            },
+            "background": {
+              "type": "boolean",
+              "optional": true
+            },
+            "childSessionId": {
+              "type": "string",
+              "optional": true
+            },
+            "childToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "kind": {
+              "type": "literal",
+              "value": "raw"
+            },
+            "payload": {
+              "type": "record",
+              "key": "z85.string()",
+              "value": "z85.unknown()"
+            }
+          }
+        }
+      ]
+    },
+    "permission.requested": {
+      "type": "object (strict)",
+      "fields": {
+        "requestId": {
+          "type": "string",
+          "optional": true
+        },
+        "toolCallId": {
+          "type": "string"
+        },
+        "toolName": {
+          "type": "string"
+        },
+        "riskLevel": {
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "input": {
+          "type": "z85.unknown()"
+        },
+        "suggestedPermissionUpdates": {
+          "type": "array",
+          "items": {
+            "type": "object (strict)",
+            "fields": {
+              "type": {
+                "type": "literal",
+                "value": "addRules"
+              },
+              "behavior": {
+                "type": "enum",
+                "values": [
+                  "allow",
+                  "deny",
+                  "ask"
+                ]
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "object (strict)",
+                  "fields": {
+                    "toolName": {
+                      "...": "nonEmptyString3"
+                    },
+                    "ruleContent": {
+                      "...": "z29.string().optional()",
+                      "optional": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "optional": true
+        },
+        "approvalMode": {
+          "type": "literal",
+          "value": "user-once",
+          "optional": true
+        },
+        "origin": {
+          "type": "object (strict)",
+          "fields": {
+            "kind": {
+              "type": "literal",
+              "value": "subagent"
+            },
+            "agentId": {
+              "...": "z29.string().trim().min(1)"
+            },
+            "agentType": {
+              "...": "z29.string().trim().min(1)"
+            },
+            "childSessionId": {
+              "...": "z29.string().trim().min(1)"
+            },
+            "childTurnId": {
+              "type": "string",
+              "optional": true
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "parentSessionId": {
+              "...": "z29.string().trim().min(1)"
+            },
+            "parentToolCallId": {
+              "type": "string",
+              "optional": true
+            },
+            "parentTurnId": {
+              "type": "string",
+              "optional": true
+            }
+          },
+          "optional": true
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object (strict)",
+            "fields": {
+              "optionId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "optional": true
+              },
+              "response": {
+                "type": "object (strict)",
+                "fields": {
+                  "decision": {
+                    "...": "z29.enum([\"allow\", \"deny\", \"escalate\", \"modify\"])"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "optional": true
+                  },
+                  "modifiedInput": {
+                    "type": "z29.unknown().optional()",
+                    "optional": true
+                  },
+                  "permissionUpdates": {
+                    "type": "array",
+                    "items": {
+                      "...": "zcodePermissionUpdateSchema"
+                    },
+                    "optional": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "childSessionId": {
+          "type": "string",
+          "optional": true
+        },
+        "background": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "permission.resolved": {
+      "type": "object (strict)",
+      "fields": {
+        "requestId": {
+          "type": "string",
+          "optional": true
+        },
+        "toolCallId": {
+          "type": "string"
+        },
+        "toolName": {
+          "type": "string",
+          "optional": true
+        },
+        "decision": {
+          "type": "enum",
+          "values": [
+            "allow",
+            "deny",
+            "escalate",
+            "modify"
+          ],
+          "optional": true
+        },
+        "reason": {
+          "type": "string",
+          "optional": true
+        },
+        "modifiedInput": {
+          "type": "z85.unknown().optional()",
+          "optional": true
+        },
+        "inputSummary": {
+          "type": "z85.unknown().optional()",
+          "optional": true
+        },
+        "childSessionId": {
+          "type": "string",
+          "optional": true
+        },
+        "background": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "userInput.requested": {
+      "type": "object (strict)",
+      "fields": {
+        "requestId": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "inputType": {
+          "type": "enum",
+          "values": [
+            "text",
+            "choice",
+            "confirm"
+          ],
+          "optional": true
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "optional": true
+        }
+      }
+    },
+    "userInput.resolved": {
+      "type": "object (strict)",
+      "fields": {
+        "requestId": {
+          "type": "string"
+        },
+        "value": {
+          "type": "z85.unknown().optional()",
+          "optional": true
+        },
+        "cancelled": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "checkpoint.created": {
+      "type": "record",
+      "key": "z85.string()",
+      "value": "z85.unknown()"
+    },
+    "rewind.triggered": {
+      "type": "record",
+      "key": "z85.string()",
+      "value": "z85.unknown()"
+    },
+    "streamRecovery.updated": {
+      "type": "record",
+      "key": "z85.string()",
+      "value": "z85.unknown()"
+    }
+  },
+  "host_payload_union_vars": {
+    "session.created": "MZ",
+    "session.updated": "ke",
+    "session.titleUpdated": "DZ",
+    "session.closed": "QZ",
+    "turn.started": "jZ",
+    "turn.steerQueued": "LZ",
+    "turn.steerDrained": "ZZ",
+    "turn.completed": "BZ",
+    "turn.failed": "WZ",
+    "message.upserted": "FZ",
+    "message.removed": "qZ",
+    "part.started": "QI",
+    "part.delta": "VZ",
+    "part.upserted": "QI",
+    "part.removed": "GZ",
+    "model.streaming": "RZ",
+    "tool.updated": "KZ",
+    "permission.requested": "HZ",
+    "permission.resolved": "JZ",
+    "userInput.requested": "YZ",
+    "userInput.resolved": "XZ",
+    "checkpoint.created": "ke",
+    "rewind.triggered": "ke",
+    "streamRecovery.updated": "ke"
+  },
+  "cli_notifications": {
+    "pluginStartupDegraded": "startup/pluginsDegraded",
+    "storageStartup": "startup/storageState",
+    "providerRuntimeHeadersCancelled": "interaction/providerRuntimeHeadersCancelled",
+    "mcpTelemetry": "process/mcpTelemetry",
+    "mcpResourceSamples": "process/mcpResourceSamples",
+    "toolExecResource": "process/toolExecResource",
+    "pluginOperationProgress": "plugins/operationProgress",
+    "processResourceSample": "process/resourceSample",
+    "processNetworkRequests": "process/networkRequests"
+  }
+}

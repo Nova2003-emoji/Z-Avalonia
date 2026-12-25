@@ -1,0 +1,173 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shell="using:ZCode.ViewModels.Shell"
+             xmlns:settings="using:ZCode.ViewModels.Settings"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.AutomationWorkspaceView"
+             x:DataType="shell:MainViewModel"
+             Background="{DynamicResource BgCanvas}">
+  <UserControl.Styles>
+    <Style Selector="Border.resourceCard">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="16,14"/>
+    </Style>
+    <Style Selector="Button.primaryAction">
+      <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Button.subtleAction">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+    <Style Selector="Button.dangerAction">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StatusDanger}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+    <Style Selector="Button.ghostIcon">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.ghostIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="920" Margin="32,28,32,40" Spacing="18">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Grid.Column="0" Spacing="4">
+          <TextBlock Text="自动化" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding Automation.StatusText}" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="ghostIcon" Command="{Binding Automation.LoadCommand}" ToolTip.Tip="刷新自动化任务">
+            <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+          </Button>
+          <Button Classes="primaryAction" Command="{Binding Automation.OpenNewEditorCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
+              <TextBlock Text="新建任务"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Border Classes="resourceCard" IsVisible="{Binding Automation.IsEditorOpen}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="新建定时任务" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+          <Grid ColumnDefinitions="*,10,200">
+            <TextBox Grid.Column="0" Text="{Binding Automation.Title, Mode=TwoWay}" PlaceholderText="任务标题"/>
+            <TextBox Grid.Column="2" Text="{Binding Automation.CronExpr, Mode=TwoWay}" PlaceholderText="Cron（分 时 日 月 周）"/>
+          </Grid>
+          <TextBox Text="{Binding Automation.Prompt, Mode=TwoWay}" PlaceholderText="提示词" AcceptsReturn="True" MinHeight="100" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="*,8,160,8,160">
+            <TextBox Grid.Column="0" Text="{Binding Automation.WorkspacePath, Mode=TwoWay}" PlaceholderText="工作区路径（留空用默认）"/>
+            <TextBox Grid.Column="2" Text="{Binding Automation.ProviderId, Mode=TwoWay}" PlaceholderText="providerId（可选）"/>
+            <TextBox Grid.Column="4" Text="{Binding Automation.ModelId, Mode=TwoWay}" PlaceholderText="modelId（可选）"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Classes="subtleAction" Content="取消" Command="{Binding Automation.CancelEditorCommand}"/>
+            <Button Classes="primaryAction" Content="创建" Command="{Binding Automation.CreateCommand}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="定时任务" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock Text="{Binding Automation.AutomationCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Automation.Automations}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="settings:AutomationRowViewModel">
+              <Border Classes="resourceCard" Width="416" Margin="0,0,12,12">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                      <controls:LucideIcon Data="{StaticResource IconClock}" Width="15" Height="15" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding CronExpr}" FontSize="11.5" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                    <Border Grid.Column="2" Background="{DynamicResource BgElevated}" CornerRadius="6" Padding="7,2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                    </Border>
+                  </Grid>
+                  <TextBlock Text="{Binding Prompt}" FontSize="12" Foreground="{DynamicResource TextSecondary}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding WorkspacePath}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Classes="subtleAction" Content="立即运行" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.RunAutomationRowCommand}" CommandParameter="{Binding}"/>
+                    <Button Classes="subtleAction" Content="暂停/恢复" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.ToggleAutomationRowCommand}" CommandParameter="{Binding}"/>
+                    <Button Classes="dangerAction" Content="删除" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.DeleteAutomationRowCommand}" CommandParameter="{Binding}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Automation.AutomationCount}">
+          <TextBlock Text="暂无定时任务，点击右上角「新建任务」创建。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+        </Border>
+      </StackPanel>
+
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="Off-Peak 队列" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding Automation.OffPeakCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+          </StackPanel>
+          <Button Grid.Column="1" Classes="subtleAction" Content="刷新队列" Command="{Binding Automation.RefreshOffPeakCommand}"/>
+        </Grid>
+        <Border Classes="resourceCard">
+          <StackPanel Spacing="10">
+            <TextBlock Text="{Binding Automation.OffPeakSupportText}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            <ListBox ItemsSource="{Binding Automation.OffPeakTasks}" SelectedItem="{Binding Automation.SelectedOffPeak, Mode=TwoWay}" MinHeight="80" MaxHeight="200" Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="settings:OffPeakRowViewModel">
+                  <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="2,3"/>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="subtleAction" Content="暂停" Command="{Binding Automation.PauseOffPeakCommand}"/>
+              <Button Classes="subtleAction" Content="恢复排队" Command="{Binding Automation.ResumeOffPeakCommand}"/>
+              <Button Classes="dangerAction" Content="删除" Command="{Binding Automation.DeleteOffPeakCommand}"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

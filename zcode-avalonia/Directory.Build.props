@@ -1,0 +1,54 @@
+<Project>
+
+  <!--
+    ZCode Avalonia client — shared build settings.
+
+    Phase 2 / Track B goals baked in here:
+      * .NET 10 only, nullable on, analyzers on.
+      * NativeAOT friendly by default (trim/AOT analyzers on for every project).
+      * System.Text.Json reflection disabled: DTOs must go through ZCodeJsonContext.
+      * Compiled bindings on by default: no ReflectionBinding in XAML.
+      * Workstation GC (desktop UI: server GC multiplies heap by core count).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>false</InvariantGlobalization>
+
+    <!-- Publishing: keep the toolchain's "optimized publish" knobs off; NativeAOT is
+         opted into per-publish (linux-x64 AOT gate) and explicitly off for cross-publish. -->
+    <UseOptimizedPublish>false</UseOptimizedPublish>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+
+    <!-- AOT / trimming discipline -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+
+    <!-- Avalonia: compiled bindings everywhere. -->
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+
+    <!-- Workstation GC, concurrent, hand memory back to the OS when idle. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningsAsErrors>nullable</WarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+
+    <Company>ZCode</Company>
+    <Product>ZCode Avalonia</Product>
+    <Version>0.1.0</Version>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+</Project>

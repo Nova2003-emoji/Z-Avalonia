@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.CommandPaletteOverlay"
+             x:DataType="vm:MainViewModel"
+             IsVisible="{Binding CommandPalette.IsOpen}">
+  <Grid Background="{DynamicResource ScrimBg}">
+    <Button Background="Transparent" BorderThickness="0"
+            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+            Command="{Binding CommandPalette.CloseCommand}"/>
+    <Border Width="600" MaxHeight="480" HorizontalAlignment="Center" VerticalAlignment="Top"
+            Margin="0,84,0,0"
+            Background="{DynamicResource BgSurface}"
+            BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1"
+            CornerRadius="12" Padding="0">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <!-- Flat search bar with left Search Lucide icon + right Esc micro keycap -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="14,10">
+          <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}"
+                               Width="15" Height="15"
+                               Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+          <TextBox Grid.Column="1" x:Name="SearchBox" Classes="flat"
+                   Text="{Binding CommandPalette.Query, Mode=TwoWay}"
+                   PlaceholderText="搜索命令、会话或文件…"
+                   FontSize="{DynamicResource FontSizeBase}"
+                   MinHeight="28" VerticalContentAlignment="Center"
+                   KeyDown="OnSearchKeyDown"/>
+          <Border Grid.Column="2" Background="{DynamicResource BgElevated}"
+                  BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                  CornerRadius="4" Padding="5,2" VerticalAlignment="Center">
+            <TextBlock Text="Esc" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+          </Border>
+        </Grid>
+
+        <Border Grid.Row="1" Height="1" Background="{DynamicResource BorderSubtle}"/>
+
+        <!-- Strict 3-column results: 24px icon | * title+desc | Auto right-aligned shortcut -->
+        <ListBox Grid.Row="2" x:Name="ResultsList" MaxHeight="380" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ItemsSource="{Binding CommandPalette.Items}"
+                 SelectedItem="{Binding CommandPalette.SelectedItem, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0"
+                 Padding="6"
+                 IsVisible="{Binding CommandPalette.HasResults}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CommandPaletteEntryViewModel">
+              <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10" MinHeight="28">
+                <Grid Grid.Column="0" Width="16" Height="16"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <controls:LucideIcon Data="{StaticResource IconMessageSquare}" Width="14" Height="14"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       IsVisible="{Binding IsSessionGroup}"/>
+                  <controls:LucideIcon Data="{StaticResource IconFileCode}" Width="14" Height="14"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       IsVisible="{Binding IsFileGroup}"/>
+                  <controls:LucideIcon Data="{StaticResource IconSettings}" Width="14" Height="14"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       IsVisible="{Binding IsSettingsGroup}"/>
+                  <controls:LucideIcon Data="{StaticResource IconTerminal}" Width="14" Height="14"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       IsVisible="{Binding IsCommandGroup}"/>
+                </Grid>
+                <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" FontSize="13"
+                             Foreground="{DynamicResource TextPrimary}"
+                             TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                  <TextBlock Text="{Binding Subtitle}" FontSize="11"
+                             Foreground="{DynamicResource TextMuted}"
+                             TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                </StackPanel>
+                <Border Grid.Column="2" Background="{DynamicResource BgElevated}"
+                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                        CornerRadius="4" Padding="5,1"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        IsVisible="{Binding HasShortcut}">
+                  <TextBlock Text="{Binding ShortcutLabel}" FontSize="10.5"
+                             FontFamily="{DynamicResource MonoFontFamily}"
+                             Foreground="{DynamicResource TextMuted}"/>
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="2" IsVisible="{Binding !CommandPalette.HasResults}"
+                    Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,36">
+          <controls:LucideIcon Data="{StaticResource IconSearch}" Width="22" Height="22"
+                               Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          <TextBlock Text="{Binding CommandPalette.EmptyText}"
+                     FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+        </StackPanel>
+
+        <Border Grid.Row="3" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0"
+                Padding="14,6">
+          <TextBlock Text="{Binding CommandPalette.ResultSummary}"
+                     FontSize="11" Foreground="{DynamicResource TextMuted}"
+                     TextTrimming="CharacterEllipsis" MaxLines="1"/>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

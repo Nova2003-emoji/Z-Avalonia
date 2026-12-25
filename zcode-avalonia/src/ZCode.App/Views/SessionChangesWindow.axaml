@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:ZCode.App.Views"
+        x:Class="ZCode.App.Views.SessionChangesWindow"
+        x:DataType="local:SessionChangesWindow"
+        Title="会话文件"
+        Width="560" Height="460"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgSurface}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,12">
+      <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="MessageText" FontSize="12" Opacity="0.75" TextWrapping="Wrap"/>
+    </StackPanel>
+
+    <Border Grid.Row="1" Background="{DynamicResource BgElevated}" CornerRadius="8" Padding="10">
+      <ListBox x:Name="LinesList" Background="Transparent" BorderThickness="0"/>
+    </Border>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                Margin="0,12,0,0">
+      <Button Content="关闭" Click="OnClose" MinWidth="88"/>
+      <Button x:Name="ConfirmButton" Content="确认" Click="OnConfirm" MinWidth="88" IsVisible="False"/>
+    </StackPanel>
+  </Grid>
+</Window>

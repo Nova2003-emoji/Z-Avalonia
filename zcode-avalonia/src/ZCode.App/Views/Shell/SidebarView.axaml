@@ -1,0 +1,592 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.SidebarView"
+             x:DataType="vm:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.ghostIcon">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+    </Style>
+    <Style Selector="Button.ghostIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.ghostIcon:disabled">
+      <Setter Property="Opacity" Value="0.38"/>
+    </Style>
+
+    <Style Selector="Button.rowIcon">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Width" Value="22"/>
+      <Setter Property="Height" Value="22"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.rowIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+
+    <Style Selector="Button.navRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.navRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Button.navRow.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+    </Style>
+    <Style Selector="Button.navRow.active">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style Selector="Button.projectRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="8,0,6,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+    </Style>
+    <Style Selector="Button.projectRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+
+    <Style Selector="StackPanel.projectActions">
+      <Setter Property="Opacity" Value="0"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.projectRow:pointerover StackPanel.projectActions">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button.projectRow:focus-within StackPanel.projectActions">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+
+    <Style Selector="Button.sessionBtn">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="26,0,8,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.sessionBtn.active">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+    </Style>
+    <Style Selector="Button.sessionBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Button.sessionBtn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+    </Style>
+
+    <Style Selector="TextBlock.sessionTime">
+      <Setter Property="Opacity" Value="1"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.sessionBtn:pointerover TextBlock.sessionTime">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="Button.sessionBtn:focus-within TextBlock.sessionTime">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+
+    <Style Selector="StackPanel.rowActions">
+      <Setter Property="Opacity" Value="0"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.sessionBtn:pointerover StackPanel.rowActions">
+      <Setter Property="Opacity" Value="1"/>
+      <Setter Property="IsHitTestVisible" Value="True"/>
+    </Style>
+    <Style Selector="Button.sessionBtn:focus-within StackPanel.rowActions">
+      <Setter Property="Opacity" Value="1"/>
+      <Setter Property="IsHitTestVisible" Value="True"/>
+    </Style>
+
+    <Style Selector="TextBlock.sessionTitle">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="TextBlock.sessionTitle.active">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style Selector="Button.modeToggle">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="4,2"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+    </Style>
+    <Style Selector="Button.modeToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="SessionRowTemplate" x:DataType="vm:TaskItemViewModel">
+      <Button Classes="sessionBtn" Classes.active="{Binding IsActive}"
+              Margin="0,1"
+              Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectTaskCommand}"
+              CommandParameter="{Binding}">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="重命名"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RenameTaskCommand}"
+                      CommandParameter="{Binding}">
+              <MenuItem.Icon>
+                <controls:LucideIcon Data="{StaticResource IconPencil}" Width="13" Height="13"
+                                     Foreground="{DynamicResource TextSecondary}"/>
+              </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="{Binding PinTooltip}"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Tasks.TogglePinCommand}"
+                      CommandParameter="{Binding}">
+              <MenuItem.Icon>
+                <controls:LucideIcon Data="{StaticResource IconPin}" Width="13" Height="13"
+                                     Foreground="{DynamicResource TextSecondary}"/>
+              </MenuItem.Icon>
+            </MenuItem>
+            <Separator/>
+            <MenuItem Header="删除会话"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RequestDeleteTaskCommand}"
+                      CommandParameter="{Binding}">
+              <MenuItem.Icon>
+                <controls:LucideIcon Data="{StaticResource IconTrash}" Width="13" Height="13"
+                                     Foreground="{DynamicResource StatusDanger}"/>
+              </MenuItem.Icon>
+            </MenuItem>
+          </ContextMenu>
+        </Button.ContextMenu>
+        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+          <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPin}"
+                               Width="12" Height="12"
+                               Foreground="{DynamicResource TextMuted}"
+                               VerticalAlignment="Center" Margin="0,0,5,0"
+                               IsVisible="{Binding IsPinned}"/>
+          <TextBlock Grid.Column="1" Classes="sessionTitle" Classes.active="{Binding IsActive}"
+                     Text="{Binding DisplayTitle}"
+                     TextTrimming="CharacterEllipsis" MaxLines="1"
+                     VerticalAlignment="Center" Margin="0,0,4,0"/>
+          <Grid Grid.Column="2" VerticalAlignment="Center">
+            <TextBlock Classes="sessionTime" Text="{Binding RelativeTimeLabel}"
+                       FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <StackPanel Classes="rowActions" Orientation="Horizontal" Spacing="1"
+                        HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button Classes="rowIcon"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Tasks.TogglePinCommand}"
+                      CommandParameter="{Binding}"
+                      ToolTip.Tip="{Binding PinTooltip}">
+                <Grid>
+                  <controls:LucideIcon Data="{StaticResource IconPin}" Width="12" Height="12"
+                                       Foreground="{DynamicResource AccentPrimary}"
+                                       IsVisible="{Binding IsPinned}"/>
+                  <controls:LucideIcon Data="{StaticResource IconPin}" Width="12" Height="12"
+                                       Foreground="{DynamicResource TextMuted}"
+                                       IsVisible="{Binding !IsPinned}"/>
+                </Grid>
+              </Button>
+              <Button Classes="rowIcon"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RenameTaskCommand}"
+                      CommandParameter="{Binding}"
+                      ToolTip.Tip="重命名会话">
+                <controls:LucideIcon Data="{StaticResource IconPencil}" Width="12" Height="12"
+                                     Foreground="{DynamicResource TextMuted}"/>
+              </Button>
+              <Button Classes="rowIcon"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RequestDeleteTaskCommand}"
+                      CommandParameter="{Binding}"
+                      ToolTip.Tip="删除会话">
+                <controls:LucideIcon Data="{StaticResource IconTrash}" Width="12" Height="12"
+                                     Foreground="{DynamicResource TextMuted}"/>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Border Background="{DynamicResource BgSidebar}"
+          BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+      <!-- Row 0: Brand Badge + Session History Navigation -->
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" Height="36" Margin="12,8,10,4">
+        <Border Grid.Column="0" Width="22" Height="22" CornerRadius="5"
+                Background="{DynamicResource PrimaryCtaBg}"
+                VerticalAlignment="Center" Margin="0,0,10,0">
+          <TextBlock Text="Z" FontSize="12.5" FontWeight="Bold"
+                     Foreground="{DynamicResource PrimaryCtaFg}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <Button Grid.Column="1" Classes="ghostIcon"
+                Command="{Binding NavigateSessionBackCommand}"
+                ToolTip.Tip="返回上一个会话" Margin="0,0,2,0">
+          <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="14" Height="14"
+                               Foreground="{DynamicResource TextSecondary}"/>
+        </Button>
+        <Button Grid.Column="2" Classes="ghostIcon"
+                Command="{Binding NavigateSessionForwardCommand}"
+                ToolTip.Tip="前进到下一个会话">
+          <controls:LucideIcon Data="{StaticResource IconArrowRight}" Width="14" Height="14"
+                               Foreground="{DynamicResource TextSecondary}"/>
+        </Button>
+      </Grid>
+
+      <!-- Row 1: 4 Primary Ghost Nav Rows -->
+      <StackPanel Grid.Row="1" Margin="8,4" Spacing="1">
+        <Button Classes="navRow"
+                AutomationProperties.AutomationId="NewSessionButton"
+                Command="{Binding NewSessionCommand}"
+                ToolTip.Tip="新建任务 (Ctrl+N)">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9" VerticalAlignment="Center">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPlusCircle}"
+                                 Width="15" Height="15"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Grid.Column="1" Text="新建任务" FontSize="13"
+                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Text="Ctrl+N" FontSize="11"
+                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+        <Button Classes="navRow"
+                Classes.active="{Binding IsAutomationPageOpen}"
+                AutomationProperties.AutomationId="SidebarAutomationButton"
+                Command="{Binding OpenAutomationCommand}"
+                ToolTip.Tip="自动化">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconClock}"
+                                 Width="15" Height="15"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Grid.Column="1" Text="自动化" FontSize="13"
+                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+        <Button Classes="navRow"
+                Classes.active="{Binding IsPluginsPageOpen}"
+                AutomationProperties.AutomationId="SidebarPluginsButton"
+                Command="{Binding OpenPluginsPageCommand}"
+                ToolTip.Tip="扩展中心">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPlug}"
+                                 Width="15" Height="15"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Grid.Column="1" Text="扩展中心" FontSize="13"
+                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+        <Button Classes="navRow"
+                Classes.active="{Binding IsInsightsPageOpen}"
+                AutomationProperties.AutomationId="SidebarInsightsButton"
+                Command="{Binding OpenInsightsPageCommand}"
+                ToolTip.Tip="上下文洞察">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconBarChart}"
+                                 Width="15" Height="15"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Grid.Column="1" Text="上下文洞察" FontSize="13"
+                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+      </StackPanel>
+
+      <!-- Row 2: Subtle Hairline Divider -->
+      <Border Grid.Row="2" Height="1" Background="{DynamicResource BorderSubtle}" Margin="12,6"/>
+
+      <!-- Row 3: Task List Section Header -->
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,4,10,2">
+        <TextBlock Grid.Column="0" Text="任务列表" FontSize="12" FontWeight="Medium"
+                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Classes="ghostIcon"
+                Command="{Binding OpenRecycleBinCommand}"
+                ToolTip.Tip="回收站与已移除项目">
+          <controls:LucideIcon Data="{StaticResource IconArchive}" Width="14" Height="14"
+                               Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+        <Button Grid.Column="2" Classes="ghostIcon"
+                Command="{Binding ToggleSidebarSearchCommand}"
+                ToolTip.Tip="搜索任务">
+          <controls:LucideIcon Data="{StaticResource IconSearch}" Width="14" Height="14"
+                               Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+        <Button Grid.Column="3" Classes="ghostIcon"
+                Command="{Binding Layout.CycleSidebarModeCommand}"
+                ToolTip.Tip="切换视图模式">
+          <controls:LucideIcon Data="{StaticResource IconFilter}" Width="14" Height="14"
+                               Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+      </Grid>
+
+      <!-- Row 4: Animated Collapsible Inline Search Box -->
+      <Border Grid.Row="4" ClipToBounds="True"
+              Height="{Binding SidebarSearchAnimatedHeight}"
+              Opacity="{Binding SidebarSearchOpacity}"
+              IsHitTestVisible="{Binding IsSidebarSearchVisible}">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Height" Duration="0:0:0.16" Easing="CubicEaseOut"/>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+          </Transitions>
+        </Border.Transitions>
+        <Border Classes="searchBox" Margin="10,2,10,4" Padding="8,0,4,0" Height="30">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}"
+                                 Width="12" Height="12"
+                                 Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center"/>
+            <TextBox Grid.Column="1" Classes="flat"
+                     AutomationProperties.AutomationId="SidebarSearchBox"
+                     Text="{Binding Tasks.SearchQuery, Mode=TwoWay}"
+                     PlaceholderText="搜索任务…"
+                     FontSize="12" MinHeight="0" Height="26"
+                     VerticalContentAlignment="Center"
+                     Padding="0"/>
+            <Button Grid.Column="2" Classes="rowIcon"
+                    Command="{Binding Tasks.ClearSearchCommand}"
+                    IsVisible="{Binding Tasks.HasSearchQuery}"
+                    ToolTip.Tip="清空搜索">
+              <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
+                                   Foreground="{DynamicResource TextMuted}"/>
+            </Button>
+          </Grid>
+        </Border>
+      </Border>
+
+      <!-- Row 5: Project Sub-Header -->
+      <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto,Auto" Margin="10,2,10,2">
+        <Button Grid.Column="0" Classes="modeToggle"
+                Command="{Binding Layout.CycleSidebarModeCommand}"
+                ToolTip.Tip="点击切换筛选视图">
+          <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Layout.SidebarModeLabel}" FontSize="12"
+                       VerticalAlignment="Center"/>
+            <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
+                                 Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Classes="ghostIcon"
+                Command="{Binding Projects.CollapseAllProjectsCommand}"
+                ToolTip.Tip="折叠/展开全部项目">
+          <controls:LucideIcon Data="{StaticResource IconChevronsUpDown}" Width="13" Height="13"
+                               Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+        <Button Grid.Column="3" Classes="ghostIcon"
+                AutomationProperties.AutomationId="OpenWorkspaceButton"
+                Command="{Binding RequestOpenWorkspaceCommand}"
+                ToolTip.Tip="打开/添加项目 (Ctrl+O)">
+          <controls:LucideIcon Data="{StaticResource IconPlus}" Width="14" Height="14"
+                               Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+      </Grid>
+
+      <!-- Row 6a: Unified Collapsible Project -> Nested Sessions Tree -->
+      <ScrollViewer Grid.Row="6" IsVisible="{Binding Layout.IsProjectSidebar}"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto"
+                    Padding="8,2,8,16">
+        <ItemsControl ItemsSource="{Binding Projects.Projects}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProjectViewModel">
+              <StackPanel Spacing="1" Margin="0,0,0,4">
+                <Button Classes="projectRow"
+                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ToggleAndSelectProjectCommand}"
+                        CommandParameter="{Binding}"
+                        ToolTip.Tip="{Binding PrimaryRoot}">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="在此项目新建会话"
+                                Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).NewSessionInProjectCommand}"
+                                CommandParameter="{Binding}">
+                        <MenuItem.Icon>
+                          <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                        </MenuItem.Icon>
+                      </MenuItem>
+                      <MenuItem Header="在文件管理器中打开" Click="OnOpenProjectClick">
+                        <MenuItem.Icon>
+                          <controls:LucideIcon Data="{StaticResource IconFolderOpen}" Width="13" Height="13"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                        </MenuItem.Icon>
+                      </MenuItem>
+                      <MenuItem Header="更换图标" Click="OnCycleIconClick">
+                        <MenuItem.Icon>
+                          <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="13" Height="13"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                        </MenuItem.Icon>
+                      </MenuItem>
+                      <Separator/>
+                      <MenuItem Header="移除项目" Click="OnRemoveProjectClick">
+                        <MenuItem.Icon>
+                          <controls:LucideIcon Data="{StaticResource IconTrash}" Width="13" Height="13"
+                                               Foreground="{DynamicResource StatusDanger}"/>
+                        </MenuItem.Icon>
+                      </MenuItem>
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7" VerticalAlignment="Center">
+                    <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconFolder}"
+                                         Width="15" Height="15"
+                                         Foreground="{DynamicResource TextMuted}"
+                                         VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13"
+                               Foreground="{DynamicResource TextSecondary}"
+                               TextTrimming="CharacterEllipsis" MaxLines="1"
+                               VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="2" Classes="projectActions"
+                                Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                      <Button Classes="rowIcon"
+                              Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).NewSessionInProjectCommand}"
+                              CommandParameter="{Binding}"
+                              ToolTip.Tip="在此项目新建会话">
+                        <controls:LucideIcon Data="{StaticResource IconPlus}" Width="12" Height="12"
+                                             Foreground="{DynamicResource TextMuted}"/>
+                      </Button>
+                      <Button Classes="rowIcon" Click="OnOpenProjectClick"
+                              ToolTip.Tip="在文件管理器中打开">
+                        <controls:LucideIcon Data="{StaticResource IconFolderOpen}" Width="12" Height="12"
+                                             Foreground="{DynamicResource TextMuted}"/>
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+
+                <StackPanel IsVisible="{Binding IsExpanded}" Margin="0,1,0,2">
+                  <ItemsControl ItemsSource="{Binding VisibleTasks}"
+                                ItemTemplate="{StaticResource SessionRowTemplate}"/>
+                  <Button Classes="ghost"
+                          Content="{Binding RemainingTasksLabel}"
+                          Command="{Binding ExpandAllTasksCommand}"
+                          IsVisible="{Binding HasMoreTasks}"
+                          HorizontalAlignment="Left"
+                          Margin="26,2,0,4" Padding="4,2"
+                          FontSize="12"
+                          Foreground="{DynamicResource TextMuted}"/>
+                </StackPanel>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- Row 6b: Non-project modes (Pinned / Timeline / Unread) -->
+      <ScrollViewer Grid.Row="6" IsVisible="{Binding Layout.IsNonProjectSidebar}"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto"
+                    Padding="8,2,8,16">
+        <StackPanel Spacing="6">
+          <StackPanel Spacing="2" IsVisible="{Binding Layout.IsPinnedSidebar}">
+            <ItemsControl ItemsSource="{Binding Tasks.PinnedItems}"
+                          ItemTemplate="{StaticResource SessionRowTemplate}"
+                          IsVisible="{Binding Tasks.HasPinnedItems}"/>
+            <TextBlock Text="还没有固定的会话。点击会话右侧的置顶图标即可固定。"
+                       FontSize="12" TextWrapping="Wrap" Margin="10,8"
+                       Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsPinnedEmpty}"/>
+          </StackPanel>
+
+          <StackPanel Spacing="2" IsVisible="{Binding Layout.IsTimelineSidebar}">
+            <ItemsControl ItemsSource="{Binding Tasks.TimelineItems}"
+                          ItemTemplate="{StaticResource SessionRowTemplate}"
+                          IsVisible="{Binding Tasks.HasTimelineItems}"/>
+            <TextBlock Text="当前没有会话记录。"
+                       FontSize="12" TextWrapping="Wrap" Margin="10,8"
+                       Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsTimelineEmpty}"/>
+          </StackPanel>
+
+          <StackPanel Spacing="2" IsVisible="{Binding Layout.IsUnreadSidebar}">
+            <ItemsControl ItemsSource="{Binding Tasks.UnreadItems}"
+                          ItemTemplate="{StaticResource SessionRowTemplate}"
+                          IsVisible="{Binding Tasks.HasUnreadItems}"/>
+            <TextBlock Text="当前没有未读会话。"
+                       FontSize="12" TextWrapping="Wrap" Margin="10,8"
+                       Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsUnreadEmpty}"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Row 7: Bottom Account & Settings Footer -->
+      <Border Grid.Row="7" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0"
+              Padding="10,6" Height="46">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+          <Border Grid.Column="0" Width="26" Height="26" CornerRadius="13"
+                  Background="{DynamicResource BgElevated}"
+                  BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                  VerticalAlignment="Center">
+            <TextBlock Text="{Binding AccountMonogram}" FontSize="11.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding AccountDisplayName}"
+                     FontSize="13" FontWeight="Medium"
+                     Foreground="{DynamicResource TextPrimary}"
+                     TextTrimming="CharacterEllipsis" MaxLines="1"
+                     VerticalAlignment="Center"/>
+          <Button Grid.Column="2" Classes="ghostIcon" Width="28" Height="28"
+                  Command="{Binding OpenSettingsAtCommand}" CommandParameter="remote"
+                  ToolTip.Tip="远端设备 (SSH)">
+            <controls:LucideIcon Data="{StaticResource IconMonitor}" Width="15" Height="15"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+          </Button>
+          <Button Grid.Column="3" Classes="ghostIcon" Width="28" Height="28"
+                  AutomationProperties.AutomationId="OpenSettingsButton"
+                  Command="{Binding OpenSettingsAtCommand}" CommandParameter="basics"
+                  ToolTip.Tip="设置 (Ctrl+,)">
+            <controls:LucideIcon Data="{StaticResource IconSettings}" Width="15" Height="15"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+          </Button>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,0 +1,114 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    ZCode v4.0.0 Commercial Neutral + Sky design tokens (M8.1 refined ladder).
+
+    Static, pre-resolved ARGB values split into Light and Dark theme dictionaries so
+    {DynamicResource ...} follows Application.RequestedThemeVariant with zero runtime conversions.
+  -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="BgSidebar" Color="#FFF5F5F5" />
+      <SolidColorBrush x:Key="BgCanvas" Color="#FFFAFAFA" />
+      <SolidColorBrush x:Key="BgSurface" Color="#FFFAFAFB" />
+      <SolidColorBrush x:Key="BgElevated" Color="#FFF5F6F8" />
+      <SolidColorBrush x:Key="BgHover" Color="#FFECEDF0" />
+      <SolidColorBrush x:Key="BgSelected" Color="#1A0A0A0A" />
+      <SolidColorBrush x:Key="UserBubbleBg" Color="#0D0A0A0A" />
+      <SolidColorBrush x:Key="BorderSubtle" Color="#1A0A0A0A" />
+      <SolidColorBrush x:Key="BorderStrong" Color="#330A0A0A" />
+      <SolidColorBrush x:Key="TextPrimary" Color="#FF111318" />
+      <SolidColorBrush x:Key="TextSecondary" Color="#FF525866" />
+      <SolidColorBrush x:Key="TextMuted" Color="#FF7C8494" />
+      <SolidColorBrush x:Key="AccentPrimary" Color="#FF0EA5E9" />
+      <SolidColorBrush x:Key="UnreadDot" Color="#FF0EA5E9" />
+      <SolidColorBrush x:Key="IdleViolet" Color="#FF7C3AED" />
+      <SolidColorBrush x:Key="IdleVioletBg" Color="#FFF5F3FF" />
+      <SolidColorBrush x:Key="PrimaryCtaBg" Color="#FF111318" />
+      <SolidColorBrush x:Key="PrimaryCtaFg" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="OnAccentFg" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="StatusSuccess" Color="#FF16A34A" />
+      <SolidColorBrush x:Key="StatusWarning" Color="#FFCA8A04" />
+      <SolidColorBrush x:Key="StatusDanger" Color="#FFDC2626" />
+      <SolidColorBrush x:Key="DiffAddedBg" Color="#1A16A34A" />
+      <SolidColorBrush x:Key="DiffRemovedBg" Color="#1ADC2626" />
+
+      <SolidColorBrush x:Key="AccentSubtle" Color="#1F0EA5E9" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#1A0EA5E9" />
+      <SolidColorBrush x:Key="StatusWarningBg" Color="#26CA8A04" />
+      <SolidColorBrush x:Key="StatusSuccessBg" Color="#1F16A34A" />
+      <SolidColorBrush x:Key="StatusDangerBg" Color="#1FDC2626" />
+      <SolidColorBrush x:Key="ScrimBg" Color="#59000000" />
+      <SolidColorBrush x:Key="ElevatedShadow" Color="#1F000000" />
+      <SolidColorBrush x:Key="TerminalBg" Color="#FF11161D" />
+      <SolidColorBrush x:Key="TerminalFg" Color="#FFE6EDF3" />
+      <SolidColorBrush x:Key="ScrollThumb" Color="#33111318" />
+      <SolidColorBrush x:Key="ScrollThumbHover" Color="#55111318" />
+      <SolidColorBrush x:Key="InputBg" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="InputBgHover" Color="#FFFCFCFD" />
+      <SolidColorBrush x:Key="InputBgReadOnly" Color="#FFF3F4F6" />
+      <SolidColorBrush x:Key="InputBorder" Color="#240A0A0A" />
+      <SolidColorBrush x:Key="InputBorderHover" Color="#420A0A0A" />
+      <SolidColorBrush x:Key="InputFocusRing" Color="#2E0EA5E9" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="BgSidebar" Color="#FF0A0A0A" />
+      <SolidColorBrush x:Key="BgCanvas" Color="#FF171717" />
+      <SolidColorBrush x:Key="BgSurface" Color="#FF1A1C20" />
+      <SolidColorBrush x:Key="BgElevated" Color="#FF1F2126" />
+      <SolidColorBrush x:Key="BgHover" Color="#FF272A30" />
+      <SolidColorBrush x:Key="BgSelected" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="UserBubbleBg" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="BorderSubtle" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="BorderStrong" Color="#4DFFFFFF" />
+      <SolidColorBrush x:Key="TextPrimary" Color="#FFECEEF2" />
+      <SolidColorBrush x:Key="TextSecondary" Color="#FF9BA1AE" />
+      <SolidColorBrush x:Key="TextMuted" Color="#FF848B98" />
+      <SolidColorBrush x:Key="AccentPrimary" Color="#FF38BDF8" />
+      <SolidColorBrush x:Key="UnreadDot" Color="#FF38BDF8" />
+      <SolidColorBrush x:Key="IdleViolet" Color="#FFA78BFA" />
+      <SolidColorBrush x:Key="IdleVioletBg" Color="#332E1065" />
+      <SolidColorBrush x:Key="PrimaryCtaBg" Color="#FFF4F5F7" />
+      <SolidColorBrush x:Key="PrimaryCtaFg" Color="#FF111215" />
+      <SolidColorBrush x:Key="OnAccentFg" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="StatusSuccess" Color="#FF22C55E" />
+      <SolidColorBrush x:Key="StatusWarning" Color="#FFEAB308" />
+      <SolidColorBrush x:Key="StatusDanger" Color="#FFEF4444" />
+      <SolidColorBrush x:Key="DiffAddedBg" Color="#2422C55E" />
+      <SolidColorBrush x:Key="DiffRemovedBg" Color="#24EF4444" />
+
+      <SolidColorBrush x:Key="AccentSubtle" Color="#2E38BDF8" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#1F38BDF8" />
+      <SolidColorBrush x:Key="StatusWarningBg" Color="#2EEAB308" />
+      <SolidColorBrush x:Key="StatusSuccessBg" Color="#2E22C55E" />
+      <SolidColorBrush x:Key="StatusDangerBg" Color="#2EEF4444" />
+      <SolidColorBrush x:Key="ScrimBg" Color="#88000000" />
+      <SolidColorBrush x:Key="ElevatedShadow" Color="#66000000" />
+      <SolidColorBrush x:Key="TerminalBg" Color="#FF0B0D10" />
+      <SolidColorBrush x:Key="TerminalFg" Color="#FFE6EDF3" />
+      <SolidColorBrush x:Key="ScrollThumb" Color="#33ECEEF2" />
+      <SolidColorBrush x:Key="ScrollThumbHover" Color="#55ECEEF2" />
+      <SolidColorBrush x:Key="InputBg" Color="#FF14161A" />
+      <SolidColorBrush x:Key="InputBgHover" Color="#FF191C22" />
+      <SolidColorBrush x:Key="InputBgReadOnly" Color="#FF111317" />
+      <SolidColorBrush x:Key="InputBorder" Color="#26FFFFFF" />
+      <SolidColorBrush x:Key="InputBorderHover" Color="#47FFFFFF" />
+      <SolidColorBrush x:Key="InputFocusRing" Color="#3D38BDF8" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- Geometry / typography: theme-independent. -->
+  <x:Double x:Key="FontSizeXs">10</x:Double>
+  <x:Double x:Key="FontSizeSm">12</x:Double>
+  <x:Double x:Key="FontSizeCaption">13</x:Double>
+  <x:Double x:Key="FontSizeBase">14</x:Double>
+  <x:Double x:Key="FontSizeLg">16</x:Double>
+  <x:Double x:Key="FontSizeTitle">20</x:Double>
+
+  <CornerRadius x:Key="RadiusSm">4</CornerRadius>
+  <CornerRadius x:Key="RadiusMd">6</CornerRadius>
+  <CornerRadius x:Key="RadiusLg">10</CornerRadius>
+
+  <FontFamily x:Key="MonoFontFamily">Cascadia Mono, Sarasa Mono SC, Noto Sans Mono CJK SC, Consolas, JetBrains Mono, monospace</FontFamily>
+</ResourceDictionary>

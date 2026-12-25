@@ -1,0 +1,1107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Settings"
+             xmlns:models="using:ZCode.Domain.Models"
+             xmlns:shell="using:ZCode.ViewModels.Shell"
+             xmlns:controls="using:ZCode.Controls"
+             xmlns:views="using:ZCode.App.Views.Shell"
+             x:Class="ZCode.App.Views.Shell.SettingsView"
+             x:Name="SettingsRoot"
+             x:DataType="vm:SettingsViewModel"
+             Background="{DynamicResource BgCanvas}">
+  <UserControl.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="18,16"/>
+    </Style>
+    <Style Selector="Border.rowCard">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="Border.settingRow">
+      <Setter Property="Padding" Value="18,14"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style Selector="Border.settingRowLast">
+      <Setter Property="Padding" Value="18,14"/>
+    </Style>
+    <Style Selector="TextBlock.cardTitle">
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="TextBlock.rowLabel">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="TextBlock.navSection">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+      <Setter Property="Margin" Value="10,14,10,4"/>
+    </Style>
+    <Style Selector="Button.navItem">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Padding" Value="9,0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+    </Style>
+    <Style Selector="Button.navItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.navItem.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.navItem.active">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Border.kpiCard">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="14,12"/>
+    </Style>
+    <Style Selector="Border.breakdownCard">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,10"/>
+    </Style>
+    <Style Selector="Button.primaryAction">
+      <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="14,6"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Button.subtleAction">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="Button.subtleAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Button.dangerAction">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StatusDanger}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="Button.dangerAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StatusDangerBg}"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="224,*">
+    <!-- ═══ Left Rail: 2-level navigation ═══ -->
+    <Border Grid.Column="0" Background="{DynamicResource BgSidebar}"
+            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Grid.Row="0" Padding="10,10,10,8">
+          <Button Classes="navItem"
+                  AutomationProperties.AutomationId="BackToChatButton"
+                  Click="OnBackToChatClick"
+                  ToolTip.Tip="返回对话 (Esc)">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="14" Height="14"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="返回对话" VerticalAlignment="Center" FontWeight="Medium"
+                         Foreground="{DynamicResource TextPrimary}"/>
+            </StackPanel>
+          </Button>
+        </Border>
+
+        <Border Grid.Row="1" Classes="searchBox" Margin="10,0,10,6" Height="32" Padding="8,0">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}"
+                                 Width="13" Height="13"
+                                 Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center"/>
+            <TextBox Grid.Column="1" Classes="flat"
+                     AutomationProperties.AutomationId="SettingsSearchBox"
+                     Text="{Binding SettingsSearchQuery, Mode=TwoWay}"
+                     PlaceholderText="搜索设置…"
+                     FontSize="12" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="10,0,10,16">
+          <StackPanel Spacing="1">
+            <TextBlock Classes="navSection" Margin="10,8,10,4" Text="基础设置"
+                       IsVisible="{Binding ShowGroupBasics}"/>
+            <Button Classes="navItem" Classes.active="{Binding IsAppearancePage}" IsVisible="{Binding ShowNavAppearance}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="appearance">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconSliders}" Width="14" Height="14"/>
+                <TextBlock Text="外观与工作台" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsAccountPage}" IsVisible="{Binding ShowNavAccount}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="account">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconUser}" Width="14" Height="14"/>
+                <TextBlock Text="账号与模型" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsProvidersPage}" IsVisible="{Binding ShowNavProviders}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="providers">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconKey}" Width="14" Height="14"/>
+                <TextBlock Text="自定义 Provider" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsRemotePage}" IsVisible="{Binding ShowNavRemote}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="remote">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconServer}" Width="14" Height="14"/>
+                <TextBlock Text="远端设备 (SSH)" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsNotificationsPage}" IsVisible="{Binding ShowNavNotifications}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="notifications">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconBell}" Width="14" Height="14"/>
+                <TextBlock Text="通知与系统偏好" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsShortcutsPage}" IsVisible="{Binding ShowNavShortcuts}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="shortcuts">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconCommand}" Width="14" Height="14"/>
+                <TextBlock Text="快捷键" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+
+            <TextBlock Classes="navSection" Text="Agent 能力" IsVisible="{Binding ShowGroupAgent}"/>
+            <Button Classes="navItem" Classes.active="{Binding IsInstructionsPage}" IsVisible="{Binding ShowNavInstructions}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="instructions">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconBookOpen}" Width="14" Height="14"/>
+                <TextBlock Text="指令与记忆" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsMcpPage}" IsVisible="{Binding ShowNavMcp}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="mcp">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconPlug}" Width="14" Height="14"/>
+                <TextBlock Text="MCP 服务器" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsSkillsPage}" IsVisible="{Binding ShowNavSkills}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="skills">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="14" Height="14"/>
+                <TextBlock Text="Skills" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsSubagentsPage}" IsVisible="{Binding ShowNavSubagents}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="subagents">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconCpu}" Width="14" Height="14"/>
+                <TextBlock Text="Subagents" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+
+            <TextBlock Classes="navSection" Text="数据与统计" IsVisible="{Binding ShowGroupData}"/>
+            <Button Classes="navItem" Classes.active="{Binding IsProjectsPage}" IsVisible="{Binding ShowNavProjects}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="projects">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                <TextBlock Text="项目与回收站" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="navItem" Classes.active="{Binding IsDiagnosticsPage}" IsVisible="{Binding ShowNavDiagnostics}"
+                    Command="{Binding SelectPageCommand}" CommandParameter="diagnostics">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LucideIcon Data="{StaticResource IconActivity}" Width="14" Height="14"/>
+                <TextBlock Text="诊断与日志" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+
+            <TextBlock Text="未找到匹配的设置项" FontSize="12"
+                       Foreground="{DynamicResource TextMuted}"
+                       Margin="10,16,10,0" TextWrapping="Wrap"
+                       IsVisible="{Binding !HasAnyNavMatch}"/>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0"
+                Padding="14,10">
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding AuthStatusText}" FontSize="11"
+                       Foreground="{DynamicResource TextSecondary}"
+                       TextTrimming="CharacterEllipsis" MaxLines="1"/>
+            <TextBlock Text="{Binding SessionLabel}" FontSize="10.5"
+                       Foreground="{DynamicResource TextMuted}"
+                       TextTrimming="CharacterEllipsis" MaxLines="1"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ═══ Right Content Area: single focused page ═══ -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*" Background="{DynamicResource BgCanvas}">
+      <Grid Grid.Row="0" Height="16"/>
+
+      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="880" Margin="32,4,32,64" Spacing="20"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Top">
+
+          <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1"
+                  Padding="0,0,0,14">
+            <StackPanel Spacing="4">
+              <TextBlock Text="{Binding SelectedPageTitle}" FontSize="18" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="{Binding SelectedPageSubtitle}" FontSize="12.5"
+                         Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+
+          <!-- ═══ 1. 外观与工作台 ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsAppearancePage}">
+            <Border Classes="rowCard">
+              <StackPanel>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="外观主题"/>
+                      <TextBlock Classes="hint" Text="选择跟随系统、浅色或深色主题，修改立即生效。"/>
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" MinWidth="168" FontSize="12.5" VerticalAlignment="Center"
+                              ItemsSource="{Binding ThemeModeOptions}"
+                              SelectedValue="{Binding Layout.ThemeMode, Mode=TwoWay}"
+                              SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="状态条样式"/>
+                      <TextBlock Classes="hint" Text="在默认、胶囊与紧凑三种底部状态条视觉密度间切换。"/>
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" MinWidth="168" FontSize="12.5" VerticalAlignment="Center"
+                              ItemsSource="{Binding StatusBarStyleOptions}"
+                              SelectedValue="{Binding Layout.StatusBarStyle, Mode=TwoWay}"
+                              SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRowLast">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="显示底部状态条"/>
+                      <TextBlock Classes="hint" Text="在主窗口底部展示 Git 分支、上下文占用、Token 速率与费用。"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  IsChecked="{Binding Layout.StatusBarVisible, Mode=TwoWay}" OnContent="" OffContent=""/>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 2. 账号与模型 ═══ -->
+          <StackPanel Spacing="16" IsVisible="{Binding IsAccountPage}">
+            <Border Classes="rowCard">
+              <StackPanel>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="rowLabel" Text="{Binding Account}"/>
+                        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding LoginPhaseLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Classes="hint" Text="管理当前 OAuth 登录状态与认证会话。"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button Classes="primaryAction" Content="登录" Command="{Binding LoginCommand}"
+                              IsEnabled="{Binding !IsBusy}" IsVisible="{Binding CanShowLoginButton}"/>
+                      <Button Classes="subtleAction" Content="取消登录" Command="{Binding CancelLoginCommand}"
+                              IsVisible="{Binding CanShowCancelLoginButton}"/>
+                      <Button Classes="dangerAction" Content="退出登录" Command="{Binding LogoutCommand}"
+                              IsVisible="{Binding CanShowLogoutButton}"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRowLast">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="认证 Provider"/>
+                      <TextBlock Classes="hint" Text="登录时使用的官方或第三方认证源。"/>
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" MinWidth="188" FontSize="12.5" VerticalAlignment="Center"
+                              ItemsSource="{Binding Providers}" SelectedValue="{Binding SelectedProvider, Mode=TwoWay}"
+                              SelectedValueBinding="{Binding Id}" IsEnabled="{Binding !IsBusy}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AuthProviderViewModel"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding VerificationUrl}" FontSize="12" Foreground="{DynamicResource AccentPrimary}" TextWrapping="Wrap"
+                       IsVisible="{Binding VerificationUrl, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource StatusDanger}" FontSize="12" TextWrapping="Wrap"
+                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="cardTitle" Text="模型目录"/>
+                  <TextBlock Classes="hint" Text="当前会话可用的模型。选择后会立即应用到当前会话，无需重启。"/>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Models}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:ModelDescriptor">
+                      <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                              BorderThickness="1" CornerRadius="7" Padding="12,9" Margin="0,0,0,6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                          <Border Grid.Column="0" Width="3" CornerRadius="2" Background="{DynamicResource AccentPrimary}" IsVisible="{Binding Selected}"/>
+                          <StackPanel Grid.Column="1" Spacing="1">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="{Binding PickerSubtitle}" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                          </StackPanel>
+                          <Border Grid.Column="2" Background="{DynamicResource AccentSubtle}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center" IsVisible="{Binding Selected}">
+                            <TextBlock Text="当前" FontSize="10.5" Foreground="{DynamicResource AccentPrimary}"/>
+                          </Border>
+                          <Border Grid.Column="3" Background="{DynamicResource StatusDangerBg}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center" IsVisible="{Binding !Available}">
+                            <TextBlock Text="不可用" FontSize="10.5" Foreground="{DynamicResource StatusDanger}"/>
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 3. 自定义 Provider (M93 Master-Detail) ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsProvidersPage}">
+            <!-- Top header action bar -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Grid.Column="0" Text="管理自定义模型供应商，配置后可在聊天时选择使用。"
+                         FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="ghost-icon" Command="{Binding LoadManagedProvidersCommand}" ToolTip.Tip="刷新供应商列表">
+                  <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+                </Button>
+                <Button Classes="primaryAction" Command="{Binding NewManagedProviderCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
+                    <TextBlock Text="添加供应商" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <!-- Master-Detail Card -->
+            <Border Classes="resourceCard" MinHeight="560">
+              <Grid ColumnDefinitions="224,1,*">
+                <!-- Left Pane: Provider List -->
+                <StackPanel Grid.Column="0" Margin="10,12" Spacing="6">
+                  <TextBlock Text="自定义供应商" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="8,0,8,2"/>
+                  <ListBox ItemsSource="{Binding ManagedProviders}"
+                           SelectedItem="{Binding SelectedManagedProvider, Mode=TwoWay}"
+                           Background="Transparent" BorderThickness="0"
+                           MinHeight="460" MaxHeight="620"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ProviderRowViewModel">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="2,3">
+                          <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconBox}" Width="15" Height="15"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ProviderName}" FontSize="12.5" FontWeight="Medium"
+                                       Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding ModelCountLabel}" FontSize="10.5"
+                                       Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                          </StackPanel>
+                          <Panel Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center" Margin="2,0,0,0">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource StatusSuccess}"
+                                     IsVisible="{Binding IsStatusReady}" ToolTip.Tip="已启用 · 已配置密钥"/>
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource StatusWarning}"
+                                     IsVisible="{Binding IsStatusWarning}" ToolTip.Tip="已启用 · 未配置密钥"/>
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource TextMuted}"
+                                     IsVisible="{Binding IsStatusDisabled}" ToolTip.Tip="已停用"/>
+                          </Panel>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+
+                <!-- Center hairline divider -->
+                <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
+
+                <!-- Right Pane: Selected Provider Config & Model List -->
+                <StackPanel Grid.Column="2" Margin="20,18,20,24" Spacing="16">
+                  <!-- Header row: icon + name + enable switch + save/test/delete -->
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconBox}" Width="18" Height="18"
+                                         Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <TextBox Grid.Column="1" Text="{Binding ProviderName, Mode=TwoWay}"
+                             PlaceholderText="供应商名称（例如 OpenAI / DeepSeek）"
+                             FontSize="14" FontWeight="SemiBold"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ToggleSwitch IsChecked="{Binding SelectedProviderEnabled, Mode=TwoWay}"
+                                    ToolTip.Tip="启用或停用当前供应商"/>
+                      <Button Classes="subtleAction" Content="保存"
+                              AutomationProperties.AutomationId="ProviderSaveButton"
+                              Command="{Binding SaveManagedProviderCommand}"/>
+                      <Button Classes="subtleAction" Content="测试"
+                              AutomationProperties.AutomationId="ProviderTestButton"
+                              Command="{Binding TestManagedProviderCommand}"
+                              CommandParameter="{Binding SelectedManagedProvider}"/>
+                      <Button Classes="ghost-icon" ToolTip.Tip="删除供应商"
+                              Command="{Binding DeleteManagedProviderCommand}"
+                              CommandParameter="{Binding SelectedManagedProvider}">
+                        <controls:LucideIcon Data="{StaticResource IconTrash}" Width="14" Height="14"
+                                             Foreground="{DynamicResource StatusDanger}"/>
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+
+                  <!-- Base URL -->
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Base URL" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBox Text="{Binding ProviderBaseUrl, Mode=TwoWay}" FontSize="12.5"
+                             PlaceholderText="https://api.example.com/v1"/>
+                  </StackPanel>
+
+                  <!-- API Format -->
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="API 格式" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                    <ComboBox ItemsSource="{Binding ProviderApiTypeOptions}"
+                              SelectedValue="{Binding ProviderApiType, Mode=TwoWay}"
+                              SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}"
+                              FontSize="12.5" HorizontalAlignment="Stretch">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}"/>
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+
+                  <!-- API Key with inline eye toggle -->
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="API Key" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                    <Grid>
+                      <TextBox Text="{Binding ProviderApiKey, Mode=TwoWay}" FontSize="12.5"
+                               PasswordChar="•" RevealPassword="{Binding IsApiKeyVisible}"
+                               Padding="10,7,38,7"
+                               PlaceholderText="仅新增或更换时填写，加密保存"/>
+                      <Button Classes="ghost-icon" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              Margin="0,0,4,0" Width="26" Height="26"
+                              Command="{Binding ToggleApiKeyVisibilityCommand}"
+                              ToolTip.Tip="显示/隐藏 API Key">
+                        <Panel>
+                          <controls:LucideIcon Data="{StaticResource IconEye}" Width="14" Height="14"
+                                               IsVisible="{Binding !IsApiKeyVisible}"/>
+                          <controls:LucideIcon Data="{StaticResource IconEyeOff}" Width="14" Height="14"
+                                               IsVisible="{Binding IsApiKeyVisible}"/>
+                        </Panel>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+
+                  <!-- Model List Header -->
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,4,0,0">
+                    <TextBlock Grid.Column="0" Text="模型列表" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <Button Classes="pill"
+                              AutomationProperties.AutomationId="ProviderFetchModelsButton"
+                              Command="{Binding FetchProviderModelsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <controls:LucideIcon Data="{StaticResource IconRadio}" Width="12" Height="12"/>
+                          <TextBlock Text="拉取模型" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="pill" Command="{Binding ToggleAddModelPanelCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <controls:LucideIcon Data="{StaticResource IconPlus}" Width="12" Height="12"/>
+                          <TextBlock Text="添加模型" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+
+                  <!-- Collapsible Fetch Models Multi-Select Picker -->
+                  <Border Classes="resourceCard" Padding="12" IsVisible="{Binding IsFetchModelsPickerOpen}">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding ProviderModelListText}" Classes="hint" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ProviderModelSelectionSummary}" FontSize="11"
+                                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <TextBox Grid.Column="0" Text="{Binding ProviderModelSearchQuery, Mode=TwoWay}"
+                                 FontSize="12" PlaceholderText="筛选拉取的模型…"/>
+                        <Button Grid.Column="1" Classes="subtleAction" Content="全选" Padding="10,5"
+                                Command="{Binding SelectAllFilteredProviderModelsCommand}"/>
+                        <Button Grid.Column="2" Classes="subtleAction" Content="清空" Padding="10,5"
+                                Command="{Binding ClearSelectedProviderModelsCommand}"/>
+                        <Button Grid.Column="3" Classes="primaryAction" Content="应用所选模型" Padding="12,5"
+                                Command="{Binding ApplyFetchedModelsCommand}"/>
+                      </Grid>
+                      <Border BorderThickness="1" BorderBrush="{DynamicResource BorderSubtle}"
+                              Background="{DynamicResource BgElevated}" CornerRadius="8" Padding="2">
+                        <ScrollViewer MinHeight="200" MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                          <ItemsControl ItemsSource="{Binding FilteredProviderModels}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:SelectableProviderModelViewModel">
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          Padding="8,4" Margin="2,1" HorizontalAlignment="Stretch">
+                                  <TextBlock Text="{Binding ModelId}" FontSize="12"
+                                             FontFamily="{DynamicResource MonoFontFamily}"
+                                             TextTrimming="CharacterEllipsis"/>
+                                </CheckBox>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </ScrollViewer>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Collapsible Add Model Inline Panel -->
+                  <Border Classes="resourceCard" Padding="12" IsVisible="{Binding IsAddModelPanelOpen}">
+                    <Grid ColumnDefinitions="*,110,Auto,Auto,Auto" ColumnSpacing="8">
+                      <TextBox Grid.Column="0" Text="{Binding NewModelId, Mode=TwoWay}" FontSize="12"
+                               FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="模型 ID（例如 gpt-5）"/>
+                      <TextBox Grid.Column="1" Text="{Binding NewModelContextWindow, Mode=TwoWay}" FontSize="12"
+                               PlaceholderText="200000" ToolTip.Tip="上下文窗口大小（支持 K/M）"/>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <TextBlock Text="视觉" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                        <ToggleSwitch Classes="sm" IsChecked="{Binding NewModelSupportsVision, Mode=TwoWay}"/>
+                      </StackPanel>
+                      <Button Grid.Column="3" Classes="primaryAction" Content="添加" Padding="10,5"
+                              Command="{Binding ConfirmAddModelCommand}"/>
+                      <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="10,5"
+                              Command="{Binding ToggleAddModelPanelCommand}"/>
+                    </Grid>
+                  </Border>
+
+                  <!-- Structured Model List -->
+                  <Border Classes="resourceCard">
+                    <StackPanel>
+                      <ItemsControl ItemsSource="{Binding SelectedProviderModelRows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ProviderModelRowViewModel">
+                            <Border Classes="resourceRow">
+                              <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                  <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ModelId}" FontSize="12.5" FontWeight="Medium"
+                                               FontFamily="{DynamicResource MonoFontFamily}"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <Border Classes="badgeChip" IsVisible="{Binding HasContextWindow}">
+                                      <TextBlock Text="{Binding ContextWindowLabel}" FontSize="10.5"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
+                                    <Border Classes="badgePill" IsVisible="{Binding SupportsVision}">
+                                      <TextBlock Text="视觉" FontSize="10.5"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
+                                  </StackPanel>
+                                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Classes="ghost-icon" Width="26" Height="26" ToolTip.Tip="测试模型连通性"
+                                            Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).TestModelRowCommand}"
+                                            CommandParameter="{Binding}">
+                                      <controls:LucideIcon Data="{StaticResource IconUnplug}" Width="13" Height="13"/>
+                                    </Button>
+                                    <Button Classes="ghost-icon" Width="26" Height="26" ToolTip.Tip="编辑模型"
+                                            Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).BeginEditModelRowCommand}"
+                                            CommandParameter="{Binding}">
+                                      <controls:LucideIcon Data="{StaticResource IconPencil}" Width="13" Height="13"/>
+                                    </Button>
+                                    <Button Classes="ghost-icon" Width="26" Height="26" ToolTip.Tip="删除模型"
+                                            Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).RemoveModelRowCommand}"
+                                            CommandParameter="{Binding}">
+                                      <controls:LucideIcon Data="{StaticResource IconTrash}" Width="13" Height="13"
+                                                           Foreground="{DynamicResource StatusDanger}"/>
+                                    </Button>
+                                    <ToggleSwitch Classes="sm" Margin="4,0,0,0"
+                                                  IsChecked="{Binding IsEnabled, Mode=TwoWay}"/>
+                                  </StackPanel>
+                                </Grid>
+
+                                <!-- Inline edit sub-row -->
+                                <Grid ColumnDefinitions="*,100,Auto,Auto,Auto" ColumnSpacing="6"
+                                      IsVisible="{Binding IsEditing}">
+                                  <TextBox Grid.Column="0" Text="{Binding EditModelId, Mode=TwoWay}" FontSize="12"
+                                           FontFamily="{DynamicResource MonoFontFamily}"/>
+                                  <TextBox Grid.Column="1" Text="{Binding EditContextWindowText, Mode=TwoWay}" FontSize="12"
+                                           PlaceholderText="上下文"/>
+                                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="视觉" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                    <ToggleSwitch Classes="sm" IsChecked="{Binding EditSupportsVision, Mode=TwoWay}"/>
+                                  </StackPanel>
+                                  <Button Grid.Column="3" Classes="primaryAction" Content="保存" Padding="8,4"
+                                          Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).SaveEditModelRowCommand}"
+                                          CommandParameter="{Binding}"/>
+                                  <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="8,4"
+                                          Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).CancelEditModelRowCommand}"
+                                          CommandParameter="{Binding}"/>
+                                </Grid>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <!-- Empty state when no models configured -->
+                      <Border Padding="20,18" IsVisible="{Binding !HasSelectedProviderModelRows}">
+                        <TextBlock Text="暂未添加模型，可点击右上角「拉取模型」或「+ 添加模型」。"
+                                   FontSize="12" Foreground="{DynamicResource TextMuted}"
+                                   HorizontalAlignment="Center"/>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Inline status / feedback banner -->
+                  <Border Background="{DynamicResource BgElevated}"
+                          BorderBrush="{DynamicResource BorderSubtle}"
+                          BorderThickness="1" CornerRadius="8" Padding="12,8"
+                          IsVisible="{Binding HasProviderStatus}">
+                    <TextBlock Text="{Binding ProviderStatusText}" FontSize="12"
+                               Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                  </Border>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 4. 远程连接 / SSH ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsRemotePage}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Grid.Column="0" Text="{Binding Remote.StatusText}"
+                         FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,4,0">
+                  <TextBlock Text="自动重连" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                  <ToggleSwitch Classes="sm" IsChecked="{Binding Remote.AutoReconnect, Mode=TwoWay}"/>
+                </StackPanel>
+                <Button Classes="subtleAction" Content="保存偏好" Command="{Binding Remote.ToggleAutoReconnectCommand}"/>
+                <Button Classes="ghost-icon" Command="{Binding Remote.LoadCommand}" ToolTip.Tip="刷新主机列表">
+                  <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+                </Button>
+                <Button Classes="primaryAction" Command="{Binding Remote.NewHostCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
+                    <TextBlock Text="新建主机" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+            <Border Classes="resourceCard">
+              <Grid ColumnDefinitions="240,1,*">
+                <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8" Margin="10,12">
+                  <ListBox Grid.Row="0" ItemsSource="{Binding Remote.Hosts}" SelectedItem="{Binding Remote.SelectedHost, Mode=TwoWay}"
+                           Background="Transparent" BorderThickness="0"
+                           MinHeight="260" MaxHeight="440"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:RemoteHostRowViewModel">
+                        <StackPanel Spacing="2" Margin="3,4">
+                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"/>
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding TargetText}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                          </StackPanel>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <WrapPanel Grid.Row="1">
+                    <Button Classes="subtleAction" Content="编辑" Padding="9,4" Margin="0,0,5,5"
+                            Command="{Binding Remote.EditHostCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                    <Button Classes="subtleAction" Content="连接" Padding="9,4" Margin="0,0,5,5"
+                            Command="{Binding Remote.ConnectCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                    <Button Classes="subtleAction" Content="断开" Padding="9,4" Margin="0,0,5,5"
+                            Command="{Binding Remote.DisconnectCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                    <Button Classes="dangerAction" Content="移除" Padding="9,4" Margin="0,0,0,5"
+                            Command="{Binding Remote.RemoveHostCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                  </WrapPanel>
+                </Grid>
+                <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
+                <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
+                  <TextBlock Text="主机配置（新增 / 编辑）" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                  <TextBox Text="{Binding Remote.DisplayName, Mode=TwoWay}" PlaceholderText="显示名称" FontSize="12.5"/>
+                  <TextBox Text="{Binding Remote.Host, Mode=TwoWay}" PlaceholderText="主机地址或 IP" FontSize="12.5"/>
+                  <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
+                    <TextBox Grid.Column="0" Text="{Binding Remote.Username, Mode=TwoWay}" PlaceholderText="用户名" FontSize="12.5"/>
+                    <TextBox Grid.Column="1" Text="{Binding Remote.PortText, Mode=TwoWay}" PlaceholderText="22" FontSize="12.5"/>
+                  </Grid>
+                  <TextBox Text="{Binding Remote.SshConfigAlias, Mode=TwoWay}" PlaceholderText="SSH 配置别名（~/.ssh/config）" FontSize="12.5"/>
+                  <TextBox Text="{Binding Remote.PrivateKeyPath, Mode=TwoWay}" PlaceholderText="私钥路径（可选）" FontSize="12.5"/>
+                  <Button Classes="primaryAction" Content="保存主机" HorizontalAlignment="Left" Margin="0,4,0,0" Command="{Binding Remote.SaveHostCommand}"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 5. 通知与系统偏好 ═══ -->
+          <StackPanel Spacing="16" IsVisible="{Binding IsNotificationsPage}">
+            <Border Classes="rowCard">
+              <StackPanel>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="桌面通知"/>
+                      <TextBlock Classes="hint" Text="{Binding NotificationStatusText}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                      <ToggleSwitch IsChecked="{Binding DesktopNotificationsEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                      <Button Classes="subtleAction" Content="保存" Click="OnSaveNotificationClick"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="动态工作流 (DWF)"/>
+                      <TextBlock Classes="hint" Text="{Binding WorkspacePreferencesStatusText}"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding DynamicWorkflowEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="DWF 模式"/>
+                      <TextBlock Classes="hint" Text="{Binding ReplyLanguage, StringFormat='当前回复语言：{0}'}"/>
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" MinWidth="168" FontSize="12.5" VerticalAlignment="Center"
+                              ItemsSource="{Binding DynamicWorkflowModes}" SelectedItem="{Binding DynamicWorkflowMode, Mode=TwoWay}"/>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="模型 IO 全量保留"/>
+                      <TextBlock Classes="hint" Text="本地调试时保留完整的请求与响应载荷。"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding FullRetentionEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                  </Grid>
+                </Border>
+                <Border Classes="settingRowLast">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <TextBlock Grid.Column="0" Classes="hint" VerticalAlignment="Center" Text="保存上述工作区偏好到当前 hostd 配置。"/>
+                    <Button Grid.Column="1" Classes="primaryAction" Content="保存偏好" Command="{Binding SaveWorkspacePreferencesCommand}"/>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Classes="cardTitle" Text="外部编辑器与文件管理器"/>
+                    <TextBlock Text="{Binding SystemEditors.StatusText}" Classes="hint"/>
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="subtleAction" Content="检测编辑器" Command="{Binding SystemEditors.DetectCommand}" VerticalAlignment="Center"/>
+                </Grid>
+                <Grid ColumnDefinitions="180,*" ColumnSpacing="10">
+                  <ComboBox Grid.Column="0" ItemsSource="{Binding SystemEditors.Editors}" SelectedItem="{Binding SystemEditors.SelectedEditor, Mode=TwoWay}"
+                            FontSize="12.5" HorizontalAlignment="Stretch" DisplayMemberBinding="{Binding Label}"/>
+                  <TextBox Grid.Column="1" Text="{Binding SystemEditors.TargetPath, Mode=TwoWay}" FontSize="12.5" PlaceholderText="文件或目录的绝对路径"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="subtleAction" Content="在编辑器中打开" Command="{Binding SystemEditors.OpenInEditorCommand}"/>
+                  <Button Classes="subtleAction" Content="在文件管理器中打开" Command="{Binding SystemEditors.OpenInFileManagerCommand}"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 6. 快捷键 ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsShortcutsPage}">
+            <Border Classes="rowCard">
+              <StackPanel>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="命令面板（搜索命令 / 会话 / 文件）"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+K" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="显示 / 隐藏左侧栏"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+B" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="显示 / 隐藏右侧检查器"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+Alt+B" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="显示 / 隐藏底部终端"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+J" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="打开设置"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+," FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="新建会话"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+N" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="切换深 / 浅主题"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+Shift+L" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRowLast"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="打开工作区"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+O" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 7. 指令与记忆 ═══ -->
+          <StackPanel Spacing="16" IsVisible="{Binding IsInstructionsPage}">
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="cardTitle" Text="用户指令 (AGENTS.md)"/>
+                  <TextBlock Text="{Binding UserInstructionsPath}" Classes="hint" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding UserInstructionsStatus}" Classes="hint"/>
+                </StackPanel>
+                <TextBox Text="{Binding UserInstructions, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+                         FontFamily="{DynamicResource MonoFontFamily}" FontSize="12.5" MinHeight="180" MaxHeight="360"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         PlaceholderText="Agent 始终遵守的个性化指令（保存到 ~/.zcode/AGENTS.md）"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                  <Button Classes="subtleAction" Content="重新加载" Command="{Binding LoadUserInstructionsCommand}"/>
+                  <Button Classes="primaryAction" Content="保存指令" Command="{Binding SaveUserInstructionsCommand}"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <ComboBox Grid.Column="0" ItemsSource="{Binding Memory.Scopes}" SelectedItem="{Binding Memory.Scope, Mode=TwoWay}" MinWidth="112" FontSize="12"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Memory.StatusText}" Classes="hint" VerticalAlignment="Center"/>
+                  <Button Grid.Column="2" Classes="subtleAction" Content="刷新" Command="{Binding Memory.LoadCommand}"/>
+                </Grid>
+                <Grid ColumnDefinitions="230,14,*" MinHeight="300" MaxHeight="480">
+                  <ListBox Grid.Column="0" ItemsSource="{Binding Memory.Memories}" SelectedItem="{Binding Memory.SelectedMemory, Mode=TwoWay}"
+                           Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="7">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MemoryRowViewModel">
+                        <StackPanel Spacing="1" Margin="3,4">
+                          <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
+                          <TextBlock Text="{Binding MetaLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <StackPanel Grid.Column="2" Spacing="8">
+                    <TextBox Text="{Binding Memory.Name, Mode=TwoWay}" FontSize="12.5" PlaceholderText="名称（自动补 .md）"/>
+                    <TextBox Text="{Binding Memory.Content, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+                             FontFamily="{DynamicResource MonoFontFamily}" FontSize="12.5" MinHeight="220" MaxHeight="380"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" PlaceholderText="记忆内容（Markdown）"/>
+                    <WrapPanel>
+                      <Button Classes="subtleAction" Content="读取选中" Margin="0,0,6,0" Command="{Binding Memory.ReadSelectedCommand}"/>
+                      <Button Classes="primaryAction" Content="保存" Margin="0,0,6,0" Command="{Binding Memory.SaveCommand}"/>
+                      <Button Classes="dangerAction" Content="删除选中" Margin="0,0,6,0" Command="{Binding Memory.DeleteSelectedCommand}"/>
+                      <Button Classes="dangerAction" Content="清空作用域" Command="{Binding Memory.ClearCommand}"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 8. MCP 服务器 ═══ -->
+          <views:McpSectionView DataContext="{Binding Mcp}" IsVisible="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).IsMcpPage}"/>
+
+          <!-- ═══ 9. Skills ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsSkillsPage}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Grid.Column="0" Text="{Binding Skills.StatusText}"
+                         FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="ghost-icon" Command="{Binding Skills.LoadCommand}" ToolTip.Tip="刷新 Skills 列表">
+                <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+              </Button>
+            </Grid>
+            <Border Classes="resourceCard">
+              <Grid ColumnDefinitions="230,1,*" MinHeight="320" MaxHeight="500">
+                <ListBox Grid.Column="0" Margin="10,12" ItemsSource="{Binding Skills.Skills}" SelectedItem="{Binding Skills.SelectedSkill, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SkillRowViewModel">
+                      <StackPanel Spacing="2" Margin="3,4">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding ScopeLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                          <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
+                <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
+                  <TextBox Text="{Binding Skills.Name, Mode=TwoWay}" PlaceholderText="技能名称（小写-连字符）" FontSize="12.5"/>
+                  <TextBox Text="{Binding Skills.Description, Mode=TwoWay}" PlaceholderText="描述" FontSize="12.5"/>
+                  <CheckBox Content="项目作用域" IsChecked="{Binding Skills.IsProjectScope, Mode=TwoWay}" FontSize="12.5"/>
+                  <TextBox Text="{Binding Skills.Body, Mode=TwoWay}" AcceptsReturn="True" MinHeight="180" MaxHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12.5" TextWrapping="Wrap" PlaceholderText="SKILL.md 正文"/>
+                  <WrapPanel>
+                    <Button Classes="subtleAction" Content="读取" Margin="0,0,6,0" Command="{Binding Skills.ReadCommand}" CommandParameter="{Binding Skills.SelectedSkill}"/>
+                    <Button Classes="primaryAction" Content="保存" Margin="0,0,6,0" Command="{Binding Skills.SaveCommand}"/>
+                    <Button Classes="subtleAction" Content="启用/停用" Margin="0,0,6,0" Command="{Binding Skills.ToggleCommand}" CommandParameter="{Binding Skills.SelectedSkill}"/>
+                    <Button Classes="dangerAction" Content="删除" Command="{Binding Skills.DeleteCommand}" CommandParameter="{Binding Skills.SelectedSkill}"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 10. Subagents ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsSubagentsPage}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Grid.Column="0" Text="{Binding Subagents.StatusText}"
+                         FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="ghost-icon" Command="{Binding Subagents.LoadCommand}" ToolTip.Tip="刷新子代理列表">
+                <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+              </Button>
+            </Grid>
+            <Border Classes="resourceCard">
+              <Grid ColumnDefinitions="230,1,*" MinHeight="320" MaxHeight="520">
+                <ListBox Grid.Column="0" Margin="10,12" ItemsSource="{Binding Subagents.Agents}" SelectedItem="{Binding Subagents.SelectedAgent, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SubagentRowViewModel">
+                      <StackPanel Spacing="2" Margin="3,4">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding ScopeLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                          <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
+                <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
+                  <TextBox Text="{Binding Subagents.Name, Mode=TwoWay}" PlaceholderText="名称" FontSize="12.5"/>
+                  <TextBox Text="{Binding Subagents.Description, Mode=TwoWay}" PlaceholderText="描述" FontSize="12.5"/>
+                  <TextBox Text="{Binding Subagents.ToolsText, Mode=TwoWay}" PlaceholderText="工具（逗号分隔）" FontSize="12.5"/>
+                  <CheckBox Content="项目作用域" IsChecked="{Binding Subagents.IsProjectScope, Mode=TwoWay}" FontSize="12.5"/>
+                  <TextBox Text="{Binding Subagents.SystemPrompt, Mode=TwoWay}" AcceptsReturn="True" MinHeight="140" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12.5" TextWrapping="Wrap" PlaceholderText="系统提示词"/>
+                  <WrapPanel>
+                    <Button Classes="primaryAction" Content="保存" Margin="0,0,6,0" Command="{Binding Subagents.SaveCommand}"/>
+                    <Button Classes="subtleAction" Content="启用/停用" Margin="0,0,6,0" Command="{Binding Subagents.ToggleCommand}" CommandParameter="{Binding Subagents.SelectedAgent}"/>
+                    <Button Classes="dangerAction" Content="删除" Command="{Binding Subagents.DeleteCommand}" CommandParameter="{Binding Subagents.SelectedAgent}"/>
+                  </WrapPanel>
+                  <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,4,0,0">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="内置子代理模型覆盖" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <TextBox Text="{Binding Subagents.BuiltInAgentName, Mode=TwoWay}" PlaceholderText="general-purpose / Explore" FontSize="12"/>
+                      <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Text="{Binding Subagents.BuiltInProviderId, Mode=TwoWay}" PlaceholderText="providerId" FontSize="12"/>
+                        <TextBox Grid.Column="1" Text="{Binding Subagents.BuiltInModelId, Mode=TwoWay}" PlaceholderText="modelId" FontSize="12"/>
+                      </Grid>
+                      <Button Classes="subtleAction" Content="保存模型覆盖" HorizontalAlignment="Left" Command="{Binding Subagents.SetBuiltInModelOverrideCommand}"/>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 14. 项目与回收站 ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsProjectsPage}">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="{Binding ProjectData.StatusText}" Classes="hint" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Classes="subtleAction" Content="刷新回收站" Command="{Binding ProjectData.LoadRemovedCommand}"/>
+                </Grid>
+                <ListBox ItemsSource="{Binding ProjectData.RemovedProjects}" SelectedItem="{Binding ProjectData.SelectedRemoved, Mode=TwoWay}"
+                         Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="7" MinHeight="140" MaxHeight="280"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="shell:RemovedProjectViewModel">
+                      <Grid ColumnDefinitions="*,Auto" Margin="4,4">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <TextBlock Text="{Binding PrimaryRoot}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding RemovedLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primaryAction" Content="恢复项目" Command="{Binding ProjectData.RestoreCommand}" CommandParameter="{Binding ProjectData.SelectedRemoved}"/>
+                  <Button Classes="dangerAction" Content="删除数据…" Click="OnPurgeProjectClick"/>
+                </StackPanel>
+                <TextBlock Classes="hint" Text="只会删除 ZCode 侧的会话、checkpoint 与索引数据；磁盘上的项目文件夹永远不会被删除。"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ═══ 15. 诊断与日志 ═══ -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsDiagnosticsPage}">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Text="{Binding Diagnostics.StatusText}" Classes="hint" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Classes="subtleAction" Content="刷新报告" Command="{Binding Diagnostics.LoadCommand}"/>
+                  <Button Grid.Column="2" Classes="primaryAction" Content="导出脱敏快照" Command="{Binding Diagnostics.ExportCommand}"/>
+                </Grid>
+                <Grid ColumnDefinitions="230,14,*" MinHeight="340" MaxHeight="520">
+                  <ListBox Grid.Column="0" ItemsSource="{Binding Diagnostics.Crashes}" SelectedItem="{Binding Diagnostics.SelectedCrash, Mode=TwoWay}"
+                           Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="7">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CrashRowViewModel">
+                        <StackPanel Spacing="2" Margin="3,4">
+                          <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
+                          <TextBlock Text="{Binding MetaLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                    <StackPanel Grid.Row="0" Spacing="6">
+                      <TextBlock Text="{Binding Diagnostics.Directory}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                      <Button Classes="subtleAction" Content="读取选中报告" HorizontalAlignment="Left" Command="{Binding Diagnostics.ReadSelectedCommand}"/>
+                    </StackPanel>
+                    <TextBox Grid.Row="1" Text="{Binding Diagnostics.ReportText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                             FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" MinHeight="260" MaxHeight="440"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                    <TextBlock Grid.Row="2" Text="{Binding Diagnostics.ExportPath}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                  </Grid>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

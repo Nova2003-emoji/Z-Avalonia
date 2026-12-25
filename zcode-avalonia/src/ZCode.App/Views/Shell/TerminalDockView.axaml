@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             x:Class="ZCode.App.Views.Shell.TerminalDockView"
+             x:DataType="vm:MainViewModel">
+  <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+          BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" Padding="10,8">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Text="终端" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding Terminal.StatusText}" FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Content="打开" Command="{Binding Terminal.OpenCommand}"
+                  FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
+          <Button Content="关闭" Command="{Binding CloseTerminalCommand}"
+                  FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
+          <Button Content="清屏" Command="{Binding Terminal.ClearCommand}"
+                  FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
+        </StackPanel>
+      </Grid>
+
+      <TextBox Grid.Row="1" Text="{Binding Terminal.Output}" IsReadOnly="True" AcceptsReturn="True"
+               FontFamily="{DynamicResource MonoFontFamily}" FontSize="{DynamicResource FontSizeSm}"
+               TextWrapping="NoWrap" Padding="8"
+               Background="{DynamicResource TerminalBg}" Foreground="{DynamicResource TerminalFg}"
+               ScrollViewer.VerticalScrollBarVisibility="Auto"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+        <TextBox Grid.Column="0" Text="{Binding Terminal.Input, Mode=TwoWay}"
+                 FontSize="{DynamicResource FontSizeSm}"
+                 FontFamily="{DynamicResource MonoFontFamily}"
+                 PlaceholderText="输入命令后回车发送"
+                 IsEnabled="{Binding Terminal.IsOpen}"/>
+        <Button Grid.Column="1" Content="发送" FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
+                Command="{Binding Terminal.SubmitCommand}"/>
+        <TextBox Grid.Column="2" Text="{Binding Terminal.Cols, Mode=TwoWay}"
+                 FontSize="{DynamicResource FontSizeXs}" Width="56" PlaceholderText="cols"/>
+        <TextBox Grid.Column="3" Text="{Binding Terminal.Rows, Mode=TwoWay}"
+                 FontSize="{DynamicResource FontSizeXs}" Width="56" PlaceholderText="rows"/>
+        <Button Grid.Column="4" Content="应用" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
+                Command="{Binding Terminal.ResizeCommand}"/>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

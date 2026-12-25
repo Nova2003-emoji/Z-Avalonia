@@ -1,0 +1,562 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Rpc;
+using ZCode.Services;
+
+namespace ZCode.ViewModels.Settings;
+
+/// <summary>
+/// Automation + Off-Peak management (M6.1). hostd owns storage, scheduling and dispatch; this view
+/// model exposes the minimal CRUD/lifecycle surface and never fabricates a remote ticket.
+/// <para>
+/// Off-peak support is reported honestly: <see cref="OffPeakSupportText"/> explains that ticket
+/// issuance needs the Coding Plan service, while local rows can still be listed and edited.
+/// </para>
+/// </summary>
+public sealed partial class AutomationOffPeakViewModel : ObservableObject
+{
+    private readonly IAutomationOffPeakService? _service;
+
+    [ObservableProperty]
+    private bool _isAvailable;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private bool _isEditorOpen;
+
+    public int AutomationCount => Automations.Count;
+
+    public int OffPeakCount => OffPeakTasks.Count;
+
+    [RelayCommand]
+    public void OpenNewEditor()
+    {
+        SelectedAutomation = null;
+        Title = string.Empty;
+        CronExpr = "0 9 * * *";
+        Prompt = string.Empty;
+        IsEditorOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelEditor() => IsEditorOpen = false;
+
+    [RelayCommand]
+    public async Task RunAutomationRowAsync(AutomationRowViewModel? row)
+    {
+        if (row is null) return;
+        SelectedAutomation = row;
+        await RunNowAsync();
+    }
+
+    [RelayCommand]
+    public async Task ToggleAutomationRowAsync(AutomationRowViewModel? row)
+    {
+        if (row is null) return;
+        SelectedAutomation = row;
+        await ToggleAsync();
+    }
+
+    [RelayCommand]
+    public async Task DeleteAutomationRowAsync(AutomationRowViewModel? row)
+    {
+        if (row is null) return;
+        SelectedAutomation = row;
+        await DeleteAsync();
+    }
+
+    [ObservableProperty]
+    private string _statusText = "自动化未加载";
+
+    [ObservableProperty]
+    private string _offPeakSupportText = "Off-Peak：未连接 hostd";
+
+    [ObservableProperty]
+    private string _title = string.Empty;
+
+    [ObservableProperty]
+    private string _cronExpr = "0 9 * * *";
+
+    [ObservableProperty]
+    private string _prompt = string.Empty;
+
+    [ObservableProperty]
+    private string _workspacePath = string.Empty;
+
+    [ObservableProperty]
+    private string _mode = string.Empty;
+
+    [ObservableProperty]
+    private string _providerId = string.Empty;
+
+    [ObservableProperty]
+    private string _modelId = string.Empty;
+
+    [ObservableProperty]
+    private AutomationRowViewModel? _selectedAutomation;
+
+    [ObservableProperty]
+    private OffPeakRowViewModel? _selectedOffPeak;
+
+    [ObservableProperty]
+    private string _offPeakTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _offPeakProviderId = string.Empty;
+
+    [ObservableProperty]
+    private string _offPeakModelId = string.Empty;
+
+    public AutomationOffPeakViewModel(IAutomationOffPeakService? service = null)
+    {
+        _service = service;
+        IsAvailable = service is not null;
+        StatusText = service is null ? "未连接 hostd（自动化不可用）" : "自动化未加载";
+    }
+
+    public ObservableCollection<AutomationRowViewModel> Automations { get; } = [];
+
+    public ObservableCollection<OffPeakRowViewModel> OffPeakTasks { get; } = [];
+
+    public ObservableCollection<string> AutomationRunLines { get; } = [];
+
+    [RelayCommand]
+    public async Task LoadAsync()
+    {
+        if (_service is null || IsBusy) return;
+        IsBusy = true;
+        StatusText = "正在读取定时任务…";
+        try
+        {
+            var listed = await _service.ListAutomationsAsync();
+            Automations.Clear();
+            foreach (var automation in listed.Automations)
+            {
+                Automations.Add(new AutomationRowViewModel(automation));
+            }
+
+            await LoadOffPeakCoreAsync();
+            OnPropertyChanged(nameof(AutomationCount));
+            OnPropertyChanged(nameof(OffPeakCount));
+            StatusText = $"定时任务 {Automations.Count} 个 · Off-Peak {OffPeakTasks.Count} 个";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "自动化读取失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Create the automation described by the editor fields.</summary>
+    [RelayCommand]
+    public async Task CreateAsync()
+    {
+        if (_service is null || IsBusy) return;
+        if (string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Prompt))
+        {
+            StatusText = "新建定时任务需要标题和提示词";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var created = await _service.CreateAutomationAsync(new AutomationSaveParams
+            {
+                Title = Title.Trim(),
+                Prompt = Prompt.Trim(),
+                CronExpr = string.IsNullOrWhiteSpace(CronExpr) ? null : CronExpr.Trim(),
+                WorkspacePath = string.IsNullOrWhiteSpace(WorkspacePath) ? null : WorkspacePath.Trim(),
+                Mode = string.IsNullOrWhiteSpace(Mode) ? null : Mode.Trim(),
+                ModelSelection = BuildSelection(ProviderId, ModelId),
+            });
+            Automations.Insert(0, new AutomationRowViewModel(created));
+            SelectedAutomation = Automations[0];
+            StatusText = $"已创建 {created.Title}（下次 {AutomationRowViewModel.FormatTime(created.NextRunAt)}）";
+            IsEditorOpen = false;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "创建失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Persist title/prompt/cron edits on the selected automation.</summary>
+    [RelayCommand]
+    public async Task SaveAsync()
+    {
+        if (_service is null || IsBusy || SelectedAutomation is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            var updated = await _service.UpdateAutomationAsync(new AutomationSaveParams
+            {
+                AutomationId = row.Automation.AutomationId,
+                Title = string.IsNullOrWhiteSpace(row.Title) ? row.Automation.Title : row.Title.Trim(),
+                Prompt = string.IsNullOrWhiteSpace(row.Prompt) ? row.Automation.Prompt : row.Prompt.Trim(),
+                CronExpr = string.IsNullOrWhiteSpace(row.CronExpr) ? null : row.CronExpr.Trim(),
+                WorkspacePath = string.IsNullOrWhiteSpace(row.WorkspacePath) ? null : row.WorkspacePath.Trim(),
+                ModelSelection = BuildSelection(ProviderId, ModelId),
+            });
+            row.Apply(updated);
+            StatusText = $"已保存 {updated.Title}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "保存失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public Task ToggleAsync() => SetEnabledAsync(SelectedAutomation is { Enabled: true } ? "pause" : "resume");
+
+    [RelayCommand]
+    public Task PauseAsync() => SetEnabledAsync("pause");
+
+    [RelayCommand]
+    public Task ResumeAsync() => SetEnabledAsync("resume");
+
+    private async Task SetEnabledAsync(string action)
+    {
+        if (_service is null || IsBusy || SelectedAutomation is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            var updated = action == "pause"
+                ? await _service.PauseAutomationAsync(row.Automation.AutomationId)
+                : await _service.ResumeAutomationAsync(row.Automation.AutomationId);
+            row.Apply(updated);
+            StatusText = action == "pause" ? "已暂停" : "已恢复";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "状态切换失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Manual trigger: hostd claims the run and dispatches it in the background.</summary>
+    [RelayCommand]
+    public async Task RunNowAsync()
+    {
+        if (_service is null || IsBusy || SelectedAutomation is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            var result = await _service
+                .RunAutomationNowAsync(row.Automation.AutomationId);
+            StatusText = result.Status == "queued"
+                ? $"已排队运行 · {result.RunId}"
+                : "已有运行中的回合，未重复触发";
+            await RefreshRunsCoreAsync(row);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "立即运行失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task LoadRunsAsync()
+    {
+        if (_service is null || SelectedAutomation is not { } row) return;
+        await RefreshRunsCoreAsync(row);
+    }
+
+    private async Task RefreshRunsCoreAsync(AutomationRowViewModel row)
+    {
+        if (_service is null) return;
+        try
+        {
+            var runs = await _service
+                .ListAutomationRunsAsync(row.Automation.AutomationId);
+            AutomationRunLines.Clear();
+            foreach (var run in runs.Runs)
+            {
+                AutomationRunLines.Add(
+                    $"{AutomationRowViewModel.FormatTime(run.CreatedAt)} · {run.Trigger} · " +
+                    $"{run.DispatchStatus}/{run.Outcome ?? "—"} · {run.SessionId ?? "—"}");
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = "运行历史读取失败：" + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeleteAsync()
+    {
+        if (_service is null || IsBusy || SelectedAutomation is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            var id = row.Automation.AutomationId;
+            if (await _service.DeleteAutomationAsync(id))
+            {
+                Automations.Remove(row);
+                SelectedAutomation = Automations.FirstOrDefault();
+                AutomationRunLines.Clear();
+                StatusText = "已删除定时任务";
+            }
+            else
+            {
+                StatusText = "定时任务已不存在";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = "删除失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ── Off-peak ────────────────────────────────────────────────────────────────────────────
+
+    [RelayCommand]
+    public async Task RefreshOffPeakAsync()
+    {
+        if (_service is null || IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            await LoadOffPeakCoreAsync();
+            StatusText = $"Off-Peak {OffPeakTasks.Count} 个";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Off-Peak 读取失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task LoadOffPeakCoreAsync()
+    {
+        if (_service is null) return;
+        var listed = await _service.ListOffPeakAsync();
+        OffPeakTasks.Clear();
+        foreach (var task in listed.Tasks)
+        {
+            OffPeakTasks.Add(new OffPeakRowViewModel(task));
+        }
+
+        var support = listed.Support;
+        OffPeakSupportText = support.Supported
+            ? "Off-Peak：远程取号可用"
+            : "Off-Peak：远程 Coding Plan 取号不可用（本机仅本地管理：" +
+              string.Join('/', support.LocalCapabilities) + "）";
+    }
+
+    [RelayCommand]
+    public async Task SaveOffPeakAsync()
+    {
+        if (_service is null || IsBusy || SelectedOffPeak is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            var selection = BuildSelection(OffPeakProviderId, OffPeakModelId)
+                ?? row.Task.ModelSelection;
+            var updated = await _service.UpdateOffPeakAsync(new OffPeakUpdateParams
+            {
+                OffPeakTaskId = row.Task.OffPeakTaskId,
+                Title = string.IsNullOrWhiteSpace(OffPeakTitle) ? row.Task.Title : OffPeakTitle.Trim(),
+                ModelSelection = selection,
+            });
+            row.Apply(updated);
+            StatusText = $"已保存 Off-Peak 任务 {updated.Title}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Off-Peak 保存失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public Task PauseOffPeakAsync() => SetOffPeakStateAsync(pause: true);
+
+    [RelayCommand]
+    public Task ResumeOffPeakAsync() => SetOffPeakStateAsync(pause: false);
+
+    private async Task SetOffPeakStateAsync(bool pause)
+    {
+        if (_service is null || IsBusy || SelectedOffPeak is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            var id = row.Task.OffPeakTaskId;
+            var updated = pause
+                ? await _service.PauseOffPeakAsync(id)
+                : await _service.ResumeOffPeakAsync(id);
+            row.Apply(updated);
+            StatusText = pause ? "Off-Peak 已暂停" : "Off-Peak 已恢复排队";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Off-Peak 状态切换失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeleteOffPeakAsync()
+    {
+        if (_service is null || IsBusy || SelectedOffPeak is not { } row) return;
+        IsBusy = true;
+        try
+        {
+            if (await _service.DeleteOffPeakAsync(row.Task.OffPeakTaskId))
+            {
+                OffPeakTasks.Remove(row);
+                SelectedOffPeak = OffPeakTasks.FirstOrDefault();
+                StatusText = "已删除 Off-Peak 任务";
+            }
+            else
+            {
+                StatusText = "Off-Peak 任务已不存在";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Off-Peak 删除失败：" + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    partial void OnSelectedAutomationChanged(AutomationRowViewModel? value)
+    {
+        AutomationRunLines.Clear();
+        if (value is null) return;
+        StatusText = value.SummaryText;
+    }
+
+    partial void OnSelectedOffPeakChanged(OffPeakRowViewModel? value)
+    {
+        if (value is null) return;
+        OffPeakTitle = value.Task.Title;
+        OffPeakProviderId = value.Task.ModelSelection?.ProviderId ?? string.Empty;
+        OffPeakModelId = value.Task.ModelSelection?.ModelId ?? string.Empty;
+    }
+
+    private static ModelSelectionDto? BuildSelection(string providerId, string modelId)
+    {
+        if (string.IsNullOrWhiteSpace(providerId) || string.IsNullOrWhiteSpace(modelId)) return null;
+        return new ModelSelectionDto
+        {
+            ProviderId = providerId.Trim(),
+            ModelId = modelId.Trim(),
+        };
+    }
+}
+
+/// <summary>List row for one automation.</summary>
+public sealed partial class AutomationRowViewModel : ObservableObject
+{
+    public AutomationRowViewModel(AutomationDto automation)
+    {
+        Automation = automation;
+        Title = automation.Title;
+        CronExpr = automation.CronExpr;
+        Prompt = automation.Prompt;
+        WorkspacePath = automation.WorkspacePath;
+    }
+
+    public AutomationDto Automation { get; private set; }
+
+    public string AutomationId => Automation.AutomationId;
+
+    public bool Enabled => Automation.Enabled;
+
+    [ObservableProperty]
+    private string _title;
+
+    [ObservableProperty]
+    private string _cronExpr;
+
+    [ObservableProperty]
+    private string _prompt;
+
+    [ObservableProperty]
+    private string _workspacePath;
+
+    public string SummaryText =>
+        $"{Automation.Title} · {Automation.LifecycleStatus} · {Automation.CronExpr} · " +
+        $"下次 {FormatTime(Automation.NextRunAt)} · 已运行 {Automation.RunCount} 次";
+
+    public string StatusText => Automation.Enabled ? "启用" : "暂停";
+
+    public void Apply(AutomationDto automation)
+    {
+        Automation = automation;
+        Title = automation.Title;
+        CronExpr = automation.CronExpr;
+        Prompt = automation.Prompt;
+        WorkspacePath = automation.WorkspacePath;
+        OnPropertyChanged(nameof(Enabled));
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(SummaryText));
+    }
+
+    public static string FormatTime(long? epochMs) => epochMs is { } value and > 0
+        ? DateTimeOffset.FromUnixTimeMilliseconds(value).ToLocalTime().ToString("MM-dd HH:mm")
+        : "—";
+}
+
+/// <summary>List row for one off-peak task.</summary>
+public sealed partial class OffPeakRowViewModel : ObservableObject
+{
+    public OffPeakRowViewModel(OffPeakTaskDto task) => Task = task;
+
+    public OffPeakTaskDto Task { get; private set; }
+
+    public string OffPeakTaskId => Task.OffPeakTaskId;
+
+    public string Status => Task.Status;
+
+    public string SummaryText =>
+        $"{Task.Title} · {Task.Status} · {Task.ModelSelection?.ModelId ?? "无模型"} · " +
+        $"{Task.SessionTitle ?? Task.SessionId ?? "未绑定会话"} · {Task.FailureReason ?? "—"}";
+
+    public void Apply(OffPeakTaskDto task)
+    {
+        Task = task;
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(SummaryText));
+    }
+}

@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZCode.ViewModels.Settings"
+        x:Class="ZCode.App.Views.AutomationWindow"
+        x:DataType="vm:AutomationOffPeakViewModel"
+        Title="自动化 · 定时任务 / Off-Peak"
+        Width="900" Height="720"
+        MinWidth="720" MinHeight="560"
+        Background="{DynamicResource BgSurface}"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+      <TextBlock Text="自动化" FontSize="19" FontWeight="Bold"/>
+      <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}"/>
+    </StackPanel>
+
+    <TabControl Grid.Row="1">
+      <TabItem Header="定时任务">
+        <Grid ColumnDefinitions="320,12,*" RowDefinitions="*">
+          <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+              <TextBlock Text="已保存任务" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Button Content="刷新" FontSize="10" Padding="8,2" Command="{Binding LoadCommand}"/>
+            </StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Automations}" Background="{DynamicResource BgElevated}"
+                     BorderThickness="0"
+                     SelectedItem="{Binding SelectedAutomation, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:AutomationRowViewModel">
+                  <StackPanel Spacing="2" Margin="2,3">
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding SummaryText}" FontSize="10" Opacity="0.6"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+              <Button Content="暂停" FontSize="10" Padding="8,2" Command="{Binding PauseCommand}"/>
+              <Button Content="恢复" FontSize="10" Padding="8,2" Command="{Binding ResumeCommand}"/>
+              <Button Content="立即运行" FontSize="10" Padding="8,2" Command="{Binding RunNowCommand}"/>
+              <Button Content="删除" FontSize="10" Padding="8,2" Command="{Binding DeleteCommand}"/>
+            </StackPanel>
+          </Grid>
+
+          <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,20">
+            <StackPanel Spacing="10">
+              <TextBlock Text="选中的任务（编辑后点保存）" FontSize="12" FontWeight="SemiBold"/>
+              <TextBox Text="{Binding SelectedAutomation.Title, Mode=TwoWay}" PlaceholderText="标题"/>
+              <TextBox Text="{Binding SelectedAutomation.CronExpr, Mode=TwoWay}" PlaceholderText="Cron（分 时 日 月 周）"/>
+              <TextBox Text="{Binding SelectedAutomation.Prompt, Mode=TwoWay}" PlaceholderText="提示词"
+                       AcceptsReturn="True" MinHeight="110" MaxHeight="220" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+              <TextBox Text="{Binding SelectedAutomation.WorkspacePath, Mode=TwoWay}" PlaceholderText="工作区路径"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="保存修改" FontSize="11" Padding="12,4" Command="{Binding SaveCommand}"/>
+                <Button Content="运行历史" FontSize="11" Padding="12,4" Command="{Binding LoadRunsCommand}"/>
+              </StackPanel>
+              <ListBox ItemsSource="{Binding AutomationRunLines}" MinHeight="150" MaxHeight="240" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgElevated}"
+                       BorderThickness="0"/>
+
+              <Rectangle Height="1" Fill="{DynamicResource BorderSubtle}"/>
+              <TextBlock Text="新建定时任务" FontSize="12" FontWeight="SemiBold"/>
+              <TextBox Text="{Binding Title, Mode=TwoWay}" PlaceholderText="标题"/>
+              <TextBox Text="{Binding CronExpr, Mode=TwoWay}" PlaceholderText="Cron（分 时 日 月 周）"/>
+              <TextBox Text="{Binding Prompt, Mode=TwoWay}" PlaceholderText="提示词"
+                       AcceptsReturn="True" MinHeight="110" MaxHeight="220" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+              <TextBox Text="{Binding WorkspacePath, Mode=TwoWay}" PlaceholderText="工作区路径（留空用默认）"/>
+              <Grid ColumnDefinitions="*,6,*,6,*">
+                <TextBox Grid.Column="0" Text="{Binding Mode, Mode=TwoWay}" PlaceholderText="模式 build/guarded"/>
+                <TextBox Grid.Column="2" Text="{Binding ProviderId, Mode=TwoWay}" PlaceholderText="providerId"/>
+                <TextBox Grid.Column="4" Text="{Binding ModelId, Mode=TwoWay}" PlaceholderText="modelId"/>
+              </Grid>
+              <Button Content="创建" FontSize="11" Padding="14,4" HorizontalAlignment="Left"
+                      Command="{Binding CreateCommand}"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="Off-Peak">
+        <Grid ColumnDefinitions="330,12,*">
+          <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*,Auto">
+            <TextBlock Text="本地 Off-Peak 任务" FontSize="12" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="{Binding OffPeakSupportText}" FontSize="10" Opacity="0.6"
+                       TextWrapping="Wrap" Margin="0,4,0,8"/>
+            <ListBox Grid.Row="2" ItemsSource="{Binding OffPeakTasks}" Background="{DynamicResource BgElevated}"
+                     BorderThickness="0" SelectedItem="{Binding SelectedOffPeak, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:OffPeakRowViewModel">
+                  <StackPanel Spacing="2" Margin="2,3">
+                    <TextBlock Text="{Binding SummaryText}" FontSize="11" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+              <Button Content="刷新" FontSize="10" Padding="8,2" Command="{Binding RefreshOffPeakCommand}"/>
+              <Button Content="暂停" FontSize="10" Padding="8,2" Command="{Binding PauseOffPeakCommand}"/>
+              <Button Content="恢复排队" FontSize="10" Padding="8,2" Command="{Binding ResumeOffPeakCommand}"/>
+              <Button Content="删除" FontSize="10" Padding="8,2" Command="{Binding DeleteOffPeakCommand}"/>
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Grid.Column="2" Spacing="10">
+            <TextBlock Text="本地编辑（仅 queued / paused 可改标题与模型）" FontSize="12"
+                       FontWeight="SemiBold"/>
+            <TextBox Text="{Binding OffPeakTitle, Mode=TwoWay}" PlaceholderText="标题"/>
+            <Grid ColumnDefinitions="*,8,*">
+              <TextBox Grid.Column="0" Text="{Binding OffPeakProviderId, Mode=TwoWay}" PlaceholderText="providerId"/>
+              <TextBox Grid.Column="2" Text="{Binding OffPeakModelId, Mode=TwoWay}" PlaceholderText="modelId"/>
+            </Grid>
+            <Button Content="保存 Off-Peak 编辑" FontSize="11" Padding="14,4"
+                    HorizontalAlignment="Left" Command="{Binding SaveOffPeakCommand}"/>
+            <TextBlock FontSize="10" Opacity="0.55" TextWrapping="Wrap"
+                       Text="远程 Coding Plan 取号/额度由官方服务提供；本窗口只管理本机 tasks-index 中已有的 Off-Peak 条目，不会伪造排队号或额度。"/>
+          </StackPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                Margin="0,12,0,0">
+      <Button Content="关闭" Click="OnClose" MinWidth="96"/>
+    </StackPanel>
+  </Grid>
+</Window>

@@ -1,0 +1,312 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             xmlns:session="using:ZCode.ViewModels.Session"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.App"
+             RequestedThemeVariant="Default">
+  <!--
+    Fluent2 stays as the base theme on purpose: bare Avalonia controls (TextBox/ToolTip/ScrollBar)
+    keep their full IME/accessibility templates. ControlThemes.axaml refines them into a calm,
+    commercial-grade desktop aesthetic, and TKCode.Arc is layered on top via UseArc(...).
+  -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://ZCode.Controls/Themes/ThemeTokens.axaml" />
+        <ResourceInclude Source="avares://ZCode.Controls/Themes/Icons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <!--
+    M8.1 refined conversation cards:
+      - User message: soft subtle rounded bubble (BgElevated, zero harsh border)
+      - Assistant answer: borderless prose sitting directly on BgCanvas + quiet rate footer
+      - Thinking / Tool / ToolGroup: whisper-quiet 1-line ghost rows with monochrome Lucide icons
+  -->
+  <Application.DataTemplates>
+    <DataTemplate DataType="session:TranscriptCardViewModel" x:DataType="session:TranscriptCardViewModel">
+      <Grid>
+        <!-- ── User bubble: asymmetric right-aligned neutral pill ───────────────────── -->
+        <StackPanel Classes="userRow" Background="Transparent"
+                    IsVisible="{Binding IsUser}"
+                    HorizontalAlignment="Right"
+                    MaxWidth="576"
+                    Spacing="4">
+          <Border Classes="msgCard"
+                  HorizontalAlignment="Right"
+                  Background="{DynamicResource UserBubbleBg}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="12,3,12,12" Padding="14,9">
+            <StackPanel Spacing="6">
+              <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSizeBase}"
+                                   LineHeight="22"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   MaxHeight="{Binding UserBodyMaxHeight}" ClipToBounds="True"/>
+              <Button Classes="cardAction" Content="{Binding ExpandLabel}"
+                      Command="{Binding ToggleExpandedCommand}"
+                      IsVisible="{Binding CanCollapse}" HorizontalAlignment="Left"/>
+            </StackPanel>
+          </Border>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="2,0,2,0">
+            <StackPanel Grid.Column="0" Classes="cardActions" Orientation="Horizontal" Spacing="2">
+              <Button Classes="ghost-icon" Width="24" Height="24"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).CopyCardCommand}"
+                      CommandParameter="{Binding}" ToolTip.Tip="复制">
+                <controls:LucideIcon Data="{StaticResource IconCopy}" Width="12" Height="12"
+                                     Foreground="{DynamicResource TextMuted}"/>
+              </Button>
+              <Button Classes="ghost-icon" Width="24" Height="24"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RewindCardCommand}"
+                      CommandParameter="{Binding}" ToolTip.Tip="回退">
+                <controls:LucideIcon Data="{StaticResource IconRewind}" Width="12" Height="12"
+                                     Foreground="{DynamicResource TextMuted}"/>
+              </Button>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding Meta}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                       FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+          </Grid>
+        </StackPanel>
+
+        <!-- ── Assistant answer: borderless prose directly on BgCanvas ──────────────── -->
+        <StackPanel Classes="assistantRow" Background="Transparent"
+                    IsVisible="{Binding IsAssistant}" Spacing="8" Margin="2,4,2,6">
+          <controls:MarkdownHost Markdown="{Binding Markdown}" IsVisible="{Binding HasText}"/>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsStreaming}">
+            <Border Width="6" Height="6" CornerRadius="3"
+                    Background="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+            <TextBlock Text="生成中…" FontSize="11"
+                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding ShowFooter}"
+                Margin="0,2,0,0">
+            <TextBlock Grid.Column="0" Text="{Binding RateSummary}"
+                       ToolTip.Tip="{Binding RateSummary}"
+                       FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextMuted}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+            <StackPanel Grid.Column="1" Classes="cardActions" Orientation="Horizontal" Spacing="2">
+              <Button Classes="ghost-icon" Width="24" Height="24"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).CopyCardCommand}"
+                      CommandParameter="{Binding}" ToolTip.Tip="复制">
+                <controls:LucideIcon Data="{StaticResource IconCopy}" Width="12" Height="12"
+                                     Foreground="{DynamicResource TextMuted}"/>
+              </Button>
+              <Button Classes="ghost-icon" Width="24" Height="24"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ForkCardCommand}"
+                      CommandParameter="{Binding}" ToolTip.Tip="分叉">
+                <controls:LucideIcon Data="{StaticResource IconFork}" Width="12" Height="12"
+                                     Foreground="{DynamicResource TextMuted}"/>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+
+        <!-- ── Thinking capsule: de-boxed whisper-quiet 1-line ghost row ───────────── -->
+        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}"
+                IsVisible="{Binding IsThinking}">
+          <StackPanel Spacing="6">
+            <Button Classes="cardHeader" Command="{Binding ToggleExpandedCommand}"
+                    ToolTip.Tip="展开 / 收起推理过程">
+              <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="7">
+                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSparkles}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Title}"
+                           FontSize="{DynamicResource FontSizeSm}"
+                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding Meta, StringFormat='· {0}'}"
+                           IsVisible="{Binding HasMeta}"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <controls:LucideIcon Grid.Column="4" Data="{StaticResource IconChevronDown}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsExpanded}"/>
+                <controls:LucideIcon Grid.Column="4" Data="{StaticResource IconChevronRight}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                     IsVisible="{Binding !IsExpanded}"/>
+              </Grid>
+            </Button>
+            <Border IsVisible="{Binding IsExpanded}" BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,1,0,0" Padding="0,6,0,0">
+              <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSizeSm}"
+                                   LineHeight="20"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- ── Single tool call: de-boxed 1-line summary row, expands in place ──────── -->
+        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}"
+                IsVisible="{Binding IsTool}">
+          <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+            <Button Grid.Row="0" Classes="cardHeader" Command="{Binding ToggleExpandedCommand}">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="7">
+                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconWrench}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding ToolName}"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="{DynamicResource FontSizeSm}"
+                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding Summary}"
+                           FontSize="{DynamicResource FontSizeSm}"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                <TextBlock Grid.Column="3" Text="{Binding Meta}" IsVisible="{Binding HasMeta}"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           VerticalAlignment="Center"/>
+                <controls:LucideIcon Grid.Column="4" Data="{StaticResource IconChevronDown}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsExpanded}"/>
+                <controls:LucideIcon Grid.Column="4" Data="{StaticResource IconChevronRight}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                     IsVisible="{Binding !IsExpanded}"/>
+              </Grid>
+            </Button>
+
+            <StackPanel Grid.Row="1" IsVisible="{Binding IsExpanded}" Spacing="6">
+              <Border Height="1" Background="{DynamicResource BorderSubtle}"/>
+              <ScrollViewer IsVisible="{Binding HasDiff}" MaxHeight="340"
+                            HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding DiffLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="session:TranscriptDiffLine">
+                      <Grid>
+                        <Border Background="{DynamicResource DiffAddedBg}" IsVisible="{Binding IsAdded}">
+                          <TextBlock Text="{Binding Text}"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     FontSize="11"
+                                     Foreground="{DynamicResource StatusSuccess}" TextWrapping="NoWrap"/>
+                        </Border>
+                        <Border Background="{DynamicResource DiffRemovedBg}" IsVisible="{Binding IsRemoved}">
+                          <TextBlock Text="{Binding Text}"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     FontSize="11"
+                                     Foreground="{DynamicResource StatusDanger}" TextWrapping="NoWrap"/>
+                        </Border>
+                        <TextBlock Text="{Binding Text}" IsVisible="{Binding IsHeaderRow}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextMuted}" TextWrapping="NoWrap"/>
+                        <TextBlock Text="{Binding Text}" IsVisible="{Binding IsPlain}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="NoWrap"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+
+              <Border IsVisible="{Binding !HasDiff}" Background="{DynamicResource BgElevated}"
+                      CornerRadius="6" Padding="8,6">
+                <ScrollViewer MaxHeight="340" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto">
+                  <SelectableTextBlock Text="{Binding PreviewText}" TextWrapping="NoWrap"
+                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondary}"/>
+                </ScrollViewer>
+              </Border>
+
+              <Button Classes="cardAction" Content="在右侧抽屉查看"
+                      HorizontalAlignment="Left"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenCardDetailCommand}"
+                      CommandParameter="{Binding}"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- ── Consecutive read-only tools: de-boxed 1-line cluster ─────────────────── -->
+        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}"
+                IsVisible="{Binding IsToolGroup}">
+          <StackPanel Spacing="6">
+            <Button Classes="cardHeader" Command="{Binding ToggleExpandedCommand}">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="{DynamicResource FontSizeSm}"
+                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                <TextBlock Grid.Column="2" Text="{Binding Meta}"
+                           FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           VerticalAlignment="Center"/>
+                <controls:LucideIcon Grid.Column="3" Data="{StaticResource IconChevronDown}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsExpanded}"/>
+                <controls:LucideIcon Grid.Column="3" Data="{StaticResource IconChevronRight}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                     IsVisible="{Binding !IsExpanded}"/>
+              </Grid>
+            </Button>
+            <Border IsVisible="{Binding IsExpanded}" BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,1,0,0" Padding="0,5,0,0">
+              <ItemsControl ItemsSource="{Binding GroupRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="session:TranscriptToolRow">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,1.5">
+                      <TextBlock Grid.Column="0" Text="{Binding Name}"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Detail}"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource TextMuted}"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- ── Compaction divider ─────────────────────────────────────────────────── -->
+        <Grid IsVisible="{Binding IsCompression}" ColumnDefinitions="*,Auto,*" ColumnSpacing="10"
+              Margin="0,6">
+          <Border Grid.Column="0" Height="1" Background="{DynamicResource BorderSubtle}"
+                  VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <controls:LucideIcon Data="{StaticResource IconCompress}" Width="12" Height="12"
+                                 Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="{Binding Title}" FontSize="11"
+                       Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding Meta}" FontSize="11"
+                       FontFamily="{DynamicResource MonoFontFamily}"
+                       Foreground="{DynamicResource TextMuted}"/>
+          </StackPanel>
+          <Border Grid.Column="2" Height="1" Background="{DynamicResource BorderSubtle}"
+                  VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- ── Other system line ──────────────────────────────────────────────────── -->
+        <Border IsVisible="{Binding IsSystem}" Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="6" Padding="10,6">
+          <TextBlock Text="{Binding Text}" FontSize="{DynamicResource FontSizeSm}"
+                     Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+        </Border>
+      </Grid>
+    </DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <Fluent2Theme />
+    <StyleInclude Source="avares://ZCode.Controls/Themes/ControlThemes.axaml" />
+  </Application.Styles>
+</Application>

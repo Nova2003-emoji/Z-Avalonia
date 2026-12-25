@@ -1,0 +1,19 @@
+# ZCode 本地状态
+.zcode/
+
+# 编辑器/系统噪音
+.DS_Store
+*.swp
+.idea/
+
+# 嵌套子项目的 IDE 配置同样忽略
+zcode-gui-rs/.idea/
+
+# vendor 渲染器的 TS 增量构建缓存
+*.tsbuildinfo
+
+# 官方实现分析产物（本地生成，含本机绝对路径，不入库）
+/docs/
+
+# 本地打包产物（Windows/Linux 可运行包，不入库）
+/dist/

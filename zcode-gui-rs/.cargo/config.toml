@@ -1,0 +1,10 @@
+# Cargo only reads [source] and [net] from .cargo/config.toml, not from Cargo.toml.
+# Keep the mirror scoped to this workspace so other repositories on the machine are unaffected.
+[source.crates-io]
+replace-with = "rsproxy-sparse"
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+
+[net]
+git-fetch-with-cli = true

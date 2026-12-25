@@ -1,0 +1,442 @@
+namespace ZCode.Domain.Models;
+
+/// <summary>UI-facing domain models. DTOs stay in <c>ZCode.Domain.Rpc</c>; services map between them.</summary>
+public sealed record Project(
+    string Id,
+    string Name,
+    IReadOnlyList<string> Roots,
+    string PrimaryRoot,
+    DateTimeOffset UpdatedAt,
+    bool Archived,
+    string? Icon = null);
+
+public sealed record ProjectNode(
+    string Name,
+    string Path,
+    string Kind,
+    IReadOnlyList<ProjectNode> Children);
+
+public sealed record ProjectTree(
+    string ProjectId,
+    IReadOnlyList<ProjectNode> Roots);
+
+public sealed record TaskItem(
+    string TaskId,
+    string ProjectId,
+    string Title,
+    string Phase,
+    string? LastOutcome,
+    DateTimeOffset UpdatedAt,
+    bool Pinned,
+    bool Archived);
+
+public sealed record SessionInfo(
+    string SessionId,
+    string ProjectId,
+    string WorkspacePath,
+    string Title,
+    string Model,
+    string Mode);
+
+public enum TranscriptRole
+{
+    User,
+    Assistant,
+    Tool,
+    System,
+}
+
+public sealed record TranscriptMessage(
+    string PartId,
+    TranscriptRole Role,
+    string Text,
+    DateTimeOffset CreatedAt,
+    string? ToolName = null,
+    bool IsStreaming = false,
+    string? TurnId = null,
+    string? Kind = null);
+
+/// <summary>
+/// One v4 conversation row, already adapted to the UI's role/kind vocabulary. Emitted for
+/// <c>row.appended</c> and <c>row.upserted</c>; <c>Text</c> is the row's full text, never a delta.
+/// </summary>
+public sealed record TranscriptRow(
+    string SessionId,
+    long RowId,
+    string PartId,
+    TranscriptRole Role,
+    string Kind,
+    string Text,
+    string? ToolName,
+    string? Status,
+    DateTimeOffset CreatedAt,
+    bool IsFinal,
+    string? TurnId = null);
+
+/// <summary>
+/// A v4 snapshot adapted for the transcript window: <c>WindowStart</c> is the first rowId of
+/// <paramref name="Items"/> and <paramref name="TotalRows"/> is the snapshot's row count.
+/// </summary>
+public sealed record SessionSnapshot(
+    string SessionId,
+    string LogEpoch,
+    IReadOnlyList<TranscriptMessage> Items,
+    int WindowStart,
+    int TotalRows,
+    string? Title,
+    string? Model,
+    string? Mode,
+    bool CanStop,
+    bool HasMoreBefore = false);
+
+/// <summary>Half-open row window mirroring <c>RowsRangeDto</c>.</summary>
+public readonly record struct RowsRange(int Start, int Count)
+{
+    public int End => Start + Count;
+}
+
+public sealed record SessionPage(
+    string SessionId,
+    IReadOnlyList<TranscriptMessage> Items,
+    RowsRange RowsRange,
+    int TotalRows,
+    bool HasMoreBefore);
+
+public sealed record TranscriptDelta(
+    string SessionId,
+    string PartId,
+    TranscriptDeltaKind Kind,
+    string? Delta,
+    string? Text,
+    TranscriptRole Role,
+    bool IsFinal,
+    DateTimeOffset? CreatedAt = null);
+
+public enum TranscriptDeltaKind
+{
+    PartStart,
+    PartDelta,
+    PartEnd,
+    TurnStart,
+    TurnEnd,
+}
+
+public sealed record SessionSendReceipt(string TurnId, bool Accepted, string? UserPartId = null);
+
+public enum PermissionKind
+{
+    Permission,
+    UserInput,
+    Plan,
+}
+
+public sealed record PermissionOption(
+    string OptionId,
+    string Label,
+    string Kind,
+    string? Description = null);
+
+/// <summary>One AskUserQuestion entry (multi-question prompts carry several).</summary>
+public sealed record PermissionQuestion(
+    string QuestionId,
+    string? Question,
+    string? Header,
+    bool MultiSelect,
+    IReadOnlyList<PermissionOption> Options);
+
+/// <summary>Permission / AskUserQuestion prompt shown in an independent window (never a Flyout).</summary>
+public sealed record PermissionRequest(
+    string InteractionId,
+    string RequestId,
+    PermissionKind Kind,
+    string SessionId,
+    string? ToolName,
+    string? RiskLevel,
+    string? Question,
+    IReadOnlyList<PermissionOption> Options,
+    DateTimeOffset? ExpiresAt,
+    IReadOnlyList<PermissionQuestion>? Questions = null)
+{
+    /// <summary>Stable id used by <c>interaction.resolve</c>.</summary>
+    public string Id => string.IsNullOrEmpty(InteractionId) ? RequestId : InteractionId;
+}
+
+public sealed record InteractionDecision(
+    string InteractionId,
+    PermissionKind Kind,
+    string? OptionId,
+    IReadOnlyDictionary<string, string>? Answers = null);
+
+public sealed record InteractionResolution(string InteractionId, string? Decision, string? By);
+
+public enum AgentState
+{
+    Cold,
+    Starting,
+    Ready,
+    Degraded,
+    Exited,
+}
+
+public sealed record AgentStatus(
+    AgentState State,
+    int? Pid,
+    double? RssMb,
+    int Workspaces,
+    string? LastError)
+{
+    public static readonly AgentStatus Unknown = new(AgentState.Cold, null, null, 0, null);
+}
+
+public sealed record ModelDescriptor(
+    string ProviderId,
+    string ModelId,
+    string DisplayName,
+    string? Description,
+    bool Selected,
+    bool Available,
+    string? ProviderName = null)
+{
+    public string ProviderDisplayLabel => ModelDisplayFormatter.FormatProvider(ProviderId, ProviderName);
+
+    public override string ToString() => DisplayName;
+
+    public bool HasProviderDisplayLabel => !string.IsNullOrEmpty(ProviderDisplayLabel);
+
+    public string PickerSubtitle => HasProviderDisplayLabel
+        ? $"{ProviderDisplayLabel} · {ModelId}"
+        : ModelId;
+}
+
+/// <summary>
+/// Resolves opaque provider ids (e.g. <c>provider-2d112dd3...</c>) into human-readable labels
+/// everywhere model names are shown (transcript rate footers, picker, settings, usage breakdown).
+/// </summary>
+public static class ModelDisplayFormatter
+{
+    public static bool IsOpaqueProviderId(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        var span = id.AsSpan().Trim();
+        if (!span.StartsWith("provider-", StringComparison.OrdinalIgnoreCase)) return false;
+        var rest = span["provider-".Length..];
+        var hexCount = 0;
+        foreach (var ch in rest)
+        {
+            if (Uri.IsHexDigit(ch)) hexCount++;
+            else if (ch != '-') return false;
+        }
+        return hexCount >= 16;
+    }
+
+    public static string FormatProvider(string? providerId, string? providerName)
+    {
+        if (!string.IsNullOrWhiteSpace(providerName) && !IsOpaqueProviderId(providerName))
+        {
+            return providerName.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(providerId) && !IsOpaqueProviderId(providerId))
+        {
+            return providerId.Trim();
+        }
+        return string.Empty;
+    }
+
+    public static string Format(string? rawModel, IReadOnlyList<ModelDescriptor>? catalog = null)
+    {
+        if (string.IsNullOrWhiteSpace(rawModel)) return "unknown";
+        var trimmed = rawModel.Trim();
+
+        // Already formatted as "provider · model"
+        var dotIdx = trimmed.IndexOf(" · ", StringComparison.Ordinal);
+        if (dotIdx > 0)
+        {
+            var left = trimmed[..dotIdx].Trim();
+            var right = trimmed[(dotIdx + 3)..].Trim();
+            if (IsOpaqueProviderId(left))
+            {
+                var resolved = LookupProviderName(left, catalog);
+                return string.IsNullOrEmpty(resolved) ? right : $"{resolved} · {right}";
+            }
+            return trimmed;
+        }
+
+        // Format "providerId/modelId" (note: modelId itself may contain '/')
+        var slashIdx = trimmed.IndexOf('/');
+        if (slashIdx > 0 && slashIdx < trimmed.Length - 1)
+        {
+            var prefix = trimmed[..slashIdx].Trim();
+            var rest = trimmed[(slashIdx + 1)..].Trim();
+            var resolved = LookupProviderName(prefix, catalog);
+            if (!string.IsNullOrEmpty(resolved))
+            {
+                return $"{resolved} · {rest}";
+            }
+            if (IsOpaqueProviderId(prefix))
+            {
+                return rest;
+            }
+            return trimmed;
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>Clean a pre-formatted rate summary line whose leading model segment may contain an opaque provider hash.</summary>
+    public static string FormatRateSummary(string rateSummary, IReadOnlyList<ModelDescriptor>? catalog = null)
+    {
+        if (string.IsNullOrWhiteSpace(rateSummary)) return rateSummary;
+        var sep = rateSummary.IndexOf(" · ", StringComparison.Ordinal);
+        if (sep <= 0) return Format(rateSummary, catalog);
+        var modelPart = rateSummary[..sep];
+        var tail = rateSummary[sep..];
+        return Format(modelPart, catalog) + tail;
+    }
+
+    private static string? LookupProviderName(string providerId, IReadOnlyList<ModelDescriptor>? catalog)
+    {
+        if (catalog is null || catalog.Count == 0) return null;
+        foreach (var entry in catalog)
+        {
+            if (string.Equals(entry.ProviderId, providerId, StringComparison.OrdinalIgnoreCase))
+            {
+                var name = FormatProvider(entry.ProviderId, entry.ProviderName);
+                if (!string.IsNullOrEmpty(name)) return name;
+            }
+        }
+        return null;
+    }
+}
+
+public sealed record AuthStatus(
+    bool SignedIn,
+    string? Account,
+    string? Provider,
+    DateTimeOffset? ExpiresAt,
+    IReadOnlyList<AuthProvider>? Providers = null);
+
+public sealed record AuthProvider(string Id, string DisplayName, bool Enabled);
+
+public sealed record ModelSelection(string ProviderId, string ModelId);
+
+public sealed record AuthFlow(string FlowId, string? VerificationUrl, DateTimeOffset ExpiresAt);
+
+public sealed record AuthPoll(string State, string? Account, string? Error);
+
+/// <summary>Handshake result surfaced to the shell (version, caps, limits).</summary>
+public sealed record HostInfo(
+    string Protocol,
+    string HostdVersion,
+    int Pid,
+    IReadOnlyList<string> Capabilities,
+    int MaxFrameBytes,
+    int PtyChunkBytes,
+    int EventBuffer);
+
+/// <summary>Current Git state of one workspace (normalized <c>git.status</c>).</summary>
+public sealed record GitRepoStatus(
+    string WorkspacePath,
+    string RepoRoot,
+    string? BranchName,
+    string? TrackingBranchName,
+    string HeadRefType,
+    int Ahead,
+    int Behind,
+    bool IsDirty,
+    bool IsGitAvailable,
+    bool IsRepository,
+    IReadOnlyList<GitChange> Changes,
+    long Revision);
+
+/// <summary>One changed file: <see cref="Section"/> is staged/unstaged/untracked/conflicted.</summary>
+public sealed record GitChange(
+    string Path,
+    string RepoRelativePath,
+    string Section,
+    string Kind,
+    int Added,
+    int Removed,
+    bool IsStaged,
+    bool IsUntracked,
+    bool IsConflicted);
+
+public sealed record GitDiff(
+    string Path,
+    string Availability,
+    string? Patch,
+    string? Summary,
+    bool Truncated)
+{
+    public bool HasPatch => string.Equals(Availability, "patch", StringComparison.Ordinal) && !string.IsNullOrEmpty(Patch);
+}
+
+public sealed record GitCommitReceipt(string CommitHash, string Message, GitRepoStatus Status);
+
+public sealed record GitBranch(string Name, bool IsCurrent, string? UpstreamName);
+
+/// <summary>One managed worktree under <c>&lt;home&gt;/.zcode/worktrees</c>.</summary>
+public sealed record WorktreeInfo(
+    string Path,
+    string Bucket,
+    string SourceRoot,
+    string? Head,
+    string? BranchName,
+    string State,
+    bool? Dirty,
+    bool? OnlyIgnored);
+
+public sealed record WorktreeCreateReceipt(
+    bool Ok,
+    WorktreeInfo? Worktree,
+    string? Cwd,
+    string? ErrorCode,
+    string? ErrorDetail);
+
+public sealed record WorktreeRemoveReceipt(bool Ok, string? ErrorCode, string? ErrorDetail);
+
+/// <summary>A live host PTY (<c>pty.open</c> result). The client only mirrors it.</summary>
+public sealed record PtySession(string PtyId, string Shell, int Cols, int Rows, string Cwd);
+
+/// <summary>One `evt.pty.data` chunk.</summary>
+public sealed record PtyOutput(string PtyId, long Seq, string Data);
+
+/// <summary>One `evt.pty.exit` notification.</summary>
+public sealed record PtyExit(string PtyId, int? Code, string? Signal);
+
+/// <summary><c>host.metrics</c>: hostd process + agent snapshot for the settings window.</summary>
+public sealed record HostMetrics(
+    double? HostdRssMb,
+    double? HostdPrivateMb,
+    long? HostdThreads,
+    long HostdUptimeMs,
+    AgentStatus Agent);
+
+/// <summary>One entry of <c>evt.session.index</c>.</summary>
+public sealed record SessionIndexEntry(
+    string SessionId,
+    string? ProjectId,
+    string Title,
+    DateTimeOffset? UpdatedAt,
+    bool Pinned,
+    bool Archived);
+
+/// <summary><c>evt.session.index</c> normalized payload (create/remove/reorder without polling).</summary>
+public sealed record SessionIndexChanged(
+    long Revision,
+    IReadOnlyList<SessionIndexEntry> Upserted,
+    IReadOnlyList<string> Removed);
+
+/// <summary><c>evt.task.index</c>: which task rows changed (ids only; the UI reloads the page).</summary>
+public sealed record TaskIndexChanged(long Revision, IReadOnlyList<string> ChangedTaskIds);
+
+/// <summary>
+/// Frame cursor observed on the wire. <see cref="LogEpoch"/> is the agent's conversation epoch
+/// (from the snapshot), not the hostd event envelope epoch; a gap is detected only within one
+/// epoch, because an epoch change means the agent was restarted and a snapshot is required.
+/// </summary>
+public sealed record SessionFrameCursor(
+    string SessionId,
+    string LogEpoch,
+    long FromSeq,
+    long ToSeq,
+    bool IsSnapshot);

@@ -1,0 +1,1538 @@
+[
+  {
+    "name": "connectRemote",
+    "kind": "invoke",
+    "channels": [
+      "zcode:connect-remote"
+    ],
+    "args": [
+      "t",
+      "n",
+      "r"
+    ],
+    "raw": "s((t,n,r)=>y.ipcRenderer.invoke(v.ConnectRemote,{target:t,requestId:n,...r||{}}),\"connectRemote\")"
+  },
+  {
+    "name": "requestSourceSettingsAttachment",
+    "kind": "invoke",
+    "channels": [
+      "zcode:request-source-settings-attachment"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.RequestSourceSettingsAttachment,{sourceServerId:t}),\"requestSourceSettingsAttachment\")"
+  },
+  {
+    "name": "cancelPendingRemoteConnection",
+    "kind": "invoke",
+    "channels": [
+      "zcode:cancel-pending-remote-connection"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.CancelPendingRemoteConnection,{requestId:t}),\"cancelPendingRemoteConnection\")"
+  },
+  {
+    "name": "bindRemoteWorkspaceSessionContext",
+    "kind": "invoke",
+    "channels": [
+      "zcode:bind-remote-workspace-session-context"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BindRemoteWorkspaceSessionContext,t),\"bindRemoteWorkspaceSessionContext\")"
+  },
+  {
+    "name": "startWebRemoteControl",
+    "kind": "invoke",
+    "channels": [
+      "zcode:start-web-remote-control"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.StartWebRemoteControl,t),\"startWebRemoteControl\")"
+  },
+  {
+    "name": "stopWebRemoteControl",
+    "kind": "invoke",
+    "channels": [
+      "zcode:stop-web-remote-control"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.StopWebRemoteControl),\"stopWebRemoteControl\")"
+  },
+  {
+    "name": "getWebRemoteControlStatus",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-web-remote-control-status"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetWebRemoteControlStatus),\"getWebRemoteControlStatus\")"
+  },
+  {
+    "name": "onWebRemoteControlStatusChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:web-remote-control-status-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.WebRemoteControlStatusChanged,n),()=>y.ipcRenderer.removeListener(v.WebRemoteControlStatusChanged,n)},\"onWebRemoteControlStatusChanged\")"
+  },
+  {
+    "name": "disposeRemoteSession",
+    "kind": "invoke",
+    "channels": [
+      "zcode:dispose-remote-session"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.DisposeRemoteSession,t),\"disposeRemoteSession\")"
+  },
+  {
+    "name": "isDockerAvailable",
+    "kind": "invoke",
+    "channels": [
+      "zcode:is-docker-available"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.IsDockerAvailable),\"isDockerAvailable\")"
+  },
+  {
+    "name": "listWSLDistros",
+    "kind": "invoke",
+    "channels": [
+      "zcode:list-wsl-distros"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.ListWSLDistros),\"listWSLDistros\")"
+  },
+  {
+    "name": "listDockerContainers",
+    "kind": "invoke",
+    "channels": [
+      "zcode:list-docker-containers"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.ListDockerContainers),\"listDockerContainers\")"
+  },
+  {
+    "name": "listSSHConfigAliases",
+    "kind": "invoke",
+    "channels": [
+      "zcode:list-ssh-config-aliases"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.ListSSHConfigAliases),\"listSSHConfigAliases\")"
+  },
+  {
+    "name": "loadMcpFromUserDirectory",
+    "kind": "invoke",
+    "channels": [
+      "zcode:load-mcp-from-user-directory"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.LoadMcpFromUserDirectory,t??{}),\"loadMcpFromUserDirectory\")"
+  },
+  {
+    "name": "saveMcpToUserDirectory",
+    "kind": "invoke",
+    "channels": [
+      "zcode:save-mcp-to-user-directory"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SaveMcpToUserDirectory,t),\"saveMcpToUserDirectory\")"
+  },
+  {
+    "name": "migrateLegacyCommonMcp",
+    "kind": "invoke",
+    "channels": [
+      "zcode:migrate-legacy-common-mcp"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.MigrateLegacyCommonMcp,t??{}),\"migrateLegacyCommonMcp\")"
+  },
+  {
+    "name": "log",
+    "kind": "send",
+    "channels": [
+      "zcode:log"
+    ],
+    "args": [
+      "t",
+      "n"
+    ],
+    "raw": "s((t,n)=>y.ipcRenderer.send(v.Log,{level:t,args:n}),\"log\")"
+  },
+  {
+    "name": "selectDirectory",
+    "kind": "invoke",
+    "channels": [
+      "zcode:select-directory"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.SelectDirectory),\"selectDirectory\")"
+  },
+  {
+    "name": "selectDirectories",
+    "kind": "invoke",
+    "channels": [
+      "zcode:select-directories"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.SelectDirectories),\"selectDirectories\")"
+  },
+  {
+    "name": "selectFile",
+    "kind": "invoke",
+    "channels": [
+      "zcode:select-file"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.SelectFile),\"selectFile\")"
+  },
+  {
+    "name": "selectFiles",
+    "kind": "invoke",
+    "channels": [
+      "zcode:select-files"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.SelectFiles),\"selectFiles\")"
+  },
+  {
+    "name": "saveFile",
+    "kind": "invoke",
+    "channels": [
+      "zcode:save-file"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SaveFile,t),\"saveFile\")"
+  },
+  {
+    "name": "printPageToPdf",
+    "kind": "invoke",
+    "channels": [
+      "zcode:print-to-pdf"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.PrintToPdf),\"printPageToPdf\")"
+  },
+  {
+    "name": "ensureMicrophoneAccess",
+    "kind": "invoke",
+    "channels": [
+      "zcode:microphone-access"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.MicrophoneAccess),\"ensureMicrophoneAccess\")"
+  },
+  {
+    "name": "resetMicrophoneAccess",
+    "kind": "invoke",
+    "channels": [
+      "zcode:reset-microphone-access"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.ResetMicrophoneAccess),\"resetMicrophoneAccess\")"
+  },
+  {
+    "name": "openMicrophoneSettings",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-microphone-settings"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.OpenMicrophoneSettings,t),\"openMicrophoneSettings\")"
+  },
+  {
+    "name": "captureBrowserGuestPage",
+    "kind": "invoke",
+    "channels": [
+      "zcode:capture-browser-guest-page"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.CaptureBrowserGuestPage,t),\"captureBrowserGuestPage\")"
+  },
+  {
+    "name": "getPathForFile",
+    "kind": "sync",
+    "channels": [
+      "local (no IPC)"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>{let n=y.webUtils.getPathForFile(t).trim();return n.length>0?n:null},\"getPathForFile\")"
+  },
+  {
+    "name": "createTempTextAttachment",
+    "kind": "invoke",
+    "channels": [
+      "zcode:create-temp-text-attachment"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.CreateTempTextAttachment,t),\"createTempTextAttachment\")"
+  },
+  {
+    "name": "materializeWorkflowArtifactFile",
+    "kind": "invoke",
+    "channels": [
+      "zcode:materialize-workflow-artifact-file"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.MaterializeWorkflowArtifactFile,t),\"materializeWorkflowArtifactFile\")"
+  },
+  {
+    "name": "onRemoteConnectionLog",
+    "kind": "listener",
+    "channels": [
+      "zcode:remote-connection-log"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.RemoteConnectionLog,n),()=>y.ipcRenderer.removeListener(v.RemoteConnectionLog,n)},\"onRemoteConnectionLog\")"
+  },
+  {
+    "name": "onRemoteSessionClosed",
+    "kind": "listener",
+    "channels": [
+      "zcode:remote-session-closed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.RemoteSessionClosed,n),()=>y.ipcRenderer.removeListener(v.RemoteSessionClosed,n)},\"onRemoteSessionClosed\")"
+  },
+  {
+    "name": "onRemoteSessionReconnected",
+    "kind": "listener",
+    "channels": [
+      "zcode:remote-session-reconnected"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.RemoteSessionReconnected,n),()=>y.ipcRenderer.removeListener(v.RemoteSessionReconnected,n)},\"onRemoteSessionReconnected\")"
+  },
+  {
+    "name": "activateOrSetWorkspace",
+    "kind": "invoke",
+    "channels": [
+      "zcode:activate-or-set-workspace"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ActivateOrSetWorkspace,t),\"activateOrSetWorkspace\")"
+  },
+  {
+    "name": "syncWindowTabs",
+    "kind": "send",
+    "channels": [
+      "zcode:sync-window-tabs"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SyncWindowTabs,t),\"syncWindowTabs\")"
+  },
+  {
+    "name": "syncWebRemoteControlWorkspaces",
+    "kind": "send",
+    "channels": [
+      "zcode:sync-web-remote-control-workspaces"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SyncWebRemoteControlWorkspaces,t),\"syncWebRemoteControlWorkspaces\")"
+  },
+  {
+    "name": "onWebRemoteControlReconnectWorkspace",
+    "kind": "listener",
+    "channels": [
+      "zcode:web-remote-control-reconnect-workspace"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s(async(r,a)=>{let o=a;try{let i=await t(o);r.sender.send(v.WebRemoteControlReconnectWorkspace,i)}catch(i){r.sender.send(v.WebRemoteControlReconnectWorkspace,{requestId:o.requestId,workspaceKey:o.workspaceKey,success:!1,error:i instanceof Error?i.message:String(i)})}},\"handler\");return y"
+  },
+  {
+    "name": "onWebRemoteControlRendererAction",
+    "kind": "listener",
+    "channels": [
+      "zcode:web-remote-control-renderer-action"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s(async(r,a)=>{let o=a;try{r.sender.send(v.WebRemoteControlRendererAction,await t(o))}catch(i){r.sender.send(v.WebRemoteControlRendererAction,{requestId:o.requestId,success:!1,error:i instanceof Error?i.message:String(i)})}},\"handler\");return y.ipcRenderer.on(v.WebRemoteControlRendererAc"
+  },
+  {
+    "name": "syncWindowUnreadCount",
+    "kind": "send",
+    "channels": [
+      "zcode:sync-window-unread-count"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SyncWindowUnreadCount,t),\"syncWindowUnreadCount\")"
+  },
+  {
+    "name": "syncActiveTaskSession",
+    "kind": "send",
+    "channels": [
+      "zcode:sync-active-task-session"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SyncActiveTaskSession,t),\"syncActiveTaskSession\")"
+  },
+  {
+    "name": "syncAppSettings",
+    "kind": "send",
+    "channels": [
+      "zcode:sync-app-settings"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SyncAppSettings,t),\"syncAppSettings\")"
+  },
+  {
+    "name": "getCloseToTrayCapability",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-close-to-tray-capability"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetCloseToTrayCapability),\"getCloseToTrayCapability\")"
+  },
+  {
+    "name": "setShortcutRecordingActive",
+    "kind": "send",
+    "channels": [
+      "zcode:set-shortcut-recording-active"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SetShortcutRecordingActive,t),\"setShortcutRecordingActive\")"
+  },
+  {
+    "name": "onFocusTab",
+    "kind": "listener",
+    "channels": [
+      "zcode:focus-tab"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.FocusTab,n),()=>y.ipcRenderer.removeListener(v.FocusTab,n)},\"onFocusTab\")"
+  },
+  {
+    "name": "onNewTab",
+    "kind": "listener",
+    "channels": [
+      "zcode:new-tab"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.NewTab,n),()=>y.ipcRenderer.removeListener(v.NewTab,n)},\"onNewTab\")"
+  },
+  {
+    "name": "onCloseActiveContextRequest",
+    "kind": "listener",
+    "channels": [
+      "zcode:close-active-context-request"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.CloseActiveContextRequest,n),()=>y.ipcRenderer.removeListener(v.CloseActiveContextRequest,n)},\"onCloseActiveContextRequest\")"
+  },
+  {
+    "name": "onOpenBrowserUrl",
+    "kind": "listener",
+    "channels": [
+      "zcode:open-browser-url"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.OpenBrowserUrl,n),()=>y.ipcRenderer.removeListener(v.OpenBrowserUrl,n)},\"onOpenBrowserUrl\")"
+  },
+  {
+    "name": "onEmbeddedBrowserPermissionPrompt",
+    "kind": "listener",
+    "channels": [
+      "zcode:embedded-browser-permission-prompt"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.EmbeddedBrowserPermissionPrompt,n),()=>y.ipcRenderer.removeListener(v.EmbeddedBrowserPermissionPrompt,n)},\"onEmbeddedBrowserPermissionPrompt\")"
+  },
+  {
+    "name": "resolveEmbeddedBrowserPermissionPrompt",
+    "kind": "send",
+    "channels": [
+      "zcode:embedded-browser-permission-resolve"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>{y.ipcRenderer.send(v.EmbeddedBrowserPermissionResolve,t)},\"resolveEmbeddedBrowserPermissionPrompt\")"
+  },
+  {
+    "name": "getEmbeddedBrowserSitePermissions",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-embedded-browser-site-permissions"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetEmbeddedBrowserSitePermissions),\"getEmbeddedBrowserSitePermissions\")"
+  },
+  {
+    "name": "setEmbeddedBrowserSitePermission",
+    "kind": "invoke",
+    "channels": [
+      "zcode:set-embedded-browser-site-permission"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SetEmbeddedBrowserSitePermission,t),\"setEmbeddedBrowserSitePermission\")"
+  },
+  {
+    "name": "clearEmbeddedBrowserSitePermissions",
+    "kind": "invoke",
+    "channels": [
+      "zcode:clear-embedded-browser-site-permissions"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.ClearEmbeddedBrowserSitePermissions),\"clearEmbeddedBrowserSitePermissions\")"
+  },
+  {
+    "name": "resetEmbeddedBrowserSitePermission",
+    "kind": "invoke",
+    "channels": [
+      "zcode:reset-embedded-browser-site-permission"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ResetEmbeddedBrowserSitePermission,t),\"resetEmbeddedBrowserSitePermission\")"
+  },
+  {
+    "name": "onBrowserViewDownloadStarted",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-download-started"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewDownloadStarted,n),()=>{y.ipcRenderer.removeListener(v.BrowserViewDownloadStarted,n)}},\"onBrowserViewDownloadStarted\")"
+  },
+  {
+    "name": "onBrowserViewReady",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-ready"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewReady,n),()=>y.ipcRenderer.removeListener(v.BrowserViewReady,n)},\"onBrowserViewReady\")"
+  },
+  {
+    "name": "onBrowserViewOperation",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-operation"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewOperation,n),()=>y.ipcRenderer.removeListener(v.BrowserViewOperation,n)},\"onBrowserViewOperation\")"
+  },
+  {
+    "name": "onBrowserViewViewportChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-viewport-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewViewportChanged,n),()=>y.ipcRenderer.removeListener(v.BrowserViewViewportChanged,n)},\"onBrowserViewViewportChanged\")"
+  },
+  {
+    "name": "onBrowserViewScreenshotSurfacePrepare",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-screenshot-surface-prepare"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewScreenshotSurfacePrepare,n),()=>y.ipcRenderer.removeListener(v.BrowserViewScreenshotSurfacePrepare,n)},\"onBrowserViewScreenshotSurfacePrepare\")"
+  },
+  {
+    "name": "onBrowserViewScreenshotSurfaceRelease",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-screenshot-surface-release"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewScreenshotSurfaceRelease,n),()=>y.ipcRenderer.removeListener(v.BrowserViewScreenshotSurfaceRelease,n)},\"onBrowserViewScreenshotSurfaceRelease\")"
+  },
+  {
+    "name": "browserViewScreenshotSurfaceReady",
+    "kind": "send",
+    "channels": [
+      "zcode:browser-view-screenshot-surface-ready"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>{y.ipcRenderer.send(v.BrowserViewScreenshotSurfaceReady,t)},\"browserViewScreenshotSurfaceReady\")"
+  },
+  {
+    "name": "onBrowserViewVisibility",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-visibility"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewVisibility,n),()=>y.ipcRenderer.removeListener(v.BrowserViewVisibility,n)},\"onBrowserViewVisibility\")"
+  },
+  {
+    "name": "onBrowserViewCloseTab",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-close-tab"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewCloseTab,n),()=>y.ipcRenderer.removeListener(v.BrowserViewCloseTab,n)},\"onBrowserViewCloseTab\")"
+  },
+  {
+    "name": "onBrowserViewSuspend",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-suspend"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewSuspend,n),()=>y.ipcRenderer.removeListener(v.BrowserViewSuspend,n)},\"onBrowserViewSuspend\")"
+  },
+  {
+    "name": "onBrowserViewRestore",
+    "kind": "listener",
+    "channels": [
+      "zcode:browser-view-restore"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.BrowserViewRestore,n),()=>y.ipcRenderer.removeListener(v.BrowserViewRestore,n)},\"onBrowserViewRestore\")"
+  },
+  {
+    "name": "onNewTask",
+    "kind": "listener",
+    "channels": [
+      "zcode:new-task"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.NewTask,n),()=>y.ipcRenderer.removeListener(v.NewTask,n)},\"onNewTask\")"
+  },
+  {
+    "name": "onOpenWorkspace",
+    "kind": "listener",
+    "channels": [
+      "zcode:open-workspace"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.OpenWorkspace,n),()=>y.ipcRenderer.removeListener(v.OpenWorkspace,n)},\"onOpenWorkspace\")"
+  },
+  {
+    "name": "onOpenWorkspacePath",
+    "kind": "listener",
+    "channels": [
+      "zcode:open-workspace-path"
+    ],
+    "args": [],
+    "raw": "s(t=>{for(Sc.add(t);hy.length>0;){let n=hy.shift();n&&t(n)}return()=>Sc.delete(t)},\"onOpenWorkspacePath\")"
+  },
+  {
+    "name": "onOpenFeedbackDialog",
+    "kind": "listener",
+    "channels": [
+      "zcode:open-feedback-dialog"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.OpenFeedbackDialog,n),()=>y.ipcRenderer.removeListener(v.OpenFeedbackDialog,n)},\"onOpenFeedbackDialog\")"
+  },
+  {
+    "name": "onOpenTicketsPanel",
+    "kind": "listener",
+    "channels": [
+      "zcode:open-tickets-panel"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.OpenTicketsPanel,n),()=>y.ipcRenderer.removeListener(v.OpenTicketsPanel,n)},\"onOpenTicketsPanel\")"
+  },
+  {
+    "name": "onWindowFullscreenChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:window-fullscreen-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.WindowFullscreenChanged,n),()=>y.ipcRenderer.removeListener(v.WindowFullscreenChanged,n)},\"onWindowFullscreenChanged\")"
+  },
+  {
+    "name": "getDesktopWindowChromeState",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-desktop-window-chrome-state"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetDesktopWindowChromeState),\"getDesktopWindowChromeState\")"
+  },
+  {
+    "name": "onDesktopWindowChromeStateChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:desktop-window-chrome-state-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.DesktopWindowChromeStateChanged,n),()=>y.ipcRenderer.removeListener(v.DesktopWindowChromeStateChanged,n)},\"onDesktopWindowChromeStateChanged\")"
+  },
+  {
+    "name": "getWindowControlsOverlayMetrics",
+    "kind": "sync",
+    "channels": [
+      "local (no IPC)"
+    ],
+    "args": [],
+    "raw": "s(()=>kc??qR(),\"getWindowControlsOverlayMetrics\")"
+  },
+  {
+    "name": "onWindowControlsOverlayChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:window-controls-overlay-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return t(kc??qR()),y.ipcRenderer.on(v.WindowControlsOverlayChanged,n),()=>y.ipcRenderer.removeListener(v.WindowControlsOverlayChanged,n)},\"onWindowControlsOverlayChanged\")"
+  },
+  {
+    "name": "getDesktopZoomLevel",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-desktop-zoom-level"
+    ],
+    "args": [],
+    "raw": "s(async()=>{let t=await y.ipcRenderer.invoke(v.GetDesktopZoomLevel);return Number.isFinite(t?.zoomLevel)&&(In=li(t.zoomLevel)),{zoomLevel:In}},\"getDesktopZoomLevel\")"
+  },
+  {
+    "name": "onDesktopZoomLevelChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:desktop-zoom-level-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>{Number.isFinite(a.zoomLevel)&&(In=li(a.zoomLevel),t({zoomLevel:In}))},\"handler\");return t({zoomLevel:In}),y.ipcRenderer.on(v.DesktopZoomLevelChanged,n),()=>y.ipcRenderer.removeListener(v.DesktopZoomLevelChanged,n)},\"onDesktopZoomLevelChanged\")"
+  },
+  {
+    "name": "onExtensionNotificationClick",
+    "kind": "listener",
+    "channels": [
+      "zcode:extension-notification-click"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.ExtensionNotificationClick,n),()=>y.ipcRenderer.removeListener(v.ExtensionNotificationClick,n)},\"onExtensionNotificationClick\")"
+  },
+  {
+    "name": "onTaskNotificationClick",
+    "kind": "listener",
+    "channels": [
+      "zcode:task-notification-click"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.TaskNotificationClick,n),()=>y.ipcRenderer.removeListener(v.TaskNotificationClick,n)},\"onTaskNotificationClick\")"
+  },
+  {
+    "name": "onAppControlNavigationMessage",
+    "kind": "listener",
+    "channels": [
+      "zcode:app-control-navigation"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>{let o=NR.safeParse(a);o.success&&t(o.data)},\"listener\");return y.ipcRenderer.on(bc,n),()=>y.ipcRenderer.removeListener(bc,n)},\"onAppControlNavigationMessage\")"
+  },
+  {
+    "name": "sendAppControlNavigation",
+    "kind": "send",
+    "channels": [
+      "zcode:app-control-navigation"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>{y.ipcRenderer.send(bc,LR.parse(t))},\"sendAppControlNavigation\")"
+  },
+  {
+    "name": "openExternal",
+    "kind": "send",
+    "channels": [
+      "zcode:open-external"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.OpenExternal,t),\"openExternal\")"
+  },
+  {
+    "name": "canOpenCommunity",
+    "kind": "invoke",
+    "channels": [
+      "zcode:can-open-community"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.CanOpenCommunity,t),\"canOpenCommunity\")"
+  },
+  {
+    "name": "openInFileManager",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-in-file-manager"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.OpenInFileManager,t),\"openInFileManager\")"
+  },
+  {
+    "name": "openExternalFile",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-external-file"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.OpenExternalFile,t),\"openExternalFile\")"
+  },
+  {
+    "name": "openCuaPermissionOnboarding",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-cua-permission-onboarding"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.OpenCuaPermissionOnboarding,t),\"openCuaPermissionOnboarding\")"
+  },
+  {
+    "name": "cancelCuaPermissionOnboarding",
+    "kind": "send",
+    "channels": [
+      "zcode:cancel-cua-permission-onboarding"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.CancelCuaPermissionOnboarding,{operationId:t}),\"cancelCuaPermissionOnboarding\")"
+  },
+  {
+    "name": "prepareCuaHelperPermissionDrag",
+    "kind": "invoke",
+    "channels": [
+      "zcode:prepare-cua-helper-permission-drag"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.PrepareCuaHelperPermissionDrag),\"prepareCuaHelperPermissionDrag\")"
+  },
+  {
+    "name": "startCuaHelperPermissionDrag",
+    "kind": "send",
+    "channels": [
+      "zcode:start-cua-helper-permission-drag"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.send(v.StartCuaHelperPermissionDrag),\"startCuaHelperPermissionDrag\")"
+  },
+  {
+    "name": "notifyWebRemoteControlAuthStateChanged",
+    "kind": "send",
+    "channels": [
+      "zcode:web-remote-control-auth-state-changed"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.WebRemoteControlAuthStateChanged,t),\"notifyWebRemoteControlAuthStateChanged\")"
+  },
+  {
+    "name": "registerOAuthState",
+    "kind": "send",
+    "channels": [
+      "zcode:oauth-register-state"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.OAuthRegisterState,t),\"registerOAuthState\")"
+  },
+  {
+    "name": "onOAuthCallback",
+    "kind": "listener",
+    "channels": [
+      "zcode:oauth-callback-handled",
+      "zcode:oauth-callback"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=FR(t,()=>{y.ipcRenderer.send(v.OAuthCallbackHandled)});return y.ipcRenderer.on(v.OAuthCallback,n),()=>y.ipcRenderer.removeListener(v.OAuthCallback,n)},\"onOAuthCallback\")"
+  },
+  {
+    "name": "onPaymentCallback",
+    "kind": "listener",
+    "channels": [
+      "zcode:payment-callback"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.PaymentCallback,n),()=>y.ipcRenderer.removeListener(v.PaymentCallback,n)},\"onPaymentCallback\")"
+  },
+  {
+    "name": "onShareImport",
+    "kind": "listener",
+    "channels": [
+      "zcode:share-import"
+    ],
+    "args": [],
+    "raw": "s(t=>{for(xc.add(t);yy.length>0;){let n=yy.shift();n&&t(n)}return()=>xc.delete(t)},\"onShareImport\")"
+  },
+  {
+    "name": "notifyRendererReady",
+    "kind": "send",
+    "channels": [
+      "zcode:renderer-ready"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.send(v.RendererReady),\"notifyRendererReady\")"
+  },
+  {
+    "name": "syncTelemetryContext",
+    "kind": "send",
+    "channels": [
+      "zcode:sync-telemetry-context"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.SyncTelemetryContext,t),\"syncTelemetryContext\")"
+  },
+  {
+    "name": "reportTelemetryEvent",
+    "kind": "invoke",
+    "channels": [
+      "zcode:report-telemetry-event"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ReportTelemetryEvent,t),\"reportTelemetryEvent\")"
+  },
+  {
+    "name": "reportArmsCustomEvent",
+    "kind": "invoke",
+    "channels": [
+      "zcode:report-arms-custom-event"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ReportArmsCustomEvent,t),\"reportArmsCustomEvent\")"
+  },
+  {
+    "name": "getRendererActionTraceConfig",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-renderer-action-trace-config"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetRendererActionTraceConfig),\"getRendererActionTraceConfig\")"
+  },
+  {
+    "name": "onRendererActionTraceConfigChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:renderer-action-trace-config-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.RendererActionTraceConfigChanged,n),()=>y.ipcRenderer.removeListener(v.RendererActionTraceConfigChanged,n)},\"onRendererActionTraceConfigChanged\")"
+  },
+  {
+    "name": "reportLocalTtftBatch",
+    "kind": "send",
+    "channels": [
+      "zcode:report-local-ttft-batch"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.ReportLocalTtftBatch,t),\"reportLocalTtftBatch\")"
+  },
+  {
+    "name": "reportRendererActionTraceBatch",
+    "kind": "send",
+    "channels": [
+      "zcode:report-renderer-action-trace-batch"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.ReportRendererActionTraceBatch,t),\"reportRendererActionTraceBatch\")"
+  },
+  {
+    "name": "reportRendererHeapSample",
+    "kind": "send",
+    "channels": [
+      "zcode:report-renderer-heap-sample"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.ReportRendererHeapSample,t),\"reportRendererHeapSample\")"
+  },
+  {
+    "name": "showTaskNotification",
+    "kind": "send",
+    "channels": [
+      "zcode:show-task-notification"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.send(v.ShowTaskNotification,t),\"showTaskNotification\")"
+  },
+  {
+    "name": "showExtensionNotification",
+    "kind": "invoke",
+    "channels": [
+      "zcode:show-extension-notification"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ShowExtensionNotification,t),\"showExtensionNotification\")"
+  },
+  {
+    "name": "exportLogs",
+    "kind": "invoke",
+    "channels": [
+      "zcode:export-logs"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.ExportLogs),\"exportLogs\")"
+  },
+  {
+    "name": "captureWindowScreenshot",
+    "kind": "invoke",
+    "channels": [
+      "zcode:capture-window-screenshot"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.CaptureWindowScreenshot),\"captureWindowScreenshot\")"
+  },
+  {
+    "name": "browserViewLoadUrl",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-load-url"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewLoadUrl,t),\"browserViewLoadUrl\")"
+  },
+  {
+    "name": "browserViewAttachGuest",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-attach-guest"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewAttachGuest,t),\"browserViewAttachGuest\")"
+  },
+  {
+    "name": "browserViewDetachGuest",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-detach-guest"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewDetachGuest,t),\"browserViewDetachGuest\")"
+  },
+  {
+    "name": "browserViewCloseTab",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-close-tab-from-renderer"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewCloseTabFromRenderer,t),\"browserViewCloseTab\")"
+  },
+  {
+    "name": "browserViewReportResidency",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-report-residency"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewReportResidency,t),\"browserViewReportResidency\")"
+  },
+  {
+    "name": "browserViewPromoteDraftTabs",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-promote-draft-tabs"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewPromoteDraftTabs,t),\"browserViewPromoteDraftTabs\")"
+  },
+  {
+    "name": "browserViewSuspendReady",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-suspend-ready"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewSuspendReady,t),\"browserViewSuspendReady\")"
+  },
+  {
+    "name": "browserViewEnsureResident",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-ensure-resident"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewEnsureResident,t),\"browserViewEnsureResident\")"
+  },
+  {
+    "name": "browserViewRestoreTabs",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-restore-tabs"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewRestoreTabs,t),\"browserViewRestoreTabs\")"
+  },
+  {
+    "name": "browserViewUpdateViewport",
+    "kind": "invoke",
+    "channels": [
+      "zcode:browser-view-update-viewport"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.BrowserViewUpdateViewport,t),\"browserViewUpdateViewport\")"
+  },
+  {
+    "name": "importChromeBrowserData",
+    "kind": "invoke",
+    "channels": [
+      "zcode:import-chrome-browser-data"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ImportChromeBrowserData,t),\"importChromeBrowserData\")"
+  },
+  {
+    "name": "clearEmbeddedBrowserData",
+    "kind": "invoke",
+    "channels": [
+      "zcode:clear-embedded-browser-data"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ClearEmbeddedBrowserData,t),\"clearEmbeddedBrowserData\")"
+  },
+  {
+    "name": "getZCodeStdioTapDevState",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-zcode-stdio-tap-dev-state"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetZCodeStdioTapDevState),\"getZCodeStdioTapDevState\")"
+  },
+  {
+    "name": "onSettingsChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:settings-changed"
+    ],
+    "args": [],
+    "raw": "s(t=>{let n=s(()=>t(),\"handler\");return y.ipcRenderer.on(v.SettingsChanged,n),()=>y.ipcRenderer.removeListener(v.SettingsChanged,n)},\"onSettingsChanged\")"
+  },
+  {
+    "name": "onApplicationLocaleChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:application-locale-changed"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.ApplicationLocaleChanged,n),()=>y.ipcRenderer.removeListener(v.ApplicationLocaleChanged,n)},\"onApplicationLocaleChanged\")"
+  },
+  {
+    "name": "onUpdateCheckResult",
+    "kind": "listener",
+    "channels": [
+      "zcode:update-check-result"
+    ],
+    "args": [
+      "r",
+      "a"
+    ],
+    "raw": "s(t=>{let n=s((r,a)=>t(a),\"handler\");return y.ipcRenderer.on(v.UpdateCheckResult,n),()=>y.ipcRenderer.removeListener(v.UpdateCheckResult,n)},\"onUpdateCheckResult\")"
+  },
+  {
+    "name": "getUpdateState",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-update-state"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetUpdateState),\"getUpdateState\")"
+  },
+  {
+    "name": "downloadUpdate",
+    "kind": "invoke",
+    "channels": [
+      "zcode:download-update"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.DownloadUpdate),\"downloadUpdate\")"
+  },
+  {
+    "name": "cancelUpdateDownload",
+    "kind": "invoke",
+    "channels": [
+      "zcode:cancel-update-download"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.CancelUpdateDownload),\"cancelUpdateDownload\")"
+  },
+  {
+    "name": "openUpdateStatusWindow",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-update-status-window"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.OpenUpdateStatusWindow),\"openUpdateStatusWindow\")"
+  },
+  {
+    "name": "getAutoUpdatePreferences",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-auto-update-preferences"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetAutoUpdatePreferences),\"getAutoUpdatePreferences\")"
+  },
+  {
+    "name": "setAutoDownloadAndInstallUpdates",
+    "kind": "invoke",
+    "channels": [
+      "zcode:set-auto-download-and-install-updates"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SetAutoDownloadAndInstallUpdates,t),\"setAutoDownloadAndInstallUpdates\")"
+  },
+  {
+    "name": "getDesktopSessionActivity",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-desktop-session-activity"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetDesktopSessionActivity),\"getDesktopSessionActivity\")"
+  },
+  {
+    "name": "onUpdateStateChanged",
+    "kind": "listener",
+    "channels": [
+      "zcode:update-state-changed"
+    ],
+    "args": [],
+    "raw": "s(t=>(py.add(t),gy&&t(gy),()=>{py.delete(t)}),\"onUpdateStateChanged\")"
+  },
+  {
+    "name": "onUpdateReady",
+    "kind": "listener",
+    "channels": [
+      "zcode:update-ready"
+    ],
+    "args": [],
+    "raw": "s(t=>(uy.add(t),vc&&t(vc),()=>{uy.delete(t)}),\"onUpdateReady\")"
+  },
+  {
+    "name": "onPostUpdateReleaseNotes",
+    "kind": "listener",
+    "channels": [
+      "zcode:post-update-release-notes"
+    ],
+    "args": [],
+    "raw": "s(t=>(my.add(t),fy&&t(fy),()=>{my.delete(t)}),\"onPostUpdateReleaseNotes\")"
+  },
+  {
+    "name": "acknowledgePostUpdateReleaseNotes",
+    "kind": "invoke",
+    "channels": [
+      "zcode:ack-post-update-release-notes"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.AcknowledgePostUpdateReleaseNotes,t),\"acknowledgePostUpdateReleaseNotes\")"
+  },
+  {
+    "name": "skipUpdateVersion",
+    "kind": "invoke",
+    "channels": [
+      "zcode:skip-update-version"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SkipUpdateVersion,t),\"skipUpdateVersion\")"
+  },
+  {
+    "name": "quitAndInstallUpdate",
+    "kind": "invoke",
+    "channels": [
+      "zcode:quit-and-install-update"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.QuitAndInstallUpdate),\"quitAndInstallUpdate\")"
+  },
+  {
+    "name": "getInstalledEditors",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-installed-editors"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.GetInstalledEditors,t),\"getInstalledEditors\")"
+  },
+  {
+    "name": "getFileApplications",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-file-applications"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.GetFileApplications,t),\"getFileApplications\")"
+  },
+  {
+    "name": "openFileWithApplication",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-file-with-application"
+    ],
+    "args": [
+      "t",
+      "n"
+    ],
+    "raw": "s((t,n)=>y.ipcRenderer.invoke(v.OpenFileWithApplication,{applicationId:t,target:n}),\"openFileWithApplication\")"
+  },
+  {
+    "name": "getApplicationIcon",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-application-icon"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.GetApplicationIcon,t),\"getApplicationIcon\")"
+  },
+  {
+    "name": "openInEditor",
+    "kind": "invoke",
+    "channels": [
+      "zcode:open-in-editor"
+    ],
+    "args": [
+      "t",
+      "n",
+      "r"
+    ],
+    "raw": "s((t,n,r)=>y.ipcRenderer.invoke(v.OpenInEditor,{editorId:t,path:n,options:r}),\"openInEditor\")"
+  },
+  {
+    "name": "executeDesktopCommand",
+    "kind": "invoke",
+    "channels": [
+      "zcode:execute-desktop-command"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.ExecuteDesktopCommand,t),\"executeDesktopCommand\")"
+  },
+  {
+    "name": "setApplicationLocale",
+    "kind": "invoke",
+    "channels": [
+      "zcode:set-application-locale"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SetApplicationLocale,t),\"setApplicationLocale\")"
+  },
+  {
+    "name": "getSystemLocale",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-system-locale"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetSystemLocale),\"getSystemLocale\")"
+  },
+  {
+    "name": "setTitleBarTheme",
+    "kind": "invoke",
+    "channels": [
+      "zcode:set-title-bar-theme"
+    ],
+    "args": [
+      "t"
+    ],
+    "raw": "s(t=>y.ipcRenderer.invoke(v.SetTitleBarTheme,t),\"setTitleBarTheme\")"
+  },
+  {
+    "name": "getDeviceId",
+    "kind": "invoke",
+    "channels": [
+      "zcode:get-device-id"
+    ],
+    "args": [],
+    "raw": "s(()=>y.ipcRenderer.invoke(v.GetDeviceId),\"getDeviceId\")"
+  }
+]

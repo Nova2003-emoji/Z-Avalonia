@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ZCode.ViewModels</RootNamespace>
+    <AssemblyName>ZCode.ViewModels</AssemblyName>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />
+    <ProjectReference Include="../ZCode.Services/ZCode.Services.csproj" />
+  </ItemGroup>
+</Project>

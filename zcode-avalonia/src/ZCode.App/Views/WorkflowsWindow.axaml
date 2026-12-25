@@ -1,0 +1,89 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZCode.ViewModels.Settings"
+        x:Class="ZCode.App.Views.WorkflowsWindow"
+        x:DataType="vm:WorkflowsViewModel"
+        Title="动态工作流 · 保存 / 运行 / 产物 / 策略"
+        Width="980" Height="720"
+        MinWidth="760" MinHeight="560"
+        Background="{DynamicResource BgSurface}"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+      <TextBlock Text="动态工作流 (DWF)" FontSize="19" FontWeight="Bold"/>
+      <TextBlock Text="查看已保存工作流、运行历史、节点/产物与动态工作流策略。脚本与产物由 agent 原样返回。"
+                 FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding StatusText}" FontSize="12" Opacity="0.75" TextWrapping="Wrap"/>
+      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}"/>
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="340,12,*">
+      <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,160">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+          <TextBlock Text="已保存工作流" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding Scope, Mode=TwoWay}"
+                    MinWidth="100" FontSize="11" IsVisible="False"/>
+          <Button Content="刷新" Command="{Binding LoadCommand}" FontSize="11" Padding="10,4"/>
+        </StackPanel>
+        <ListBox Grid.Row="1" ItemsSource="{Binding Workflows}"
+                 SelectedItem="{Binding SelectedWorkflow, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="1">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:WorkflowRowViewModel">
+              <StackPanel Spacing="2" Margin="2,3">
+                <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding ScopeLabel}" FontSize="10" Opacity="0.6"/>
+                  <TextBlock Text="{Binding Path}" FontSize="10" Opacity="0.45"
+                             TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,6,0,6">
+          <Button Content="运行历史" Command="{Binding LoadRunsCommand}" FontSize="11" Padding="10,4"/>
+          <Button Content="移动作用域" Command="{Binding MoveSelectedCommand}" FontSize="11" Padding="10,4"/>
+          <Button Content="删除" Command="{Binding DeleteSelectedCommand}" FontSize="11" Padding="10,4"/>
+        </StackPanel>
+        <ListBox Grid.Row="3" ItemsSource="{Binding Runs}"
+                 SelectedItem="{Binding SelectedRun, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="1">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:WorkflowRunRowViewModel">
+              <StackPanel Spacing="1" Margin="2,2">
+                <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding RunId}" FontSize="10" Opacity="0.5"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,6">
+          <TextBlock Text="运行详情 / 事件 / 产物" FontSize="14" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding CountLabel}" FontSize="10" Opacity="0.55"/>
+        </StackPanel>
+        <TextBox Grid.Row="1" Text="{Binding DetailText, Mode=OneWay}" IsReadOnly="True"
+                 AcceptsReturn="True" TextWrapping="NoWrap"
+                 FontFamily="Consolas, Menlo, monospace" FontSize="11"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+          <Button Content="加载运行详情" Command="{Binding LoadRunDetailsCommand}" FontSize="11" Padding="10,4"/>
+          <CheckBox Content="启用动态工作流" IsChecked="{Binding PolicyEnabled, Mode=TwoWay}" FontSize="11"/>
+          <ComboBox ItemsSource="{Binding PolicyModes}" SelectedItem="{Binding PolicyMode, Mode=TwoWay}"
+                    MinWidth="120" FontSize="11"/>
+          <Button Content="保存 DWF 策略" Command="{Binding SavePolicyCommand}" FontSize="11" Padding="10,4"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+      <TextBlock Grid.Column="0" Text="{Binding PolicyStatusText}" FontSize="11" Opacity="0.65"
+                 VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <Button Grid.Column="1" Content="关闭" Padding="16,5" Click="OnClose"/>
+    </Grid>
+  </Grid>
+</Window>

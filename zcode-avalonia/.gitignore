@@ -1,0 +1,12 @@
+bin/
+obj/
+artifacts/
+publish/
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
+*.dbg
+*.pdb
+!**/Fixtures/*.pdb

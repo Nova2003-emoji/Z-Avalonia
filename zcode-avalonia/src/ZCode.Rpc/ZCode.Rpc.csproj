@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ZCode.Rpc</RootNamespace>
+    <AssemblyName>ZCode.Rpc</AssemblyName>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />
+  </ItemGroup>
+</Project>

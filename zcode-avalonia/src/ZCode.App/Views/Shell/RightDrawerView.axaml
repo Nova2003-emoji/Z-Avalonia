@@ -1,0 +1,559 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZCode.ViewModels.Shell"
+             xmlns:git="using:ZCode.ViewModels.Git"
+             xmlns:session="using:ZCode.ViewModels.Session"
+             xmlns:settings="using:ZCode.ViewModels.Settings"
+             xmlns:controls="using:ZCode.Controls"
+             x:Class="ZCode.App.Views.Shell.RightDrawerView"
+             x:DataType="vm:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.drawerTab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="7,2"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeXs}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+    </Style>
+    <Style Selector="ToggleButton.seg">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Height" Value="22"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+    <Style Selector="ToggleButton.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="ToggleButton.seg:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="ToggleButton.seg:checked">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+          BorderThickness="1,0,0,0">
+    <Grid RowDefinitions="Auto,*">
+      <!-- Five-tab inspector navigation with a Sky underline on the active tab. -->
+      <Border Grid.Row="0" Height="36" Padding="10,0"
+              BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+          <Button Classes="drawerTab" Command="{Binding Layout.SetRightDrawerTabCommand}"
+                  CommandParameter="files">
+            <StackPanel Spacing="3">
+              <TextBlock Text="文件" FontSize="{DynamicResource FontSizeXs}"/>
+              <Border Height="2" CornerRadius="1" Background="{DynamicResource AccentPrimary}"
+                      IsVisible="{Binding Layout.IsFilesTab}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="drawerTab" Command="{Binding Layout.SetRightDrawerTabCommand}"
+                  CommandParameter="git">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Git" FontSize="{DynamicResource FontSizeXs}"/>
+              <Border Height="2" CornerRadius="1" Background="{DynamicResource AccentPrimary}"
+                      IsVisible="{Binding Layout.IsGitTab}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="drawerTab" Command="{Binding Layout.SetRightDrawerTabCommand}"
+                  CommandParameter="plans">
+            <StackPanel Spacing="3">
+              <TextBlock Text="计划" FontSize="{DynamicResource FontSizeXs}"/>
+              <Border Height="2" CornerRadius="1" Background="{DynamicResource AccentPrimary}"
+                      IsVisible="{Binding Layout.IsPlansTab}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="drawerTab" Command="{Binding Layout.SetRightDrawerTabCommand}"
+                  CommandParameter="workflows">
+            <StackPanel Spacing="3">
+              <TextBlock Text="工作流" FontSize="{DynamicResource FontSizeXs}"/>
+              <Border Height="2" CornerRadius="1" Background="{DynamicResource AccentPrimary}"
+                      IsVisible="{Binding Layout.IsWorkflowsTab}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="drawerTab" Command="{Binding Layout.SetRightDrawerTabCommand}"
+                  CommandParameter="background">
+            <StackPanel Spacing="3">
+              <TextBlock Text="后台" FontSize="{DynamicResource FontSizeXs}"/>
+              <Border Height="2" CornerRadius="1" Background="{DynamicResource AccentPrimary}"
+                      IsVisible="{Binding Layout.IsBackgroundTab}"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="drawerTab" Command="{Binding Layout.SetRightDrawerTabCommand}"
+                  CommandParameter="tool" IsVisible="{Binding ToolDetail.HasDetail}">
+            <StackPanel Spacing="3">
+              <TextBlock Text="工具详情" FontSize="{DynamicResource FontSizeXs}"/>
+              <Border Height="2" CornerRadius="1" Background="{DynamicResource AccentPrimary}"
+                      IsVisible="{Binding Layout.IsToolTab}"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <Button Grid.Column="1" Classes="ghost-icon" Width="24" Height="24"
+                Command="{Binding Layout.ToggleRightDrawerCommand}"
+                ToolTip.Tip="关闭抽屉 (Ctrl+Alt+B)">
+          <controls:LucideIcon Data="{StaticResource IconClose}" Width="13" Height="13"
+                               Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+      </Grid>
+      </Border>
+
+      <Grid Grid.Row="1" Margin="10,8,12,12">
+        <!-- Git panel: clean sub-tab split between 变更与提交 | 工作树 -->
+        <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsGitPanelVisible}">
+          <!-- Sub-tab switcher -->
+          <Border Grid.Row="0" Margin="0,0,0,8" Padding="2"
+                  Background="{DynamicResource BgElevated}"
+                  BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                  CornerRadius="7" Height="28">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+              <ToggleButton Grid.Column="0" x:Name="GitChangesTabBtn" Classes="seg" IsChecked="True"
+                            Content="变更与提交" Click="OnGitChangesTabClick"/>
+              <ToggleButton Grid.Column="1" x:Name="GitWorktreesTabBtn" Classes="seg" IsChecked="False"
+                            Content="工作树" Click="OnGitWorktreesTabClick"/>
+            </Grid>
+          </Border>
+
+          <!-- Sub-tab 1: 变更与提交 (generous file list + flexible * diff viewer + compact commit box) -->
+          <Grid Grid.Row="1" x:Name="GitChangesPanel" RowDefinitions="Auto,*,Auto,1.4*,Auto"
+                IsVisible="True">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+              <StackPanel Spacing="1">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="12" Height="12"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding Git.BranchLabel}" FontSize="12.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimary}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Git.StatusLabel}" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Git.CountLabel}" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <Button Classes="ghost-icon" Width="24" Height="24"
+                        Command="{Binding Git.RefreshCommand}" ToolTip.Tip="刷新 Git 状态">
+                  <controls:LucideIcon Data="{StaticResource IconRefresh}" Width="12" Height="12"
+                                       Foreground="{DynamicResource TextSecondary}"/>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <ListBox Grid.Row="1" ItemsSource="{Binding Git.Files}"
+                     SelectedItem="{Binding Git.SelectedFile, Mode=TwoWay}"
+                     Background="Transparent" BorderBrush="{DynamicResource BorderSubtle}"
+                     BorderThickness="1" CornerRadius="6"
+                     MinHeight="110" Padding="2" Margin="0,0,0,6" ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="git:GitFileViewModel">
+                  <StackPanel Spacing="1" Margin="2,1">
+                    <TextBlock Text="{Binding RepoRelativePath}" FontSize="12"
+                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                               MaxLines="1"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding SectionLabel}" FontSize="10.5"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+                      <TextBlock Text="{Binding KindLabel}" FontSize="10.5"
+                                 Foreground="{DynamicResource TextMuted}"/>
+                      <TextBlock Text="{Binding DiffStat}" FontSize="10.5"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
+              <Button Classes="ghost" Content="暂存" FontSize="11.5" Padding="7,3" Margin="0,0,2,0"
+                      Command="{Binding Git.StageCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
+              <Button Classes="ghost" Content="取消暂存" FontSize="11.5" Padding="7,3" Margin="0,0,2,0"
+                      Command="{Binding Git.UnstageCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
+              <Button Classes="danger-ghost" Content="丢弃" FontSize="11.5" Padding="7,3" Margin="0,0,2,0"
+                      Command="{Binding Git.DiscardCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
+              <Button Classes="pill" Content="全部暂存" FontSize="11" Padding="7,2"
+                      Command="{Binding Git.StageAllCommand}"/>
+            </WrapPanel>
+
+            <!-- Flexible * Diff Viewer -->
+            <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="4" Margin="0,0,0,8">
+              <TextBlock Grid.Row="0" Text="{Binding Git.DiffLabel}" FontSize="11"
+                         Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+              <Border Grid.Row="1" IsVisible="{Binding !Git.HasDiff}"
+                      Background="{DynamicResource BgElevated}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                      CornerRadius="6" MinHeight="120">
+                <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="18" Height="18"
+                                       Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="选择一个变更文件查看差异" FontSize="11.5"
+                             Foreground="{DynamicResource TextMuted}"/>
+                </StackPanel>
+              </Border>
+              <TextBox Grid.Row="1" Text="{Binding Git.DiffText}" IsReadOnly="True" AcceptsReturn="True"
+                       IsVisible="{Binding Git.HasDiff}"
+                       FontFamily="{DynamicResource MonoFontFamily}" FontSize="11"
+                       TextWrapping="NoWrap"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            </Grid>
+
+            <!-- Compact commit box -->
+            <StackPanel Grid.Row="4" Spacing="6">
+              <TextBox Text="{Binding Git.CommitMessage, Mode=TwoWay}" MinHeight="56" MaxHeight="110" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       AcceptsReturn="True" TextWrapping="Wrap" FontSize="12"
+                       PlaceholderText="提交信息（可先让 AI 生成）"/>
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <Button Grid.Column="1" Classes="pill" FontSize="11.5" Padding="9,3"
+                        Command="{Binding Git.GenerateCommitMessageCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="11" Height="11"
+                                         Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="AI 生成"/>
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="primary" Content="提交" FontSize="11.5"
+                        Padding="12,3" Command="{Binding Git.CommitCommand}"/>
+              </Grid>
+            </StackPanel>
+          </Grid>
+
+          <!-- Sub-tab 2: 工作树 (dedicated clean Worktree manager) -->
+          <Grid Grid.Row="1" x:Name="GitWorktreesPanel" RowDefinitions="Auto,*,Auto"
+                RowSpacing="8" IsVisible="False">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBox Grid.Column="0" Text="{Binding Git.NewWorktreeRef, Mode=TwoWay}"
+                       FontSize="12" PlaceholderText="起始 ref（默认 HEAD）"/>
+              <Button Grid.Column="1" Classes="primary" Content="新建工作树" FontSize="11.5"
+                      Padding="10,4" Command="{Binding Git.CreateWorktreeCommand}"/>
+            </Grid>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Git.Worktrees}"
+                     BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                     CornerRadius="6" Padding="3"
+                     SelectedItem="{Binding Git.SelectedWorktree, Mode=TwoWay}"
+                     Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="git:WorktreeViewModel">
+                  <StackPanel Spacing="2" Margin="2,2">
+                    <TextBlock Text="{Binding Path}" FontSize="12"
+                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding HeadLabel}" FontSize="11"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 Foreground="{DynamicResource TextMuted}"/>
+                      <TextBlock Text="{Binding StateLabel}" FontSize="11"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+                    </StackPanel>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding Git.WorktreeCountLabel}"
+                         FontSize="11" Foreground="{DynamicResource TextMuted}"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <Button Grid.Column="1" Classes="danger-ghost" Content="删除所选" FontSize="11.5"
+                      Padding="8,3" Command="{Binding Git.RemoveWorktreeCommand}"
+                      CommandParameter="{Binding Git.SelectedWorktree}"/>
+            </Grid>
+          </Grid>
+        </Grid>
+
+        <!-- Files panel -->
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,1.1*" IsVisible="{Binding IsFilesPanelVisible}">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <StackPanel Spacing="1">
+              <TextBlock Text="文件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="{Binding Files.PathLabel}" FontSize="{DynamicResource FontSizeXs}"
+                         Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Content="刷新" Command="{Binding RefreshFilesCommand}"
+                      FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
+              <Button Content="上级" Command="{Binding Files.UpCommand}"
+                      FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,4">
+            <TextBox Grid.Column="0" Text="{Binding Files.SearchQuery, Mode=TwoWay}"
+                     FontSize="{DynamicResource FontSizeSm}" PlaceholderText="搜索文件名或内容"/>
+            <Button Grid.Column="1" Content="搜索" FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
+                    Command="{Binding Files.SearchCommand}"/>
+          </Grid>
+
+          <ListBox Grid.Row="2" MinHeight="120" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" ItemsSource="{Binding Files.SearchResults}"
+                   SelectionChanged="OnSearchResultSelectionChanged" Background="Transparent"
+                   BorderThickness="1" IsVisible="{Binding Files.HasSearchResults}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FileSearchResultViewModel">
+                <StackPanel Spacing="1" Margin="1,1">
+                  <TextBlock Text="{Binding LocationLabel}" FontSize="{DynamicResource FontSizeXs}"
+                             FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
+                             TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Preview}" FontSize="{DynamicResource FontSizeXs}"
+                             Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <ListBox Grid.Row="3" ItemsSource="{Binding Files.Entries}"
+                   SelectionChanged="OnFileEntrySelectionChanged" Background="Transparent"
+                   BorderThickness="1">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FileEntryViewModel">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="1,2">
+                  <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="{DynamicResource FontSizeSm}"
+                             Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                             MaxLines="1"/>
+                  <Border Grid.Column="1" Background="{DynamicResource BgElevated}"
+                          CornerRadius="{DynamicResource RadiusSm}" Padding="5,1"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DetailLabel}" FontSize="{DynamicResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMuted}"/>
+                  </Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+            <TextBlock Grid.Column="0" Text="{Binding Files.PreviewLabel}"
+                       FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                       TextTrimming="CharacterEllipsis"/>
+            <Button Grid.Column="1" Content="保存" FontSize="{DynamicResource FontSizeXs}"
+                    Padding="8,3" Command="{Binding Files.SaveCommand}"
+                    IsEnabled="{Binding Files.HasSelection}"/>
+          </Grid>
+
+          <TextBox Grid.Row="5" Text="{Binding Files.PreviewText, Mode=TwoWay}" AcceptsReturn="True"
+                   IsReadOnly="{Binding Files.IsBinary}" FontFamily="{DynamicResource MonoFontFamily}"
+                   FontSize="{DynamicResource FontSizeXs}" MinHeight="140" TextWrapping="NoWrap"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+        </Grid>
+
+        <!-- Plans / todo panel -->
+        <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsPlansPanelVisible}">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <StackPanel Spacing="1">
+              <TextBlock Text="计划" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="{Binding Plans.SummaryLabel}" FontSize="{DynamicResource FontSizeSm}"
+                         Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="{Binding Plans.StatusText}" FontSize="{DynamicResource FontSizeXs}"
+                         Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="刷新" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
+                    Command="{Binding Plans.RefreshCommand}" VerticalAlignment="Top"/>
+          </Grid>
+
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel Spacing="10">
+              <TextBlock Text="待办（Todo）" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextSecondary}"/>
+              <ItemsControl ItemsSource="{Binding Plans.Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="session:PlanItemViewModel">
+                    <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,2">
+                      <TextBlock Grid.Column="0" Text="{Binding Marker}"
+                                 FontSize="{DynamicResource FontSizeSm}" Width="16"
+                                 Foreground="{DynamicResource AccentPrimary}"/>
+                      <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
+                                 FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                                 Width="46" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Content}"
+                                 FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"
+                                 TextWrapping="Wrap"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="计划提议（ExitPlanMode）" FontSize="{DynamicResource FontSizeSm}"
+                         FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+              <ItemsControl ItemsSource="{Binding Plans.Proposals}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="session:PlanProposalViewModel">
+                    <StackPanel Spacing="1" Margin="0,3">
+                      <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeXs}"
+                                 Foreground="{DynamicResource TextMuted}"/>
+                      <TextBlock Text="{Binding Text}" FontSize="{DynamicResource FontSizeSm}"
+                                 Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+          <TextBlock Grid.Row="2" Text="计划随会话切换与回合结束自动刷新。"
+                     FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                     TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </Grid>
+
+        <!-- Background tasks -->
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" IsVisible="{Binding IsBackgroundPanelVisible}">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <StackPanel Spacing="1">
+              <TextBlock Text="后台任务" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="{Binding BackgroundTasks.StatusText}" FontSize="{DynamicResource FontSizeXs}"
+                         Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="刷新" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
+                    Command="{Binding BackgroundTasks.RefreshCommand}" VerticalAlignment="Top"/>
+          </Grid>
+
+          <ListBox Grid.Row="1" MinHeight="160" MaxHeight="240" ScrollViewer.VerticalScrollBarVisibility="Auto" ItemsSource="{Binding BackgroundTasks.Works}"
+                   SelectedItem="{Binding BackgroundTasks.SelectedWork, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="1">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="session:BackgroundWorkViewModel">
+                <StackPanel Spacing="1" Margin="1,2">
+                  <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeSm}"
+                             FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
+                             TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding WorkId}" FontSize="{DynamicResource FontSizeXs}"
+                             Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,8,0,0">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+              <TextBlock Grid.Column="0" Text="{Binding BackgroundTasks.OutputLabel}"
+                         FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                         TextTrimming="CharacterEllipsis"/>
+              <Button Grid.Column="1" Content="读取输出" FontSize="{DynamicResource FontSizeXs}"
+                      Padding="8,3" Command="{Binding BackgroundTasks.LoadOutputCommand}"
+                      IsEnabled="{Binding BackgroundTasks.CanReadOutput}"/>
+            </Grid>
+            <TextBox Grid.Row="1" Text="{Binding BackgroundTasks.Output}" IsReadOnly="True"
+                     AcceptsReturn="True" FontFamily="{DynamicResource MonoFontFamily}"
+                     FontSize="{DynamicResource FontSizeXs}" TextWrapping="NoWrap"
+                     Background="{DynamicResource TerminalBg}" Foreground="{DynamicResource TerminalFg}"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </Grid>
+
+          <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+            <Button Content="停止选中任务" FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
+                    Command="{Binding BackgroundTasks.CancelSelectedCommand}"
+                    IsEnabled="{Binding BackgroundTasks.CanCancel}"/>
+          </StackPanel>
+
+          <TextBlock Grid.Row="4" Text="输出最多 8 KiB；超长内容会标记为截断并保留文件路径。"
+                     FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                     TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </Grid>
+
+        <!-- Tool detail panel (P0-5) -->
+        <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsToolPanelVisible}">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="{Binding ToolDetail.ToolIcon}" FontSize="{DynamicResource FontSizeCaption}"
+                         Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding ToolDetail.ToolName}" FontSize="{DynamicResource FontSizeCaption}"
+                         FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <Border Background="{DynamicResource BgElevated}" CornerRadius="{DynamicResource RadiusSm}"
+                      Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ToolDetail.StatusLabel}" FontSize="{DynamicResource FontSizeXs}"
+                           Foreground="{DynamicResource TextSecondary}"/>
+              </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <Button Content="复制" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
+                      Command="{Binding CopyToolDetailCommand}"/>
+              <Button Content="Git" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
+                      Command="{Binding Layout.SetRightDrawerTabCommand}" CommandParameter="git"/>
+            </StackPanel>
+          </Grid>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding ToolDetail.DurationText}" FontSize="{DynamicResource FontSizeXs}"
+                         Foreground="{DynamicResource TextMuted}" IsVisible="{Binding ToolDetail.HasDuration}"/>
+              <StackPanel Spacing="3" IsVisible="{Binding ToolDetail.HasArguments}">
+                <TextBlock Text="摘要 / 参数" FontSize="{DynamicResource FontSizeXs}"
+                           FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding ToolDetail.Arguments}" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="Wrap" FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="{DynamicResource FontSizeXs}" MinHeight="80" MaxHeight="220" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+              </StackPanel>
+              <StackPanel Spacing="3" IsVisible="{Binding ToolDetail.HasDiff}">
+                <TextBlock Text="变更 Diff" FontSize="{DynamicResource FontSizeXs}"
+                           FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding ToolDetail.DiffText}" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap" FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="{DynamicResource FontSizeXs}" MinHeight="120" MaxHeight="320"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+              </StackPanel>
+              <StackPanel Spacing="3" IsVisible="{Binding ToolDetail.HasOutput}">
+                <TextBlock Text="输出" FontSize="{DynamicResource FontSizeXs}"
+                           FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding ToolDetail.Output}" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="Wrap" FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="{DynamicResource FontSizeXs}" MinHeight="120" MaxHeight="320"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         Background="{DynamicResource TerminalBg}" Foreground="{DynamicResource TerminalFg}"/>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- Workflows panel -->
+        <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsWorkflowsPanelVisible}">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <StackPanel Spacing="1">
+              <TextBlock Text="工作流" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="{Binding Workflows.StatusText}" FontSize="{DynamicResource FontSizeXs}"
+                         Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="刷新" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
+                    Command="{Binding Workflows.LoadCommand}" VerticalAlignment="Top"/>
+          </Grid>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel Spacing="8">
+              <ItemsControl ItemsSource="{Binding Workflows.Workflows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="settings:WorkflowRowViewModel">
+                    <Border Background="{DynamicResource BgElevated}"
+                            CornerRadius="{DynamicResource RadiusMd}" Padding="8" Margin="0,2">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSm}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="{Binding Scope}" FontSize="{DynamicResource FontSizeXs}"
+                                   Foreground="{DynamicResource IdleViolet}"/>
+                        <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+          <Button Grid.Row="2" Content="打开工作流编辑器" FontSize="{DynamicResource FontSizeSm}"
+                  Margin="0,8,0,0" Command="{Binding OpenWorkflowsCommand}"/>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

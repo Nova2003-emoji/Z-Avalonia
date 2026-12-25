@@ -1,0 +1,47 @@
+ZCode GUI (Avalonia + Rust hostd)
+Copyright 2026 ZCode GUI contributors
+
+This product includes software developed by the ZCode project
+(https://github.com/zai-org/ZCode), licensed under the Apache License 2.0.
+
+Third-party / upstream components
+---------------------------------
+- vendor/zcode-renderer/
+  Official ZCode renderer sources and assets, Apache-2.0.
+  See vendor/zcode-renderer/LICENSE and vendor/zcode-renderer/NOTICE.md.
+
+- Lucide Icons (zcode-avalonia/src/ZCode.Controls/Themes/Icons.axaml)
+  Lucide Icons (https://lucide.dev) — ISC License
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part
+  of Feather (MIT). All other copyright (c) for Lucide are held by Lucide
+  Contributors 2022.
+
+- zcode-gui-rs/crates (Rust hostd & domain core)
+  Original Rust implementation maintained in this repository. It reimplements
+  documented public behavior of the official ZCode desktop host (OAuth login,
+  credential container/cipher, RPC dispatch) for interoperability. No official
+  source files are copied into this directory.
+
+- Key third-party libraries
+  - .NET / Avalonia UI (`zcode-avalonia/`):
+    Avalonia UI (MIT), TKCode.Arc / StreamMark / Highlighting (MIT),
+    CommunityToolkit.Mvvm (MIT).
+  - Rust (`zcode-gui-rs/`):
+    Crates licensed under MIT / Apache-2.0 / BSD / Unicode-3.0 (see Cargo.toml
+    and Cargo.lock for exact crate lists and versions).
+
+- Official ZCode agent (bundled)
+  Windows packages include `agent/zcode-agent.exe`, a Node SEA build of the official
+  open-source CLI from https://github.com/zai-org/ZCode (Apache-2.0). See
+  `agent/THIRD-PARTY-NOTICES.md` in the package for upstream dependency notices.
+
+- Official ZCode installation (fallback only)
+  If no bundled agent is present, the shell launches the agent/runtime shipped with
+  an official ZCode desktop installation. That software is distributed by its own
+  publisher under its own terms. This repository does not redistribute it.
+
+License
+-------
+Unless otherwise stated, the contents of this repository are licensed under the
+Apache License, Version 2.0. See LICENSE. Files under vendor/ retain their own
+copyright and license notices.

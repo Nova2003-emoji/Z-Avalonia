@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/zcode-core",
+    "crates/zcode-rpc",
+    "crates/zcode-hostd",
+]
+
+[profile.release]
+strip = true
+lto = true

@@ -1,0 +1,76 @@
+name: CI
+
+# Manual-only: this is a private repo, so hosted-runner minutes are billed.
+# Trigger from the Actions tab instead of running on every push/PR.
+#
+# Every run must say what changed. The value becomes the run title
+# ("CI · <change>") so the Actions list is readable without opening logs.
+run-name: CI · ${{ inputs.change }}
+on:
+  workflow_dispatch:
+    inputs:
+      change:
+        description: "本次改动的具体内容（必填，例：0.4.16 修复 xxx 并重新打包）"
+        required: true
+        type: string
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: zcode-gui-rs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            zcode-gui-rs/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('zcode-gui-rs/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: cargo test --workspace
+        run: cargo test --workspace --locked
+
+      - name: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  avalonia:
+    name: avalonia (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: zcode-avalonia
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: dotnet test ZCode.sln
+        run: dotnet test ZCode.sln

@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:ZCode.App.Views"
+        x:Class="ZCode.App.Views.RenameSessionWindow"
+        x:DataType="local:RenameSessionWindow"
+        Title="重命名会话"
+        Width="520" Height="220"
+        CanResize="False"
+        Background="{DynamicResource BgSurface}"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12" Background="{DynamicResource BgSurface}">
+    <TextBlock Text="重命名会话" FontSize="16" FontWeight="SemiBold"/>
+    <TextBox x:Name="TitleBox"
+             PlaceholderText="输入新标题（支持中文输入法）"
+             MaxLength="120"/>
+    <TextBlock Text="原生 TextBox + 独立 Window：不使用浮层，避免 IME 候选框错位。"
+               FontSize="11" Opacity="0.55"/>
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button Content="取消" Click="OnCancel" MinWidth="96"/>
+      <Button Content="确定" Click="OnOk" MinWidth="96"/>
+    </StackPanel>
+  </StackPanel>
+</Window>
