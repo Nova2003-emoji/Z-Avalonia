@@ -12,6 +12,9 @@ function send(obj) {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
 
+// Signal readiness immediately (matches real ZCode agent startup/storageState handshake).
+send({ jsonrpc: '2.0', method: 'startup/storageState', params: { phase: 'ready' } });
+
 rl.on('line', (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
@@ -41,19 +44,19 @@ rl.on('line', (line) => {
       send({ id: msg.id, result: { sessions: [] } });
       break;
     case 'v4/command': {
-      const cmdType = msg.params?.command?.type;
+      const cmdType = msg.params?.type ?? msg.params?.command?.type;
       if (cmdType === 'createSession') {
         const sessionId = `sess_${process.pid}_${nextSess++}`;
         send({
           id: msg.id,
           result: {
-            ok: true,
+            status: 'accepted',
             revision: 1,
             result: { sessionId },
           },
         });
       } else {
-        send({ id: msg.id, result: { ok: true, revision: ++nextSeq } });
+        send({ id: msg.id, result: { status: 'accepted', revision: ++nextSeq } });
       }
       break;
     }

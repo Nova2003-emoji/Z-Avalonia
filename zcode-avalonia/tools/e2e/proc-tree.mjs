@@ -44,6 +44,8 @@ function readLinuxTable() {
       if (openIdx < 0 || closeIdx < 0) continue;
       const comm = stat.slice(openIdx + 1, closeIdx);
       const tail = stat.slice(closeIdx + 2).split(' ');
+      const state = tail[0] ?? '';
+      if (state === 'Z' || state === 'X') continue;
       const ppid = Number(tail[1] ?? 0);
 
       let cmdline = '';
@@ -130,15 +132,13 @@ export function classifyAgentKind(proc, rootPid) {
   if (cmd.includes('zcode-agent') && !name.startsWith('zcode.app')) {
     return 'sea';
   }
-  if (name === 'node' || name === 'node.exe') {
-    if (
-      cmd.includes('zcode.cjs') ||
-      cmd.includes('stub-agent') ||
-      cmd.includes('zcode-agent') ||
-      proc.ppid === rootPid
-    ) {
-      return 'node';
-    }
+  if (
+    cmd.includes('zcode.cjs') ||
+    cmd.includes('stub-agent') ||
+    cmd.includes('app-server --stdio') ||
+    ((name === 'node' || name === 'node.exe' || name === 'mainthread') && proc.ppid === rootPid)
+  ) {
+    return 'node';
   }
   return null;
 }
@@ -147,7 +147,7 @@ export function sampleProcessTree(rootPid) {
   if (!rootPid) return null;
   const table = readProcessTable();
   const root = table.get(rootPid);
-  if (!root) return null;
+  if (!root || root.rssMb <= 0) return null;
 
   const descendants = [];
   const seen = new Set([rootPid]);

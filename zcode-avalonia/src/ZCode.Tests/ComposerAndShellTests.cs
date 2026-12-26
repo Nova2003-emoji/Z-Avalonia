@@ -138,6 +138,37 @@ public sealed class MainViewModelTests
         Assert.Contains("deny", main.StatusText);
     }
 
+    [Fact]
+    public async Task Switching_and_creating_sessions_unsubscribes_previous_session()
+    {
+        await using var stack = await MockStack.CreateAsync(new MockHostOptions
+        {
+            Realtime = false,
+            SeedMessages = 20,
+            PromptPermissionOnFirstSend = false,
+        });
+        var presenter = new FakePresenter();
+        using var main = new MainViewModel(
+            new CoreHostServices(stack.Host, stack.Projects, stack.Tasks, stack.Sessions, stack.Interactions, stack.AuthModels),
+            presenter);
+
+        await main.InitializeCommand.ExecuteAsync(null);
+        var firstId = main.Session.SessionId!;
+        Assert.Equal(1, stack.Sessions.GetCacheStats().SubscribedCount);
+
+        await main.NewSessionCommand.ExecuteAsync(null);
+        var secondId = main.Session.SessionId!;
+        Assert.NotEqual(firstId, secondId);
+        Assert.Equal(1, stack.Sessions.GetCacheStats().SubscribedCount);
+
+        await main.ActivateSessionAsync(firstId, main.Projects.SelectedProject?.PrimaryRoot);
+        Assert.Equal(firstId, main.Session.SessionId);
+        Assert.Equal(1, stack.Sessions.GetCacheStats().SubscribedCount);
+
+        await main.OpenWorkspaceAsync("/tmp/zcode-switch-test");
+        Assert.Equal(1, stack.Sessions.GetCacheStats().SubscribedCount);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;

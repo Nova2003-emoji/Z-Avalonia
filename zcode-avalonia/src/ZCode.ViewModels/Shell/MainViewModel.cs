@@ -720,6 +720,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return true;
         }
 
+        var prevId = Session.HasSession ? Session.SessionId : null;
         try
         {
             var info = await _sessions.CreateAsync(
@@ -729,6 +730,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 mode: null,
                 draftSessionId: sessionId,
                 ct: ct);
+            if (!string.IsNullOrEmpty(prevId) && !string.Equals(prevId, info.SessionId, StringComparison.Ordinal))
+            {
+                try { await _sessions.UnsubscribeAsync(prevId, ct); } catch { /* best effort */ }
+            }
             await _sessions.SubscribeAsync(info.SessionId, ct);
             await Session.LoadAsync(info, ct);
             await ReportNotificationFocusAsync(true, ct);
@@ -1296,12 +1301,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CloseSettings();
         if (!IsConnected) return;
 
+        var prevId = Session.HasSession ? Session.SessionId : null;
         IsBusy = true;
         try
         {
             if (project is not null) Projects.SelectedProject = project;
             // Send both projectId and workspacePath: hostd resolves either form (§4.4).
             var info = await _sessions.CreateAsync(project?.Id, project?.PrimaryRoot, mode: DefaultSessionMode);
+            if (!string.IsNullOrEmpty(prevId) && !string.Equals(prevId, info.SessionId, StringComparison.Ordinal))
+            {
+                try { await _sessions.UnsubscribeAsync(prevId); } catch { /* best effort */ }
+            }
             await _sessions.SubscribeAsync(info.SessionId);
             await Session.LoadAsync(info);
             Tasks.SetActiveTask(info.SessionId);
@@ -1637,10 +1647,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        var prevId = Session.HasSession ? Session.SessionId : null;
         IsBusy = true;
         try
         {
             var info = await _sessions.CreateAsync(null, path, ct: ct);
+            if (!string.IsNullOrEmpty(prevId) && !string.Equals(prevId, info.SessionId, StringComparison.Ordinal))
+            {
+                try { await _sessions.UnsubscribeAsync(prevId, ct); } catch { /* best effort */ }
+            }
             await _sessions.SubscribeAsync(info.SessionId, ct);
             await Session.LoadAsync(info, ct);
             Composer.Clear();
