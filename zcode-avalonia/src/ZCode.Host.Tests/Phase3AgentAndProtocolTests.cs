@@ -303,7 +303,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         var emittedFrames = new ConcurrentQueue<string>();
         using var sub = rt.EventBus.Subscribe(bytes => emittedFrames.Enqueue(Encoding.UTF8.GetString(bytes)));
 
-        using var rowsDoc = await CallRpcAsync(rt, "session.messages", new JsonObject { ["sessionId"] = "s-1" });
+        using var rowsDoc = await CallRpcAsync(rt, "session.messages", new JsonObject { ["sessionId"] = "s-1", ["workspacePath"] = _tempWorkspace });
         var result = rowsDoc.RootElement.GetProperty("result");
         Assert.False(result.GetProperty("hasMoreBefore").GetBoolean());
         Assert.Equal(2, result.GetProperty("items").GetArrayLength());
@@ -505,7 +505,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         var events = new ConcurrentQueue<string>();
         using var evSub = rt.EventBus.Subscribe(b => events.Enqueue(Encoding.UTF8.GetString(b)));
 
-        using (await CallRpcAsync(rt, "session.subscribe", new JsonObject { ["sessionId"] = "s-reap" })) { }
+        using (await CallRpcAsync(rt, "session.subscribe", new JsonObject { ["sessionId"] = "s-reap", ["workspacePath"] = _tempWorkspace })) { }
         Assert.Single(factory.Spawned);
         var firstAgent = factory.Spawned[0];
 
@@ -592,6 +592,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         using (var upDoc = await CallRpcAsync(rt, "attachment.upload", new JsonObject
         {
             ["sessionId"] = "s-1",
+            ["workspacePath"] = _tempWorkspace,
             ["fileName"] = "blob.bin",
             ["contentBase64"] = Convert.ToBase64String(payloadBytes),
         }))
@@ -626,6 +627,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         using (var goalDoc = await CallRpcAsync(rt, "session.goal", new JsonObject
         {
             ["sessionId"] = "s-1",
+            ["workspacePath"] = _tempWorkspace,
             ["action"] = "set",
             ["objective"] = "Ship Phase 3",
         }))
@@ -636,6 +638,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         using (var predDoc = await CallRpcAsync(rt, "session.inputPrediction", new JsonObject
         {
             ["sessionId"] = "s-1",
+            ["workspacePath"] = _tempWorkspace,
             ["revision"] = 5,
             ["draft"] = "git ",
         }))
@@ -808,5 +811,212 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
             }
         }
         return null;
+    }
+
+    // ── 7. P0 #1: Authoritative Session-to-Workspace Routing ────────────────────────────────────
+
+    [Theory]
+    [InlineData(AgentPoolMode.Shared)]
+    [InlineData(AgentPoolMode.PerWorkspace)]
+    public async Task SessionRouting_FollowsBoundWorkspaceAndSupportsInterleavingAndRestart(AgentPoolMode poolMode)
+    {
+        var wsA = Path.Combine(_tempHome, "ws-route-a");
+        var wsB = Path.Combine(_tempHome, "ws-route-b");
+        Directory.CreateDirectory(wsA);
+        Directory.CreateDirectory(wsB);
+
+        var spawnedByWs = new ConcurrentDictionary<string, FakeAgentClient>(StringComparer.OrdinalIgnoreCase);
+        var factory = new FakeAgentFactory(ws =>
+        {
+            var agent = new FakeAgentClient
+            {
+                WorkspacePath = ws,
+                OnRequest = (method, p) =>
+                {
+                    if (method == "v4/conversation/subscribe")
+                        return Task.FromResult<JsonNode?>(new JsonObject { ["subscriptionId"] = $"sub-{Path.GetFileName(ws)}", ["mode"] = "snapshot", ["logEpoch"] = "e1" });
+                    if (method == "v4/conversation/rowsRange")
+                        return Task.FromResult<JsonNode?>(new JsonObject { ["rows"] = new JsonArray(), ["hasMoreBefore"] = false });
+                    return Task.FromResult<JsonNode?>(new JsonObject());
+                },
+                OnCommand = env =>
+                {
+                    var cmdType = env["type"]?.GetValue<string>();
+                    if (cmdType == "createSession")
+                    {
+                        var sid = env["payload"]?["sessionId"]?.GetValue<string>() ?? $"sess-{Guid.NewGuid():N}";
+                        return Task.FromResult<JsonNode?>(new JsonObject
+                        {
+                            ["status"] = "accepted",
+                            ["commandId"] = env["commandId"]?.DeepClone(),
+                            ["result"] = new JsonObject { ["sessionId"] = sid },
+                        });
+                    }
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["status"] = "accepted",
+                        ["commandId"] = env["commandId"]?.DeepClone(),
+                    });
+                },
+            };
+            spawnedByWs[ws] = agent;
+            return agent;
+        });
+
+        await using (var rt = InProcessHostFactory.CreateRuntime(
+            paths: _paths,
+            launchWorkspace: wsA,
+            agentFactory: factory,
+            supervisorOptions: new AgentSupervisorOptions { Mode = poolMode, EnableReaper = false }))
+        {
+            // Create session A in wsA and session B in wsB
+            using (var cA = await CallRpcAsync(rt, "session.create", new JsonObject { ["sessionId"] = "sess-a", ["workspacePath"] = wsA }))
+                Assert.Equal(wsA, cA.RootElement.GetProperty("result").GetProperty("workspacePath").GetString());
+            using (var cB = await CallRpcAsync(rt, "session.create", new JsonObject { ["sessionId"] = "sess-b", ["workspacePath"] = wsB }))
+                Assert.Equal(wsB, cB.RootElement.GetProperty("result").GetProperty("workspacePath").GetString());
+
+            // Clear logs to assert subsequent session-only calls (no workspacePath param)
+            foreach (var a in spawnedByWs.Values)
+            {
+                a.Requests.Clear();
+                a.Commands.Clear();
+            }
+
+            // Interleave A -> B -> A using only sessionId
+            using (await CallRpcAsync(rt, "session.subscribe", new JsonObject { ["sessionId"] = "sess-b" })) { }
+            using (await CallRpcAsync(rt, "session.rowsRange", new JsonObject { ["sessionId"] = "sess-b" })) { }
+            using (await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-b", ["text"] = "hello B" })) { }
+            using (await CallRpcAsync(rt, "session.stop", new JsonObject { ["sessionId"] = "sess-b" })) { }
+
+            using (await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-a", ["text"] = "hello A" })) { }
+            using (await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-b", ["text"] = "hello B2" })) { }
+
+            if (poolMode == AgentPoolMode.Shared)
+            {
+                var shared = factory.Spawned[0];
+                var rowsReq = shared.Requests.Single(r => r.Method == "v4/conversation/rowsRange");
+                Assert.Equal(wsB, rowsReq.Params?["workspace"]?["workspacePath"]?.GetValue<string>());
+
+                var sendsB = shared.Commands.Where(c => c["sessionId"]?.GetValue<string>() == "sess-b" && c["type"]?.GetValue<string>() == "sendText").ToList();
+                Assert.Equal(2, sendsB.Count);
+                Assert.All(sendsB, c => Assert.Equal(wsB, c["workspace"]?["workspacePath"]?.GetValue<string>()));
+
+                var sendsA = shared.Commands.Where(c => c["sessionId"]?.GetValue<string>() == "sess-a" && c["type"]?.GetValue<string>() == "sendText").ToList();
+                Assert.Single(sendsA);
+                Assert.Equal(wsA, sendsA[0]["workspace"]?["workspacePath"]?.GetValue<string>());
+
+                var stopB = shared.Commands.Single(c => c["sessionId"]?.GetValue<string>() == "sess-b" && c["type"]?.GetValue<string>() == "stop");
+                Assert.Equal(wsB, stopB["workspace"]?["workspacePath"]?.GetValue<string>());
+            }
+            else
+            {
+                // PerWorkspace: check the LATEST spawned agent for B and A received the exact workspacePath
+                var agentsB = factory.Spawned.Where(a => a.WorkspacePath == wsB).ToList();
+                Assert.Contains(agentsB.SelectMany(a => a.Requests), r => r.Method == "v4/conversation/subscribe");
+                Assert.Contains(agentsB.SelectMany(a => a.Requests), r => r.Method == "v4/conversation/rowsRange" && r.Params?["workspace"]?["workspacePath"]?.GetValue<string>() == wsB);
+                Assert.Contains(agentsB.SelectMany(a => a.Commands), c => c["type"]?.GetValue<string>() == "sendText" && c["sessionId"]?.GetValue<string>() == "sess-b" && c["workspace"]?["workspacePath"]?.GetValue<string>() == wsB);
+                Assert.Contains(agentsB.SelectMany(a => a.Commands), c => c["type"]?.GetValue<string>() == "stop" && c["sessionId"]?.GetValue<string>() == "sess-b" && c["workspace"]?["workspacePath"]?.GetValue<string>() == wsB);
+
+                var agentsA = factory.Spawned.Where(a => a.WorkspacePath == wsA).ToList();
+                Assert.Contains(agentsA.SelectMany(a => a.Commands), c => c["type"]?.GetValue<string>() == "sendText" && c["sessionId"]?.GetValue<string>() == "sess-a" && c["workspace"]?["workspacePath"]?.GetValue<string>() == wsA);
+            }
+
+            // Explicit conflicting workspacePath must throw RPC error without hitting agent
+            var beforeCount = factory.Spawned.Sum(a => a.Commands.Count);
+            using (var conflictDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-b", ["workspacePath"] = wsA, ["text"] = "wrong" }))
+            {
+                Assert.True(conflictDoc.RootElement.TryGetProperty("error", out var err));
+                Assert.Equal(HostErrorCodes.InvalidParams, err.GetProperty("code").GetInt32());
+                Assert.Contains("conflict", err.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+            }
+            Assert.Equal(beforeCount, factory.Spawned.Sum(a => a.Commands.Count));
+
+            // Unknown session without workspacePath must throw clear RPC error (never fall back to wsA)
+            using (var unknownDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-unknown", ["text"] = "oops" }))
+            {
+                Assert.True(unknownDoc.RootElement.TryGetProperty("error", out var err));
+                Assert.Equal(HostErrorCodes.InvalidParams, err.GetProperty("code").GetInt32());
+                Assert.Contains("unbound", err.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // Host restart recovery: fresh runtime launched in wsA against same HostDatabase must still route sess-b -> wsB
+        spawnedByWs.Clear();
+        factory.Spawned.Clear();
+        await using (var rt2 = InProcessHostFactory.CreateRuntime(
+            paths: _paths,
+            launchWorkspace: wsA,
+            agentFactory: factory,
+            supervisorOptions: new AgentSupervisorOptions { Mode = poolMode, EnableReaper = false }))
+        {
+            using (await CallRpcAsync(rt2, "session.send", new JsonObject { ["sessionId"] = "sess-b", ["text"] = "after restart" })) { }
+
+            var targetAgent = poolMode == AgentPoolMode.Shared ? factory.Spawned[0] : spawnedByWs[wsB];
+            var cmd = Assert.Single(targetAgent.Commands, c => c["type"]?.GetValue<string>() == "sendText");
+            Assert.Equal("sess-b", cmd["sessionId"]?.GetValue<string>());
+            Assert.Equal(wsB, cmd["workspace"]?["workspacePath"]?.GetValue<string>());
+            if (poolMode == AgentPoolMode.PerWorkspace)
+                Assert.Equal(wsB, targetAgent.WorkspacePath);
+        }
+    }
+
+    [Fact]
+    public async Task SessionRouting_ProjectRenamePreservesBindingAndDeletedWorkspaceFailsClearly()
+    {
+        var projDir = Path.Combine(_tempHome, "ws-proj-rename");
+        Directory.CreateDirectory(projDir);
+        string projectId;
+
+        var factory = new FakeAgentFactory(ws => new FakeAgentClient
+        {
+            WorkspacePath = ws,
+            OnCommand = env =>
+            {
+                var cmdType = env["type"]?.GetValue<string>();
+                if (cmdType == "createSession")
+                {
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["status"] = "accepted",
+                        ["commandId"] = env["commandId"]?.DeepClone(),
+                        ["result"] = new JsonObject { ["sessionId"] = "sess-proj-1" },
+                    });
+                }
+                return Task.FromResult<JsonNode?>(new JsonObject
+                {
+                    ["status"] = "accepted",
+                    ["commandId"] = env["commandId"]?.DeepClone(),
+                });
+            },
+        });
+
+        await using var rt = InProcessHostFactory.CreateRuntime(
+            paths: _paths,
+            launchWorkspace: _tempWorkspace,
+            agentFactory: factory,
+            supervisorOptions: new AgentSupervisorOptions { Mode = AgentPoolMode.PerWorkspace, EnableReaper = false });
+
+        using (var pDoc = await CallRpcAsync(rt, "project.create", new JsonObject { ["name"] = "OldName", ["roots"] = new JsonArray { (JsonNode)JsonValue.Create(projDir)! } }))
+        {
+            projectId = pDoc.RootElement.GetProperty("result").GetProperty("id").GetString()!;
+        }
+
+        using (await CallRpcAsync(rt, "session.create", new JsonObject { ["sessionId"] = "sess-proj-1", ["projectId"] = projectId })) { }
+
+        // Rename project display name -> binding must still resolve to projDir
+        using (await CallRpcAsync(rt, "project.update", new JsonObject { ["projectId"] = projectId, ["name"] = "RenamedProject" })) { }
+        using (var sendDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "still works" }))
+        {
+            Assert.False(sendDoc.RootElement.TryGetProperty("error", out _));
+        }
+
+        // Delete workspace directory -> session op must fail clearly prompting re-select
+        Directory.Delete(projDir, recursive: true);
+        using (var missDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "missing dir" }))
+        {
+            Assert.True(missDoc.RootElement.TryGetProperty("error", out var err));
+            Assert.Equal(HostErrorCodes.InvalidParams, err.GetProperty("code").GetInt32());
+            Assert.Contains("missing", err.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

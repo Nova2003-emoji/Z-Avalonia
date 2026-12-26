@@ -69,10 +69,10 @@ public sealed class RpcClientTests
         await using var client = new RpcClient(transport);
 
         using var cts = new CancellationTokenSource(60);
-        var ex = await Assert.ThrowsAsync<RpcException>(() => client.RequestRawAsync(
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.RequestRawAsync(
             DomainProtocol.Methods.Ping, null, TimeSpan.FromSeconds(5), cts.Token));
 
-        Assert.Equal(DomainErrorCodes.Cancelled, ex.DomainCode);
+        Assert.Equal(cts.Token, ex.CancellationToken);
         Assert.Equal(0, client.PendingCount);
     }
 

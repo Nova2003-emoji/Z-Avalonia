@@ -10,7 +10,7 @@ namespace ZCode.Host.Host;
 /// all other methods pass straight through to the fallback <see cref="IHostTransport"/>
 /// (typically <see cref="StdioHostTransport"/> running <c>zcode-hostd</c>).
 /// </summary>
-public sealed class HybridHostTransport : IHostTransport
+public sealed class HybridHostTransport : IRequestCancellableTransport
 {
     private readonly InProcessHostDispatcher _dispatcher;
     private readonly IHostTransport _fallback;
@@ -56,6 +56,7 @@ public sealed class HybridHostTransport : IHostTransport
         if (Volatile.Read(ref _closed) != 0)
             throw new IOException("HybridHostTransport is closed.");
 
+        ct.ThrowIfCancellationRequested();
         if (InProcessHostDispatcher.TryPeekMethod(frame.Span, out var method)
             && _dispatcher.CanHandle(method))
         {
@@ -63,7 +64,7 @@ public sealed class HybridHostTransport : IHostTransport
             var copy = frame.ToArray();
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
             var response = await _dispatcher.DispatchFrameAsync(copy, linked.Token).ConfigureAwait(false);
-            if (response is not null)
+            if (response is not null && !linked.Token.IsCancellationRequested)
             {
                 _merged.Writer.TryWrite(response);
             }
@@ -71,6 +72,45 @@ public sealed class HybridHostTransport : IHostTransport
         }
 
         await _fallback.SendAsync(frame, ct).ConfigureAwait(false);
+    }
+
+    public ValueTask SendRequestAsync(string requestId, ReadOnlyMemory<byte> frame, CancellationToken requestCt)
+    {
+        if (Volatile.Read(ref _closed) != 0)
+            throw new IOException("HybridHostTransport is closed.");
+
+        requestCt.ThrowIfCancellationRequested();
+        if (InProcessHostDispatcher.TryPeekMethod(frame.Span, out var method)
+            && _dispatcher.CanHandle(method))
+        {
+            _log.Log(RpcLogLevel.Trace, $"[hybrid] in-proc {method}");
+            var copy = frame.ToArray();
+            _ = Task.Run(async () =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestCt, _lifetime.Token);
+                try
+                {
+                    var response = await _dispatcher.DispatchFrameAsync(copy, linked.Token).ConfigureAwait(false);
+                    if (response is not null && !linked.Token.IsCancellationRequested && Volatile.Read(ref _closed) == 0)
+                    {
+                        _merged.Writer.TryWrite(response);
+                    }
+                }
+                catch (OperationCanceledException) when (linked.Token.IsCancellationRequested || Volatile.Read(ref _closed) != 0)
+                {
+                }
+                catch (Exception ex)
+                {
+                    Log?.Invoke(new TransportLogEntry(TransportLogLevel.Error, $"hybrid inproc dispatch error: {ex.Message}"));
+                }
+            });
+            return ValueTask.CompletedTask;
+        }
+
+        if (_fallback is IRequestCancellableTransport cancellable)
+            return cancellable.SendRequestAsync(requestId, frame, requestCt);
+
+        return _fallback.SendAsync(frame, requestCt);
     }
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadFramesAsync(

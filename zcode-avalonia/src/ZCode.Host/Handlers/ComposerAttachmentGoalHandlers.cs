@@ -154,8 +154,8 @@ public sealed class ComposerAttachmentGoalHandlers
 
     private async ValueTask<byte[]> HandleMentionsQuery(JsonElement? p, CancellationToken ct)
     {
-        var ws = _workspace.Resolve(p);
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId");
+        var ws = sessionId is not null ? _workspace.ResolveForSession(sessionId, p) : _workspace.Resolve(p);
         var query = HostDatabase.GetTrimmedString(p, "query") ?? string.Empty;
         int limit = (int)Math.Clamp(HostDatabase.GetInt64(p, "limit") ?? 50, 1, 200);
         var pluginId = HostDatabase.GetTrimmedString(p, "pluginId");
@@ -383,7 +383,7 @@ public sealed class ComposerAttachmentGoalHandlers
         var checksum = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         int totalChunks = Math.Max(1, (bytes.Length + AttachmentChunkBytes - 1) / AttachmentChunkBytes);
         var uploadId = $"upload-{Guid.NewGuid():N}";
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         JsonNode? beginRes;
@@ -496,7 +496,7 @@ public sealed class ComposerAttachmentGoalHandlers
             ?? throw HostRpcException.InvalidParams("ref is required");
         long offset = Math.Max(0, HostDatabase.GetInt64(p, "offset") ?? 0);
         long limit = Math.Clamp(HostDatabase.GetInt64(p, "limit") ?? 65536, 1, MaxReadBytes);
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var req = new JsonObject
@@ -527,7 +527,7 @@ public sealed class ComposerAttachmentGoalHandlers
             ?? throw HostRpcException.InvalidParams("sessionId is required");
         var attachRef = HostDatabase.GetTrimmedString(p, "ref")
             ?? throw HostRpcException.InvalidParams("ref is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var req = new JsonObject
@@ -580,7 +580,7 @@ public sealed class ComposerAttachmentGoalHandlers
         if (action is "set" or "replace" && string.IsNullOrWhiteSpace(objective))
             throw HostRpcException.InvalidParams($"objective is required for action '{action}'");
 
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var req = new JsonObject
@@ -615,7 +615,7 @@ public sealed class ComposerAttachmentGoalHandlers
                 throw HostRpcException.InvalidParams($"draft exceeds {MaxDraftBytes} bytes");
         }
 
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var req = new JsonObject

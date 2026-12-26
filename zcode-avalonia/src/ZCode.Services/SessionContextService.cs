@@ -79,6 +79,7 @@ public sealed class RpcSessionContextService : ISessionContextService
             DomainProtocol.Methods.SessionCompact,
             parameters,
             ZCodeJson.Info<SessionCompactResult>(),
+            timeout: TimeSpan.FromSeconds(340),
             ct: ct).ConfigureAwait(false);
     }
 

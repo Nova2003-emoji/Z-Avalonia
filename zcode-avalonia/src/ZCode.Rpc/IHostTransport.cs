@@ -27,6 +27,15 @@ public interface IHostTransport : IAsyncDisposable
     event Action<TransportClosedInfo>? Closed;
 }
 
+/// <summary>
+/// Optional transport capability for non-blocking concurrent request dispatch with
+/// immediate per-request cancellation propagation (used by in-process transports).
+/// </summary>
+public interface IRequestCancellableTransport : IHostTransport
+{
+    ValueTask SendRequestAsync(string requestId, ReadOnlyMemory<byte> frame, CancellationToken requestCt);
+}
+
 public enum TransportLogLevel
 {
     Trace,

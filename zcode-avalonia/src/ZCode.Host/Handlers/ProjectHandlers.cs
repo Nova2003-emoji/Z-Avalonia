@@ -186,6 +186,10 @@ public sealed class ProjectHandlers
     private ValueTask<byte[]> HandleProjectSave(JsonElement? p, CancellationToken ct)
     {
         var saved = _db.SaveProject(p);
+        var primaryRoot = saved.Roots.FirstOrDefault(r => r.IsPrimary)?.RootPath
+            ?? (saved.Roots.Count > 0 ? saved.Roots[0].RootPath : null);
+        if (!string.IsNullOrWhiteSpace(primaryRoot))
+            _workspace.OnProjectRootChanged(saved.Id, primaryRoot);
         _events.EmitTaskIndex("projects");
         var buffer = new ArrayBufferWriter<byte>(256);
         using (var w = new Utf8JsonWriter(buffer))
@@ -364,6 +368,8 @@ public sealed class ProjectHandlers
     private ValueTask<byte[]> HandleTaskMove(JsonElement? p, CancellationToken ct)
     {
         var updated = _db.MoveTask(p);
+        if (!string.IsNullOrWhiteSpace(updated.WorkspacePath))
+            _workspace.BindSession(updated.TaskId, updated.WorkspacePath, updated.ProjectId);
         _events.EmitTaskIndex("tasks");
         var buffer = new ArrayBufferWriter<byte>(256);
         using (var w = new Utf8JsonWriter(buffer))

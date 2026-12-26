@@ -167,4 +167,156 @@ public sealed class Phase0TransportTests
         Assert.False(ZCodePaths.PathWithin("/tmp/foobar", "/tmp/foo"));
         Assert.Equal("C:/Users/demo", ZCodePaths.Normalize(@"\\?\C:\Users\demo"));
     }
+
+    [Fact]
+    public async Task InProcessHostTransport_TimedOutQueuedWriteIsNeverInvokedAndPingIsNotBlocked()
+    {
+        var eventBus = new HostEventBus("p0-2-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+
+        var slowEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int secondWriteInvocations = 0;
+
+        dispatcher.Register(DomainProtocol.Methods.SessionSend, async (p, ct) =>
+        {
+            var text = p?.GetProperty("text").GetString();
+            if (text == "slow")
+            {
+                slowEntered.TrySetResult();
+                await slowGate.Task.WaitAsync(ct);
+            }
+            else if (text == "queued-timeout")
+            {
+                Interlocked.Increment(ref secondWriteInvocations);
+            }
+            return InProcessHostDispatcher.WriteJsonObject(w => w.WriteBoolean("ok", true));
+        });
+
+        dispatcher.Register(DomainProtocol.Methods.SessionInterrupt, (_, _) =>
+            ValueTask.FromResult(InProcessHostDispatcher.WriteJsonObject(w => w.WriteBoolean("stopped", true))));
+
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+        await using var rpc = new RpcClient(transport);
+        await rpc.StartAsync();
+
+        var slowTask = rpc.RequestRawAsync(
+            DomainProtocol.Methods.SessionSend,
+            JsonDocument.Parse("{\"sessionId\":\"s-1\",\"text\":\"slow\"}").RootElement.Clone(),
+            timeout: TimeSpan.FromSeconds(5));
+
+        await slowEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Ping and session.stop MUST complete while slow write is still held on the gate
+        var ping = await rpc.RequestAsync(
+            DomainProtocol.Methods.Ping,
+            ZCodeJson.SerializeToElement(new PingParams { Echo = "fast" }),
+            ZCodeJsonContext.Default.PingResult,
+            timeout: TimeSpan.FromSeconds(1));
+        Assert.Equal("fast", ping.Echo);
+
+        var stop = await rpc.RequestRawAsync(
+            "session.stop",
+            JsonDocument.Parse("{\"sessionId\":\"s-1\"}").RootElement.Clone(),
+            timeout: TimeSpan.FromSeconds(1));
+        Assert.True(stop!.Value.GetProperty("stopped").GetBoolean());
+
+        // Same-session write queued behind slowTask with short timeout must time out AND never invoke handler
+        var timeoutEx = await Assert.ThrowsAsync<RpcException>(() => rpc.RequestRawAsync(
+            DomainProtocol.Methods.SessionSend,
+            JsonDocument.Parse("{\"sessionId\":\"s-1\",\"text\":\"queued-timeout\"}").RootElement.Clone(),
+            timeout: TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(DomainErrorCodes.Timeout, timeoutEx.DomainCode);
+
+        // Release slow gate and wait for slowTask + brief settle
+        slowGate.TrySetResult();
+        await slowTask.WaitAsync(TimeSpan.FromSeconds(2));
+        await Task.Delay(50);
+
+        Assert.Equal(0, Volatile.Read(ref secondWriteInvocations));
+    }
+
+    [Fact]
+    public async Task InProcessHostTransport_PreservesFifoOrderForSameSessionWrites()
+    {
+        var eventBus = new HostEventBus("fifo-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var order = new List<int>();
+        var gate = new object();
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        dispatcher.Register(DomainProtocol.Methods.SessionSend, async (p, ct) =>
+        {
+            var idx = p!.Value.GetProperty("idx").GetInt32();
+            if (idx == 1)
+            {
+                firstEntered.TrySetResult();
+                await releaseFirst.Task.WaitAsync(ct);
+            }
+            lock (gate) { order.Add(idx); }
+            return InProcessHostDispatcher.WriteJsonObject(w => w.WriteNumber("idx", idx));
+        });
+
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+        await using var rpc = new RpcClient(transport);
+        await rpc.StartAsync();
+
+        var t1 = rpc.RequestRawAsync(DomainProtocol.Methods.SessionSend, JsonDocument.Parse("{\"sessionId\":\"s-fifo\",\"idx\":1}").RootElement.Clone(), TimeSpan.FromSeconds(5));
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var t2 = rpc.RequestRawAsync(DomainProtocol.Methods.SessionSend, JsonDocument.Parse("{\"sessionId\":\"s-fifo\",\"idx\":2}").RootElement.Clone(), TimeSpan.FromSeconds(5));
+        var t3 = rpc.RequestRawAsync(DomainProtocol.Methods.SessionSend, JsonDocument.Parse("{\"sessionId\":\"s-fifo\",\"idx\":3}").RootElement.Clone(), TimeSpan.FromSeconds(5));
+        await Task.Delay(40);
+        releaseFirst.TrySetResult();
+
+        await Task.WhenAll(t1, t2, t3).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal([1, 2, 3], order);
+    }
+
+    [Fact]
+    public async Task InProcessHostTransport_CallerCancelVsTimeoutAndDisposeFailCleanly()
+    {
+        var eventBus = new HostEventBus("cancel-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        dispatcher.Register("test.block", async (_, ct) =>
+        {
+            started.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                handlerCancelled.TrySetResult();
+                throw;
+            }
+            return InProcessHostDispatcher.WriteJsonObject(w => w.WriteBoolean("ok", true));
+        });
+
+        await using (var transport = new InProcessHostTransport(dispatcher, eventBus))
+        await using (var rpc = new RpcClient(transport))
+        {
+            await rpc.StartAsync();
+
+            // Caller cancellation -> OperationCanceledException + cancels handler ct
+            using var cts = new CancellationTokenSource();
+            var cancelTask = rpc.RequestRawAsync("test.block", null, TimeSpan.FromSeconds(5), cts.Token);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            cts.Cancel();
+
+            var oce = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelTask);
+            Assert.Equal(cts.Token, oce.CancellationToken);
+            await handlerCancelled.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+            // Transport dispose while request is in-flight -> TransportClosed with zero hangs
+            var inFlight = rpc.RequestRawAsync("test.block", null, TimeSpan.FromSeconds(10));
+            await Task.Delay(30);
+            await transport.DisposeAsync();
+            var closedEx = await Assert.ThrowsAsync<RpcException>(() => inFlight.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(DomainErrorCodes.TransportClosed, closedEx.DomainCode);
+        }
+    }
 }

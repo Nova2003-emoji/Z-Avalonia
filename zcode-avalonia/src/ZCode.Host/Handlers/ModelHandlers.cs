@@ -42,7 +42,7 @@ public sealed class ModelHandlers
     private async ValueTask<byte[]> HandleList(JsonElement? p, CancellationToken ct)
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId");
-        var ws = _workspace.Resolve(p);
+        var ws = sessionId is not null ? _workspace.ResolveForSession(sessionId, p) : _workspace.Resolve(p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
         var modelSettings = agent.ModelSettings;
 
@@ -75,7 +75,8 @@ public sealed class ModelHandlers
 
     private async ValueTask<byte[]> HandleView(JsonElement? p, CancellationToken ct)
     {
-        var ws = _workspace.Resolve(p);
+        var sessionId = HostDatabase.GetTrimmedString(p, "sessionId");
+        var ws = sessionId is not null ? _workspace.ResolveForSession(sessionId, p) : _workspace.Resolve(p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         JsonObject? requested = null;
@@ -104,7 +105,7 @@ public sealed class ModelHandlers
         var thought = HostDatabase.GetTrimmedString(p, "thoughtLevel")
             ?? HostDatabase.GetTrimmedString(p, "thought");
         long baseRevision = HostDatabase.GetInt64(p, "baseRevision") ?? 0;
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
 
         var result = await SwitchSessionModelAsync(sessionId, providerId, modelId, thought, baseRevision, ws, ct)
             .ConfigureAwait(false);

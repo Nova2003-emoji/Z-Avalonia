@@ -67,7 +67,7 @@ public sealed class TrustHandlers
                 if (reviewItemIds.Count == 0)
                     throw HostRpcException.InvalidParams("reviewItemIds must be a non-empty array");
 
-                var ws = _workspace.Resolve(p);
+                var ws = _workspace.ResolveForSession(sessionId, p);
                 var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
                 var projReview = _translator.GetProjection(sessionId).HookReview as JsonObject;
 

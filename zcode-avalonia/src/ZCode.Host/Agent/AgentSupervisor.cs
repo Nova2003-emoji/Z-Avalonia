@@ -114,6 +114,8 @@ public sealed class AgentSupervisor : IAsyncDisposable
         {
             if (_slots.TryGetValue(key, out var slot) && slot.Agent.IsAlive)
                 return slot.Agent;
+            if (_options.Mode == AgentPoolMode.PerWorkspace && !string.IsNullOrWhiteSpace(workspacePath))
+                return null;
             foreach (var s in _slots.Values)
             {
                 if (s.Agent.IsAlive)

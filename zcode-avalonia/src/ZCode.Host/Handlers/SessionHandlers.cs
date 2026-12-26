@@ -140,6 +140,8 @@ public sealed class SessionHandlers
             _db.UpsertTask(upsertDoc.RootElement);
         }
 
+        _workspace.BindSession(sessionId, ws, projectId);
+        _workspace.BindSession(sessionId, ws, projectId);
         _events.EmitTaskIndex(sessionId);
 
         var result = new JsonObject
@@ -182,7 +184,9 @@ public sealed class SessionHandlers
             ?? (sessionId is not null ? $"conversation/{sessionId}" : null)
             ?? throw HostRpcException.InvalidParams("sessionId or topic is required");
 
-        var ws = _workspace.Resolve(p);
+        var ws = sessionId is not null
+            ? _workspace.ResolveForSession(sessionId, p)
+            : _workspace.Resolve(p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var extra = new JsonObject();
@@ -257,7 +261,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         long limit = Math.Clamp(HostDatabase.GetInt64(p, "limit") ?? 200, 1, 300);
@@ -344,7 +348,7 @@ public sealed class SessionHandlers
             throw HostRpcException.InvalidParams("text (string) is required");
 
         var text = textProp.GetString()!;
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var payload = new JsonObject
@@ -437,7 +441,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var payload = new JsonObject();
@@ -461,8 +465,9 @@ public sealed class SessionHandlers
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
 
+        string? boundWs = _workspace.TryGetBoundSession(sessionId, out var binding) ? binding?.WorkspacePath : null;
         bool closed = false;
-        var agent = _supervisor.Current();
+        var agent = boundWs is not null ? _supervisor.Current(boundWs) : _supervisor.Current();
         if (agent is not null)
         {
             try
@@ -490,7 +495,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
 
         var title = HostDatabase.GetTrimmedString(p, "title");
         var providerId = HostDatabase.GetTrimmedString(p, "providerId") ?? HostDatabase.GetTrimmedString(p, "provider");
@@ -579,6 +584,13 @@ public sealed class SessionHandlers
         var sub = _translator.FindSubscription(subId, sessionId)
             ?? throw HostRpcException.InvalidParams($"no active subscription for session '{sessionId}'");
 
+        var explicitWs = _workspace.ResolveExplicitWorkspace(p);
+        if (explicitWs is not null && !ZCodePaths.SamePath(sub.WorkspacePath, explicitWs))
+        {
+            throw HostRpcException.InvalidParams(
+                $"session.workspace-conflict: session '{sessionId}' is bound to '{sub.WorkspacePath}', not '{explicitWs}'. Please re-select the project.");
+        }
+
         var agent = await _supervisor.EnsureAsync(sub.WorkspacePath, ct).ConfigureAwait(false);
         var baseObj = ParseObjectProperty(p, "base");
         if (baseObj is null)
@@ -618,7 +630,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var req = new JsonObject { ["sessionId"] = sessionId };
@@ -637,7 +649,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var req = new JsonObject { ["sessionId"] = sessionId };
@@ -667,7 +679,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         var res = await agent.RequestAsync("v4/conversation/plans", new JsonObject
@@ -703,7 +715,7 @@ public sealed class SessionHandlers
             });
         }
 
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
         var res = await agent.RequestAsync("v4/conversation/backgroundBashOutput", new JsonObject
         {
@@ -734,7 +746,7 @@ public sealed class SessionHandlers
         var taskId = HostDatabase.GetTrimmedString(p, "taskId")
             ?? HostDatabase.GetTrimmedString(p, "workId")
             ?? throw HostRpcException.InvalidParams("taskId or workId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         try
@@ -870,6 +882,21 @@ public sealed class SessionHandlers
         if (string.IsNullOrWhiteSpace(childSessionId))
             throw HostRpcException.InternalError("forkAssistant ACK missing result.sessionId");
 
+        string? parentProjectId = _workspace.TryGetBoundSession(ctx.SessionId, out var parentBinding)
+            ? parentBinding?.ProjectId
+            : null;
+        var childUpsert = new JsonObject
+        {
+            ["taskId"] = childSessionId,
+            ["workspacePath"] = ctx.WorkspacePath,
+        };
+        if (parentProjectId is not null)
+            childUpsert["projectId"] = parentProjectId;
+        using (var childDoc = JsonDocument.Parse(childUpsert.ToJsonString()))
+        {
+            _db.UpsertTask(childDoc.RootElement);
+        }
+        _workspace.BindSession(childSessionId, ctx.WorkspacePath, parentProjectId);
         _events.EmitTaskIndex(childSessionId);
 
         return ModelHandlers.SerializeNode(new JsonObject
@@ -885,7 +912,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
         var req = new JsonObject
         {
@@ -987,7 +1014,8 @@ public sealed class SessionHandlers
 
         var pending = _translator.RemovePendingInteraction(interactionId);
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId") ?? pending?.SessionId;
-        var ws = pending?.WorkspacePath ?? _workspace.Resolve(p);
+        var ws = pending?.WorkspacePath
+            ?? (sessionId is not null ? _workspace.ResolveForSession(sessionId, p) : _workspace.Resolve(p));
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         JsonObject answer;
@@ -1080,7 +1108,7 @@ public sealed class SessionHandlers
     {
         var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
             ?? throw HostRpcException.InvalidParams("sessionId is required");
-        var ws = _workspace.Resolve(p);
+        var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         JsonObject? target = ParseObjectProperty(p, "target");

@@ -142,33 +142,56 @@ public sealed class RpcClient : IAsyncDisposable
 
         var effectiveTimeout = timeout ?? _options.DefaultTimeout;
         using var timeoutCts = new CancellationTokenSource(effectiveTimeout);
-        using var cancellationRegistration = ct.Register(static state =>
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token, _lifetime.Token);
+        var state = new CancellationState(this, id, ct);
+
+        using var cancellationRegistration = ct.Register(static s =>
         {
-            var ctx = (CancellationState)state!;
+            var ctx = (CancellationState)s!;
             if (ctx.Owner._pending.TryRemove(ctx.Id, out var call))
             {
-                call.Completion.TrySetException(new RpcException(
-                    RpcErrorCodes.InternalError, DomainErrorCodes.Cancelled,
-                    $"request {call.Method} was cancelled"));
+                call.Completion.TrySetCanceled(ctx.CallerToken);
             }
-        }, new CancellationState(this, id));
+        }, state);
 
-        using var timeoutRegistration = timeoutCts.Token.Register(static state =>
+        using var timeoutRegistration = timeoutCts.Token.Register(static s =>
         {
-            var ctx = (CancellationState)state!;
+            var ctx = (CancellationState)s!;
             if (ctx.Owner._pending.TryRemove(ctx.Id, out var call))
             {
                 call.Completion.TrySetException(new RpcException(
                     RpcErrorCodes.InternalError, DomainErrorCodes.Timeout,
                     $"request {call.Method} timed out", null, true));
             }
-        }, new CancellationState(this, id));
+        }, state);
 
         try
         {
-            await SendFrameAsync(ZCodeJson.SerializeToUtf8Bytes(envelope), ct).ConfigureAwait(false);
+            var frame = ZCodeJson.SerializeToUtf8Bytes(envelope);
+            if (_transport is IRequestCancellableTransport cancellable)
+            {
+                await cancellable.SendRequestAsync(id, frame, requestCts.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                await SendFrameAsync(frame, requestCts.Token).ConfigureAwait(false);
+            }
+
             var result = await pending.Completion.Task.ConfigureAwait(false);
             return result;
+        }
+        catch (OperationCanceledException) when (requestCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            if (_lifetime.IsCancellationRequested || State == RpcClientState.Closed)
+            {
+                throw new RpcException(
+                    RpcErrorCodes.InternalError, DomainErrorCodes.TransportClosed,
+                    $"request {method} failed: connection closed", null, true);
+            }
+
+            throw new RpcException(
+                RpcErrorCodes.InternalError, DomainErrorCodes.Timeout,
+                $"request {method} timed out", null, true);
         }
         finally
         {
@@ -176,7 +199,7 @@ public sealed class RpcClient : IAsyncDisposable
         }
     }
 
-    private sealed record CancellationState(RpcClient Owner, string Id);
+    private sealed record CancellationState(RpcClient Owner, string Id, CancellationToken CallerToken);
 
     public async Task<T> RequestAsync<T>(
         string method,

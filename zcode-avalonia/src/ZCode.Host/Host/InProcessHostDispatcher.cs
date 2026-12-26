@@ -200,9 +200,13 @@ public sealed class InProcessHostDispatcher
     /// <summary>
     /// Fast, allocation-light peek of the JSON-RPC <c>method</c> field for hybrid routing.
     /// </summary>
-    public static bool TryPeekMethod(ReadOnlySpan<byte> frame, out string method)
+    public static bool TryPeekMethod(ReadOnlySpan<byte> frame, out string method) =>
+        TryPeekMethodAndSessionId(frame, out method, out _);
+
+    public static bool TryPeekMethodAndSessionId(ReadOnlySpan<byte> frame, out string method, out string? sessionId)
     {
         method = string.Empty;
+        sessionId = null;
         try
         {
             var reader = new Utf8JsonReader(frame);
@@ -217,13 +221,42 @@ public sealed class InProcessHostDispatcher
                     continue;
 
                 bool isMethod = reader.ValueTextEquals("method"u8);
+                bool isParams = reader.ValueTextEquals("params"u8);
                 if (!reader.Read())
                     return false;
 
                 if (isMethod && reader.TokenType == JsonTokenType.String)
                 {
                     method = reader.GetString() ?? string.Empty;
-                    return !string.IsNullOrWhiteSpace(method);
+                    continue;
+                }
+
+                if (isParams && reader.TokenType == JsonTokenType.StartObject)
+                {
+                    int depth = reader.CurrentDepth;
+                    while (reader.Read())
+                    {
+                        if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == depth)
+                            break;
+                        if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != depth + 1)
+                            continue;
+
+                        bool isSessionId = reader.ValueTextEquals("sessionId"u8);
+                        if (!reader.Read())
+                            break;
+
+                        if (isSessionId && reader.TokenType == JsonTokenType.String)
+                        {
+                            var sid = reader.GetString();
+                            if (!string.IsNullOrWhiteSpace(sid))
+                                sessionId = sid.Trim();
+                        }
+                        else if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+                        {
+                            reader.Skip();
+                        }
+                    }
+                    continue;
                 }
 
                 if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
@@ -237,11 +270,12 @@ public sealed class InProcessHostDispatcher
             return false;
         }
 
-        return false;
+        return !string.IsNullOrWhiteSpace(method);
     }
 
     public async ValueTask<byte[]?> DispatchFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (frame.Length > DomainProtocol.MaxFrameBytes)
         {
             return WriteErrorFrame(
@@ -312,6 +346,7 @@ public sealed class InProcessHostDispatcher
 
             try
             {
+                ct.ThrowIfCancellationRequested();
                 var resultJson = await handler(parameters, ct).ConfigureAwait(false);
                 if (!hasId)
                     return null;
