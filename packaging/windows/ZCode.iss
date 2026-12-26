@@ -94,19 +94,36 @@ begin
   StringChangeEx(EscapedDir, '''', '''''', True);
 
   // Stop ONLY processes whose executable lives inside this specific install directory
-  // (plus their direct descendant processes), requesting graceful window close first.
+  // (plus their descendant processes), requesting graceful window close first.
+  // Always exclude the current PowerShell process, its entire ancestor chain (including
+  // {app}\unins000.exe and setup.exe), and unins*.exe so uninstall/upgrade never kills itself.
   // Never kills unrelated ZCode installations or official ZCode's zcode-agent.exe.
   PsScript :=
     '$root = [System.IO.Path]::GetFullPath(''' + EscapedDir + ''').TrimEnd(''\'') + ''\''; ' +
     '$all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue); ' +
-    '$roots = @($all | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase) }); ' +
+    '$byId = @{}; ' +
+    'foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }; ' +
+    '$excluded = New-Object System.Collections.Generic.HashSet[int]; ' +
+    '$cur = [int]$PID; ' +
+    'while ($cur -gt 0 -and $excluded.Add($cur)) { ' +
+    '  if ($byId.ContainsKey($cur)) { $cur = [int]$byId[$cur].ParentProcessId } else { break } ' +
+    '}; ' +
+    '$roots = @($all | Where-Object { ' +
+    '  -not $excluded.Contains([int]$_.ProcessId) -and ' +
+    '  $_.ExecutablePath -and ' +
+    '  $_.ExecutablePath.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase) -and ' +
+    '  ([System.IO.Path]::GetFileName($_.ExecutablePath) -notlike ''unins*.exe'') ' +
+    '}); ' +
     'if ($roots.Count -eq 0) { exit 0 }; ' +
     '$targets = New-Object System.Collections.Generic.HashSet[int]; ' +
     '$queue = New-Object System.Collections.Generic.Queue[int]; ' +
     'foreach ($p in $roots) { if ($targets.Add([int]$p.ProcessId)) { $queue.Enqueue([int]$p.ProcessId) } }; ' +
     'while ($queue.Count -gt 0) { ' +
-    '  $cur = $queue.Dequeue(); ' +
-    '  foreach ($c in $all) { if ([int]$c.ParentProcessId -eq $cur -and $targets.Add([int]$c.ProcessId)) { $queue.Enqueue([int]$c.ProcessId) } } ' +
+    '  $id = $queue.Dequeue(); ' +
+    '  foreach ($c in $all) { ' +
+    '    $cid = [int]$c.ProcessId; ' +
+    '    if ([int]$c.ParentProcessId -eq $id -and -not $excluded.Contains($cid) -and $targets.Add($cid)) { $queue.Enqueue($cid) } ' +
+    '  } ' +
     '}; ' +
     'foreach ($id in $targets) { ' +
     '  $proc = Get-Process -Id $id -ErrorAction SilentlyContinue; ' +
