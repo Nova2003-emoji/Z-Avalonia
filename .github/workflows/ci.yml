@@ -1,34 +1,44 @@
 name: CI
 
-# Manual-only: this is a private repo, so hosted-runner minutes are billed.
-# Trigger from the Actions tab instead of running on every push/PR.
-#
-# Every run must say what changed. The value becomes the run title
-# ("CI · <change>") so the Actions list is readable without opening logs.
-run-name: CI · ${{ inputs.change }}
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && inputs.change != ''
+      && format('CI · {0}', inputs.change)
+      || format('CI · {0}', github.ref_name) }}
+
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "LICENSE"
+      - "NOTICE"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "LICENSE"
+      - "NOTICE"
   workflow_dispatch:
     inputs:
       change:
-        description: "本次改动的具体内容（必填，例：0.4.16 修复 xxx 并重新打包）"
-        required: true
+        description: "Optional description of this manual CI run"
+        required: false
+        default: ""
         type: string
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  avalonia:
-    name: avalonia (${{ matrix.os }})
+  test:
+    name: Build, Audit & Test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: zcode-avalonia
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -36,5 +46,66 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: dotnet test ZCode.sln
-        run: dotnet test ZCode.sln -c Release
+      - name: Restore & audit NuGet vulnerabilities
+        shell: pwsh
+        run: ./scripts/audit-nuget.ps1
+
+      - name: Build solution (zero warnings)
+        working-directory: zcode-avalonia
+        run: dotnet build ZCode.sln -c Release --no-restore -p:TreatWarningsAsErrors=true
+
+      - name: Run unit, host, and headless GUI tests
+        working-directory: zcode-avalonia
+        run: dotnet test ZCode.sln -c Release --no-build --logger "console;verbosity=normal"
+
+  aot-publish:
+    name: NativeAOT Publish (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            exe: ZCode.App
+            sqlite: libe_sqlite3.so
+          - os: windows-latest
+            rid: win-x64
+            exe: ZCode.App.exe
+            sqlite: e_sqlite3.dll
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install NativeAOT native toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      - name: Publish ZCode.App with NativeAOT (zero warnings)
+        working-directory: zcode-avalonia
+        run: >-
+          dotnet publish src/ZCode.App/ZCode.App.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          -p:PublishAot=true
+          -p:StripSymbols=true
+          -p:TreatWarningsAsErrors=true
+          -o ./artifacts/aot-${{ matrix.rid }}
+
+      - name: Verify published output
+        shell: pwsh
+        working-directory: zcode-avalonia
+        run: |
+          $outDir = Join-Path "artifacts" "aot-${{ matrix.rid }}"
+          $exePath = Join-Path $outDir "${{ matrix.exe }}"
+          $sqlitePath = Join-Path $outDir "${{ matrix.sqlite }}"
+          if (-not (Test-Path -LiteralPath $exePath)) { throw "Missing published executable: $exePath" }
+          if (-not (Test-Path -LiteralPath $sqlitePath)) { throw "Missing SQLite native library: $sqlitePath" }
+          $legacyHostd = Get-ChildItem -Path $outDir -Filter "zcode-hostd*" -ErrorAction SilentlyContinue
+          if ($legacyHostd) { throw "Unexpected legacy hostd binary found: $($legacyHostd.Name -join ', ')" }
+          $sizeMb = [math]::Round((Get-Item -LiteralPath $exePath).Length / 1MB, 2)
+          Write-Host "[verify] OK: ${{ matrix.exe }} ($sizeMb MB) + ${{ matrix.sqlite }} (0 legacy hostd)"

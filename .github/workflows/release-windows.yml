@@ -44,6 +44,10 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Audit NuGet vulnerabilities
+        shell: pwsh
+        run: ./scripts/audit-nuget.ps1
+
       - name: Build Windows installers (Inno Setup)
         shell: pwsh
         run: |
