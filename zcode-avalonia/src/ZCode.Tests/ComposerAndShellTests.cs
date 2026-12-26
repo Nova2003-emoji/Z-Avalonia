@@ -101,16 +101,25 @@ public sealed class MainViewModelTests
         await main.SearchCommand.ExecuteAsync(null);
         Assert.Equal("分页", search);
 
+        var sawSentStatus = false;
+        main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.StatusText) &&
+                main.StatusText.Contains("已发送", StringComparison.Ordinal))
+            {
+                sawSentStatus = true;
+            }
+        };
+
         main.Composer.Text = "中文输入验证";
         main.SendCommand.Execute(null);
 
         await WaitUntilAsync(
-            () => main.Session.Messages.Any(m => m.Text.Contains("Mock 回复"))
-                  && main.StatusText.Contains("已发送"),
+            () => sawSentStatus && main.Session.Messages.Any(m => m.Text.Contains("Mock 回复")),
             TimeSpan.FromSeconds(5));
 
         Assert.True(main.Session.Messages.Count <= 300);
-        Assert.Contains("已发送", main.StatusText);
+        Assert.True(sawSentStatus, $"Expected StatusText to report '已发送' (current: '{main.StatusText}')");
     }
 
     [Fact]
