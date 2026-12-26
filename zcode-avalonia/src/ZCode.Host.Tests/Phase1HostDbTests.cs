@@ -250,4 +250,16 @@ public sealed class Phase1HostDbTests : IDisposable
             Assert.DoesNotContain(_tempHome, exportContent);
         }
     }
+
+    [Fact]
+    public void Runtime_Sqlite_Version_Is_Patched_At_Least_3_50_2()
+    {
+        using var conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT sqlite_version()";
+        var raw = (string)cmd.ExecuteScalar()!;
+        Assert.True(Version.TryParse(raw, out var version), $"Unparseable sqlite_version(): {raw}");
+        Assert.True(version >= new Version(3, 50, 2), $"Expected SQLite >= 3.50.2, got {raw}");
+    }
 }

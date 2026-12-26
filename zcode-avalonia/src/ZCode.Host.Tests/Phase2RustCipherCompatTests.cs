@@ -55,12 +55,13 @@ public sealed class Phase2RustCipherCompatTests : IDisposable
         return new RpcClient(new StdioHostTransport(spec, NullRpcLogger.Instance));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Bidirectional_RustSealDotnetDecrypt_And_DotnetSealRustDecrypt()
     {
         var hostdBin = Environment.GetEnvironmentVariable("ZCODE_HOSTD_COMPAT_BIN");
-        if (string.IsNullOrWhiteSpace(hostdBin) || !File.Exists(hostdBin))
-            return;
+        Skip.If(
+            string.IsNullOrWhiteSpace(hostdBin) || !File.Exists(hostdBin),
+            "Set ZCODE_HOSTD_COMPAT_BIN to run legacy Rust hostd compatibility tests.");
 
         const string rustSecretValue = "compat-rust-sealed-token-2026";
         const string dotnetSecretValue = "compat-dotnet-sealed-token-2026";

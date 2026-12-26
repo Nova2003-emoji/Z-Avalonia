@@ -70,7 +70,7 @@ public partial class MainWindow : Window
 
         try
         {
-            await _viewModel.InitializeCommand.ExecuteAsync(null);
+            await _viewModel.EnsureInitializedAsync();
         }
         catch (Exception ex)
         {

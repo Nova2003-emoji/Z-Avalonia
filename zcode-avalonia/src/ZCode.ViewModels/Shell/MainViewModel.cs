@@ -1197,8 +1197,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string shortcut, string keywords, Func<Task> invoke) =>
         new(title, subtitle, group, shortcut, keywords, invoke);
 
+    private Task? _initTask;
+
+    /// <summary>
+    /// Idempotent initialization gate: concurrent callers (e.g. <c>MainWindow.OnOpened</c> and
+    /// <c>GuiTestHarness.CreateAsync</c>) await the exact same in-flight task rather than returning
+    /// early while <see cref="IsBusy"/> is true.
+    /// </summary>
+    public Task EnsureInitializedAsync()
+    {
+        if (_initTask is { IsCompleted: false } inFlight)
+            return inFlight;
+
+        if (_initTask is { IsCompletedSuccessfully: true } done && IsConnected)
+            return done;
+
+        _initTask = InitializeCoreAsync();
+        return _initTask;
+    }
+
     [RelayCommand]
-    private async Task InitializeAsync()
+    private Task InitializeAsync() => EnsureInitializedAsync();
+
+    private async Task InitializeCoreAsync()
     {
         if (IsBusy) return;
 

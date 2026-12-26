@@ -97,6 +97,120 @@ public sealed class TranscriptDocumentTests
         Assert.Equal(850, document.WindowStart);
         Assert.Equal(1150, document.WindowEnd);
         Assert.Equal(50, document.TrimmedFromHead);
+        Assert.True(document.HasMoreBefore);
+    }
+
+    [Theory]
+    [InlineData(299, 299, 0, false)]
+    [InlineData(300, 300, 0, false)]
+    [InlineData(301, 300, 1, true)]
+    [InlineData(500, 300, 200, true)]
+    public void Reset_trims_to_tail_resident_cap_and_sets_has_more(int count, int expectedResident, int expectedTrimmed, bool expectedHasMore)
+    {
+        var document = new TranscriptDocument(maxResidentRows: 300);
+        document.Reset(Rows(0, count), 0, count, hasMoreBefore: false);
+
+        Assert.Equal(expectedResident, document.ResidentCount);
+        Assert.Equal(expectedTrimmed, document.TrimmedFromHead);
+        Assert.Equal(expectedHasMore, document.HasMoreBefore);
+        Assert.Equal(expectedTrimmed, document.WindowStart);
+        Assert.Equal(count, document.WindowEnd);
+        Assert.Equal(count, document.TotalRows);
+
+        var snapshot = document.Snapshot();
+        Assert.Equal($"p{count - 1}", snapshot[^1].PartId);
+        Assert.Equal($"p{expectedTrimmed}", snapshot[0].PartId);
+    }
+
+    [Fact]
+    public void Reset_deduplicates_keeping_latest_occurrence_in_order()
+    {
+        var document = new TranscriptDocument(maxResidentRows: 300);
+        document.Reset(
+        [
+            new TranscriptMessage("p1", TranscriptRole.User, "old", DateTimeOffset.UnixEpoch),
+            new TranscriptMessage("p2", TranscriptRole.Assistant, "middle", DateTimeOffset.UnixEpoch.AddSeconds(1)),
+            new TranscriptMessage("p1", TranscriptRole.User, "latest", DateTimeOffset.UnixEpoch.AddSeconds(2)),
+        ], 0, 3, hasMoreBefore: false);
+
+        Assert.Equal(2, document.ResidentCount);
+        var snap = document.Snapshot();
+        Assert.Equal("p1", snap[0].PartId);
+        Assert.Equal("latest", snap[0].Text);
+        Assert.Equal("p2", snap[1].PartId);
+        Assert.False(document.HasMoreBefore);
+    }
+
+    [Fact]
+    public void Live_append_200_plus_101_flips_has_more_before_to_true()
+    {
+        var document = new TranscriptDocument(maxResidentRows: 300);
+        document.Reset(Rows(0, 200), 0, 200, hasMoreBefore: false);
+        Assert.False(document.HasMoreBefore);
+
+        for (int i = 0; i < 101; i++)
+        {
+            var msg = new TranscriptMessage($"live_{i}", TranscriptRole.Assistant, $"msg {i}", DateTimeOffset.UtcNow);
+            Assert.True(document.UpsertRow(msg, rowId: 200 + i));
+        }
+
+        Assert.Equal(300, document.ResidentCount);
+        Assert.Equal(1, document.TrimmedFromHead);
+        Assert.True(document.HasMoreBefore);
+        Assert.Equal(1, document.WindowStart);
+        Assert.Equal(301, document.TotalRows);
+    }
+
+    [Fact]
+    public void Non_contiguous_row_ids_advance_first_loaded_row_id_on_trim()
+    {
+        var document = new TranscriptDocument(maxResidentRows: 3);
+        document.Reset([], 0, 0, hasMoreBefore: false);
+
+        // Simulate gaps caused by hidden separators / tool rows.
+        document.UpsertRow(new TranscriptMessage("u1", TranscriptRole.User, "hi", DateTimeOffset.UtcNow), rowId: 10);
+        document.UpsertRow(new TranscriptMessage("t1", TranscriptRole.Tool, "ok", DateTimeOffset.UtcNow, "shell"), rowId: 15);
+        document.UpsertRow(new TranscriptMessage("a1", TranscriptRole.Assistant, "done", DateTimeOffset.UtcNow), rowId: 22);
+        Assert.Equal(10, document.FirstLoadedRowId);
+        Assert.False(document.HasMoreBefore);
+
+        document.UpsertRow(new TranscriptMessage("u2", TranscriptRole.User, "next", DateTimeOffset.UtcNow), rowId: 30);
+        Assert.Equal(3, document.ResidentCount);
+        Assert.True(document.HasMoreBefore);
+        Assert.Equal(15, document.FirstLoadedRowId);
+        Assert.Equal(15, document.WindowStart);
+    }
+
+    [Fact]
+    public void Single_turn_session_keeps_has_more_before_false()
+    {
+        var document = new TranscriptDocument(maxResidentRows: 300);
+        document.Reset(Rows(0, 2), 0, 2, hasMoreBefore: false);
+
+        Assert.Equal(2, document.ResidentCount);
+        Assert.Equal(0, document.TrimmedFromHead);
+        Assert.False(document.HasMoreBefore);
+    }
+
+    [Fact]
+    public void Prepend_older_followed_by_live_append_stays_bounded_and_preserves_paging()
+    {
+        var document = new TranscriptDocument(maxResidentRows: 300);
+        document.Reset(Rows(200, 200), 200, 400, hasMoreBefore: true);
+
+        Assert.True(document.PrependOlder(Rows(100, 100), 100, hasMoreBefore: true));
+        Assert.Equal(300, document.ResidentCount);
+        Assert.Equal(100, document.WindowStart);
+
+        for (int i = 0; i < 5; i++)
+        {
+            var msg = new TranscriptMessage($"tail_{i}", TranscriptRole.Assistant, $"t{i}", DateTimeOffset.UtcNow);
+            document.UpsertRow(msg, rowId: 400 + i);
+        }
+
+        Assert.Equal(300, document.ResidentCount);
+        Assert.True(document.HasMoreBefore);
+        Assert.Equal(105, document.WindowStart);
     }
 
     [Fact]

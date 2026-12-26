@@ -138,11 +138,23 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         await CallAsync("git.unstage", new JsonObject { ["paths"] = new JsonArray((JsonNode)JsonValue.Create("hello.txt")!) });
         var st3 = (await CallAsync("git.status")).AsObject();
         Assert.Equal("untracked", st3["changes"]![0]!["section"]!.GetValue<string>());
+        Assert.Equal("line1\nline2\n", await File.ReadAllTextAsync(Path.Combine(_tempWorkspace, "hello.txt")));
 
         await CallAsync("git.stage", new JsonObject { ["paths"] = new JsonArray((JsonNode)JsonValue.Create("hello.txt")!) });
         var commitRes = (await CallAsync("git.commit", new JsonObject { ["message"] = "feat: initial hello" })).AsObject();
         Assert.False(string.IsNullOrWhiteSpace(commitRes["commitHash"]!.GetValue<string>()));
         Assert.False(commitRes["status"]!["isDirty"]!.GetValue<bool>());
+
+        // Post-initial-commit stage -> unstage preserves working tree content
+        await File.WriteAllTextAsync(Path.Combine(_tempWorkspace, "second.txt"), "alpha\nbeta\n");
+        await CallAsync("git.stage", new JsonObject { ["paths"] = new JsonArray((JsonNode)JsonValue.Create("second.txt")!) });
+        var stPostStage = (await CallAsync("git.status")).AsObject();
+        Assert.Contains(stPostStage["changes"]!.AsArray(), c => c!["repoRelativePath"]!.GetValue<string>() == "second.txt" && c["section"]!.GetValue<string>() == "staged");
+        await CallAsync("git.unstage", new JsonObject { ["paths"] = new JsonArray((JsonNode)JsonValue.Create("second.txt")!) });
+        var stPostUnstage = (await CallAsync("git.status")).AsObject();
+        Assert.Contains(stPostUnstage["changes"]!.AsArray(), c => c!["repoRelativePath"]!.GetValue<string>() == "second.txt" && c["section"]!.GetValue<string>() == "untracked");
+        Assert.Equal("alpha\nbeta\n", await File.ReadAllTextAsync(Path.Combine(_tempWorkspace, "second.txt")));
+        File.Delete(Path.Combine(_tempWorkspace, "second.txt"));
 
         // Branches
         var brRes = (await CallAsync("git.branches")).AsObject();

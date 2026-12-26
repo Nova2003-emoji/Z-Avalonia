@@ -20,6 +20,7 @@ public sealed class TranscriptDocument
         public string? TurnId { get; set; }
         public string? Kind { get; set; }
         public bool IsStreaming { get; set; }
+        public int? RowId { get; set; }
     }
 
     private readonly List<Row> _rows = [];
@@ -48,22 +49,48 @@ public sealed class TranscriptDocument
     /// <summary>Rows dropped from the tail after paging up (window slid backwards).</summary>
     public int TrimmedFromTail { get; private set; }
 
+    /// <summary>First resident row id when known, otherwise <see cref="WindowStart"/>.</summary>
+    public int FirstLoadedRowId => _rows.Count > 0 && _rows[0].RowId is { } id ? id : WindowStart;
+
     public void Reset(IEnumerable<TranscriptMessage> messages, int windowStart, int totalRows, bool hasMoreBefore)
     {
         _rows.Clear();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var indexByPartId = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var message in messages)
         {
-            // Pages and live rows can overlap (agent row ids are absolute but separators are not
-            // rendered), so the window is idempotent by partId.
-            if (!seen.Add(message.PartId)) continue;
-            _rows.Add(CreateRow(message));
+            if (string.IsNullOrEmpty(message.PartId)) continue;
+            var row = CreateRow(message);
+            // Pages and live rows can overlap; dedupe by partId keeping the latest occurrence in order.
+            if (indexByPartId.TryGetValue(message.PartId, out var existingIndex))
+            {
+                _rows[existingIndex] = row;
+            }
+            else
+            {
+                indexByPartId[message.PartId] = _rows.Count;
+                _rows.Add(row);
+            }
         }
 
-        WindowStart = Math.Max(0, windowStart);
+        var safeStart = Math.Max(0, windowStart);
+        var dropped = _rows.Count - MaxResidentRows;
+        if (dropped > 0)
+        {
+            _rows.RemoveRange(0, dropped);
+            TrimmedFromHead = dropped;
+            WindowStart = _rows.Count > 0 && _rows[0].RowId is { } firstId
+                ? Math.Max(0, firstId)
+                : safeStart + dropped;
+            HasMoreBefore = true;
+        }
+        else
+        {
+            TrimmedFromHead = 0;
+            WindowStart = safeStart;
+            HasMoreBefore = hasMoreBefore;
+        }
+
         TotalRows = Math.Max(totalRows, WindowEnd);
-        HasMoreBefore = hasMoreBefore;
-        TrimmedFromHead = 0;
         TrimmedFromTail = 0;
     }
 
@@ -98,7 +125,7 @@ public sealed class TranscriptDocument
     /// Apply a whole-row state from <c>row.appended</c> / <c>row.upserted</c>. The row text is
     /// authoritative (never a delta), so an upsert replaces rather than appends.
     /// </summary>
-    public bool UpsertRow(TranscriptMessage message)
+    public bool UpsertRow(TranscriptMessage message, int? rowId = null)
     {
         if (string.IsNullOrEmpty(message.PartId)) return false;
 
@@ -112,13 +139,16 @@ public sealed class TranscriptDocument
             }
 
             existing.IsStreaming = message.IsStreaming;
+            if (rowId.HasValue) existing.RowId = rowId.Value;
             if (!string.IsNullOrEmpty(message.Kind)) existing.Kind = message.Kind;
             if (!string.IsNullOrEmpty(message.TurnId)) existing.TurnId = message.TurnId;
             if (!string.IsNullOrEmpty(message.ToolName)) existing.ToolName = message.ToolName;
             return true;
         }
 
-        _rows.Add(CreateRow(message));
+        var row = CreateRow(message);
+        row.RowId = rowId;
+        _rows.Add(row);
         EnsureTailWindow();
         TotalRows = Math.Max(TotalRows, WindowEnd);
         return true;
@@ -295,11 +325,19 @@ public sealed class TranscriptDocument
     /// <summary>Keep the tail: live rows evict from the head when the resident cap is reached.</summary>
     private void EnsureTailWindow()
     {
-        while (_rows.Count > MaxResidentRows)
+        int dropped = _rows.Count - MaxResidentRows;
+        if (dropped <= 0) return;
+
+        _rows.RemoveRange(0, dropped);
+        TrimmedFromHead += dropped;
+        HasMoreBefore = true;
+        if (_rows.Count > 0 && _rows[0].RowId is { } firstId)
         {
-            _rows.RemoveAt(0);
-            WindowStart++;
-            TrimmedFromHead++;
+            WindowStart = Math.Max(0, firstId);
+        }
+        else
+        {
+            WindowStart += dropped;
         }
     }
 

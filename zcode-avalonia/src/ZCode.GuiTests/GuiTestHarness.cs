@@ -191,7 +191,7 @@ public sealed class GuiTestHarness : IAsyncDisposable
 
         if (initialize)
         {
-            await vm.InitializeCommand.ExecuteAsync(null);
+            await vm.EnsureInitializedAsync();
             PumpUi();
         }
 

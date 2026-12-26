@@ -628,22 +628,36 @@ public sealed class GitEngine
     {
         var repo = await RequireRepoAsync(workspacePath, ct).ConfigureAwait(false);
         var specs = NormalizePathspecs(workspacePath, repo.RepoRoot, paths);
-        List<string> args = ["restore", "--staged", "--"];
-        args.AddRange(specs);
-        var res = await RunGitAsync(repo.RepoRoot, args, DefaultTimeoutMs, 64 * 1024, null, ct).ConfigureAwait(false);
-        if (res.ExitCode != 0)
+
+        var headCheck = await RunGitAsync(repo.RepoRoot, ["rev-parse", "--verify", "--quiet", "HEAD"], DefaultTimeoutMs, 64 * 1024, null, ct).ConfigureAwait(false);
+        if (headCheck.ExitCode == 0)
         {
-            if (res.Stderr.Contains("could not resolve HEAD", StringComparison.OrdinalIgnoreCase))
-            {
-                List<string> rmArgs = ["rm", "--cached", "--"];
-                rmArgs.AddRange(specs);
-                var rmRes = await RunGitAsync(repo.RepoRoot, rmArgs, DefaultTimeoutMs, 64 * 1024, null, ct).ConfigureAwait(false);
-                if (rmRes.ExitCode == 0)
-                    return;
-                throw GitFailed(string.IsNullOrWhiteSpace(rmRes.Stderr) ? "git rm --cached failed" : rmRes.Stderr.Trim());
-            }
-            throw GitFailed(string.IsNullOrWhiteSpace(res.Stderr) ? "git restore --staged failed" : res.Stderr.Trim());
+            List<string> resetArgs = ["reset", "HEAD", "--"];
+            resetArgs.AddRange(specs);
+            var resetRes = await RunGitAsync(repo.RepoRoot, resetArgs, DefaultTimeoutMs, 64 * 1024, null, ct).ConfigureAwait(false);
+            if (resetRes.ExitCode == 0)
+                return;
+            throw GitFailed(string.IsNullOrWhiteSpace(resetRes.Stderr) ? "git reset HEAD failed" : resetRes.Stderr.Trim());
         }
+
+        // Verify HEAD is an unborn branch (initial repo with no commits yet) rather than a corrupt repo or I/O error.
+        var symCheck = await RunGitAsync(repo.RepoRoot, ["symbolic-ref", "--quiet", "HEAD"], DefaultTimeoutMs, 64 * 1024, null, ct).ConfigureAwait(false);
+        if (symCheck.ExitCode != 0)
+        {
+            var err = !string.IsNullOrWhiteSpace(headCheck.Stderr)
+                ? headCheck.Stderr.Trim()
+                : !string.IsNullOrWhiteSpace(symCheck.Stderr)
+                    ? symCheck.Stderr.Trim()
+                    : "git rev-parse HEAD failed";
+            throw GitFailed(err);
+        }
+
+        List<string> rmArgs = ["rm", "--cached", "--"];
+        rmArgs.AddRange(specs);
+        var rmRes = await RunGitAsync(repo.RepoRoot, rmArgs, DefaultTimeoutMs, 64 * 1024, null, ct).ConfigureAwait(false);
+        if (rmRes.ExitCode == 0)
+            return;
+        throw GitFailed(string.IsNullOrWhiteSpace(rmRes.Stderr) ? "git rm --cached failed" : rmRes.Stderr.Trim());
     }
 
     public async Task DiscardPathsAsync(string workspacePath, IReadOnlyList<string> paths, bool staged, CancellationToken ct)

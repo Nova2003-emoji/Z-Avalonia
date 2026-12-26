@@ -54,12 +54,13 @@ public sealed class Phase1RustCompatTests : IDisposable
         return new RpcClient(transport);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Bidirectional_RustWriteDotnetRead_And_DotnetWriteRustRead()
     {
         var hostdBin = Environment.GetEnvironmentVariable("ZCODE_HOSTD_COMPAT_BIN");
-        if (string.IsNullOrWhiteSpace(hostdBin) || !File.Exists(hostdBin))
-            return; // Opt-in when compiled zcode-hostd is provided by the test runner.
+        Skip.If(
+            string.IsNullOrWhiteSpace(hostdBin) || !File.Exists(hostdBin),
+            "Set ZCODE_HOSTD_COMPAT_BIN to run legacy Rust hostd compatibility tests.");
 
         string rustProjectId;
         string rustGroupId;

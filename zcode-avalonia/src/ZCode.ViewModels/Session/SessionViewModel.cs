@@ -524,7 +524,8 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             row.TurnId,
             row.Kind);
 
-        if (!_document.UpsertRow(message)) return;
+        int? rowId = row.RowId > 0 ? (int)Math.Min(row.RowId, int.MaxValue) : null;
+        if (!_document.UpsertRow(message, rowId)) return;
 
         if (rowStreaming)
         {
