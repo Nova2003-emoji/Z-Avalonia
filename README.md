@@ -12,6 +12,7 @@
   <a href="#windows-安装">Windows 安装</a> ·
   <a href="#体验演示">体验演示</a> ·
   <a href="#连接-agent">连接 Agent</a> ·
+  <a href="#性能基线">性能基线</a> ·
   <a href="#构建与测试">构建与测试</a> ·
   <a href="https://github.com/Nova2003-emoji/Z-Avalonia/issues">反馈问题</a>
 </p>
@@ -19,6 +20,10 @@
 ZCode Avalonia 是面向 [ZCode](https://github.com/zai-org/ZCode) 的第三方桌面客户端，使用 **.NET 10** 和 **Avalonia 12** 构建。客户端按项目组织会话，你可以从一条回复跳到文件差异，打开内置终端跑测试，再带着结果继续对话。
 
 桌面界面和 C# 宿主在同一进程中运行，按需启动独立的 ZCode Agent。默认构建无需 Rust 工具链，发布时可选择 NativeAOT。
+
+| 浅色主题 | 深色主题 |
+| :---: | :---: |
+| ![浅色主题界面](assets/screenshots/main-light.png) | ![深色主题界面](assets/screenshots/main-dark.png) |
 
 ## Windows 安装
 
@@ -93,6 +98,33 @@ dotnet run --project src/ZCode.App -c Release
 | 观察用量 | 查看首字延迟、生成速度和上下文占用，按模型或项目分析用量，导出 CSV 或 JSON。费用为估算值 |
 
 按 **Ctrl + K** 打开命令面板，**Ctrl + B** 切换侧栏，**Ctrl + Shift + L** 切换明暗主题。
+
+## 性能基线
+
+以下数据由仓库内置的可复现基线脚本 [perf-baseline.mjs](zcode-avalonia/tools/e2e/perf-baseline.mjs) 对同提交（`15a73f0`）的 **NativeAOT** 产物重复采样测得，进程树采样从 `ZCode.App` PID 遍历全部后代进程。
+
+- **Linux x64**：20 核 CPU / 15.3 GB RAM，内存口径为 `/proc/<pid>/smaps_rollup` 的 **PSS**（无则回退 `VmRSS`），`N = 5`（多工作区 `N = 3`）。
+- **Windows 11 x64**：20 核 CPU / 31.8 GB RAM，内存口径为 `Win32_Process.PrivatePageCount`（私有提交/私有工作集），`N = 3`（多工作区 `N = 2`，含随包 `zcode-agent.exe`）。
+
+| 场景与指标 | Linux NativeAOT (p50 / p95) | Windows NativeAOT (p50 / p95) |
+| --- | ---: | ---: |
+| **冷启动首帧** (`first-frame`) | 200 ms / 200 ms | 374 ms / 391 ms |
+| **空闲 UI 内存**（客户端 + 进程内宿主） | 194.8 MB / 195.1 MB | 211.5 MB / 212.3 MB |
+| **1,000 行历史 + 流式 UI 刷帧** | 0.22 ms / 0.23 ms | 0.19 ms / 0.22 ms |
+| **流式后常驻行数**（滑动窗口上限 300） | 300 / 300 | 300 / 300 |
+| **连续 50 次会话切换耗时** | 20.6 ms / 39.3 ms | 11.2 ms / 22.8 ms |
+| **50 次切换后活跃订阅 / 行映射缓存** | 1 → 1 / 200 → 200 | 1 → 1 / 200 → 200 |
+| **多工作区空闲回收** (`idleTtl = 3s`) | 2.27 s / 2.27 s | 2.84 s / 3.16 s |
+| **退出后残留子进程**（含 Agent 整树） | 0 / 0 | 0 / 0 |
+
+> 注：在 Windows 实机加载随包 `zcode-agent.exe` 时，外部 Agent 自身会按需拉起其内置插件/MCP 子进程（整树内存约 1.4–2.5 GB），在空闲回收或退出客户端后由 Windows Job Object 完整回收，退出残留始终为 `0`。
+
+可在发布 NativeAOT 二进制后自行复测：
+
+```sh
+cd zcode-avalonia
+node tools/e2e/perf-baseline.mjs --app artifacts/linux-aot/ZCode.App --runs 5 --build-mode nativeaot
+```
 
 ## 构建与测试
 
