@@ -94,6 +94,7 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "user.email", "test@zcode.local"])).ExitCode);
         Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "user.name", "ZCode Test"])).ExitCode);
         Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "commit.gpgsign", "false"])).ExitCode);
+        Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "core.autocrlf", "false"])).ExitCode);
     }
 
     // =========================================================================
@@ -374,7 +375,7 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         var wr = (await CallAsync("pty.write", new JsonObject
         {
             ["ptyId"] = ptyId,
-            ["data"] = "echo ZCODE_PTY_MARKER_12345\n",
+            ["data"] = "echo ZCODE_PTY_MARKER_12345" + (OperatingSystem.IsWindows() ? "\r" : "\n"),
         })).AsObject();
         Assert.True(wr["ok"]!.GetValue<bool>());
         Assert.True(wr["bytes"]!.GetValue<int>() > 0);

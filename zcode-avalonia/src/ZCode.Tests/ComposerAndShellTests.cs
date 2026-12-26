@@ -104,7 +104,9 @@ public sealed class MainViewModelTests
         main.Composer.Text = "中文输入验证";
         main.SendCommand.Execute(null);
 
-        await WaitUntilAsync(() => main.Session.Messages.Any(m => m.Text.Contains("Mock 回复")),
+        await WaitUntilAsync(
+            () => main.Session.Messages.Any(m => m.Text.Contains("Mock 回复"))
+                && main.StatusText.Contains("已发送", StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
 
         Assert.True(main.Session.Messages.Count <= 300);
