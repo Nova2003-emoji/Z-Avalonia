@@ -1,62 +1,146 @@
-# ZCode Avalonia
+<p align="center">
+  <img src="zcode-avalonia/src/ZCode.App/Assets/icon.png" width="84" height="84" alt="">
+</p>
 
-基于 **.NET 10 NativeAOT + Avalonia 12** 构建的轻量级、低内存 **ZCode 桌面客户端**。
+<h1 align="center">ZCode Avalonia</h1>
 
-后端宿主已全面迁移至进程内纯 C# 实现（`ZCode.Host`），默认运行时、CI 与 Windows 安装包均不再依赖 Rust 工具链，只需 `.NET 10 SDK` 即可完成构建、测试与发布。
+<p align="center">
+  在一个原生桌面窗口里与 ZCode Agent 对话、审阅代码改动、运行终端命令。
+</p>
 
-## 核心特性
+<p align="center">
+  <a href="#windows-安装">Windows 安装</a> ·
+  <a href="#体验演示">体验演示</a> ·
+  <a href="#连接-agent">连接 Agent</a> ·
+  <a href="#构建与测试">构建与测试</a> ·
+  <a href="https://github.com/Nova2003-emoji/Z-Avalonia/issues">反馈问题</a>
+</p>
 
-- **纯 .NET 10 进程内宿主（`ZCode.Host`）**
-  - 内置 SQLite 宿主库（`Microsoft.Data.Sqlite`，兼容官方 `~/.zcode` 数据目录）、本地凭据加密容器与 OAuth 兼容层、Agent 生命周期管理（多工作区懒启动与空闲回收）、CAS 并发重试（`baseRevision`）、Git / Worktree、文件系统与监听、跨平台 PTY 终端（Windows ConPTY / Unix PTY）以及 SSH 远端主机管理。
-  - 直接与 ZCode Agent（打包内置 `agent/zcode-agent.exe` 或本机官方安装 `zcode.cjs`）通信，无额外守护进程中转。
-- **实时流式对话与生命周期**
-  - 首字 0ms 直刷 + 33ms 合并渲染，`reasoning`（思考过程）与 `assistantText`（正文回复）严格分离，支持滑动窗口（常驻 ≤300 行）与向上历史分页。
-- **商业级原生 UI（明/暗双主题）**
-  - **1:1 左侧栏**：项目 → 嵌套会话折叠树、置顶/时间线/未读切换、历史前进后退、面板平滑过渡动画。
-  - **独立主工作区视图**（左栏常驻）：
-    - **扩展中心**：`插件 / MCP / 技能` 零位移标签切换、`已安装 / 内置` 分组管理与插件市场浏览。
-    - **自动化**：定时任务卡片网格与 Off-Peak 队列管理。
-    - **上下文洞察**：多维用量 KPI、模型/会话/项目/工具拆解、7 日趋势与 CSV/JSON 导出。
-  - **窗内嵌入式设置**（打开时自动隐藏左栏）：1:1 Master-Detail **模型设置** 卡片（黑底胶囊 `ToggleSwitch`、`API Key` 内嵌显示切换、每模型上下文/视觉徽章与行内测试/编辑/删除/开关）、重构后的 **MCP 服务器**，以及全局统一的输入框/下拉框/细滚动条主题。
-- **原生状态栏与轮次指标**：实时展示 `tok/s`、`TTFT`、上下文占比环与费用估算。
+ZCode Avalonia 是面向 [ZCode](https://github.com/zai-org/ZCode) 的第三方桌面客户端，使用 **.NET 10** 和 **Avalonia 12** 构建。客户端按项目组织会话，你可以从一条回复跳到文件差异，打开内置终端跑测试，再带着结果继续对话。
 
-## 目录结构
+桌面界面和 C# 宿主在同一进程中运行，按需启动独立的 ZCode Agent。默认构建无需 Rust 工具链，发布时可选择 NativeAOT。
 
-- `zcode-avalonia/` — **.NET 10 + Avalonia 12.2.2 + TKCode.Arc** 客户端与进程内宿主源码（含 `ZCode.App`、`ZCode.Host`、`ZCode.Controls`、`ZCode.ViewModels`、`ZCode.Services`、`ZCode.Rpc`、`ZCode.Domain`、`ZCode.Tests`、`ZCode.Host.Tests`、`ZCode.GuiTests`）。详见 [`zcode-avalonia/README.md`](zcode-avalonia/README.md)。
-- `packaging/` & `scripts/package-windows.ps1` — Windows x64 Inno Setup 安装包（Full / Slim 变体）打包脚本与配置。
-- `.github/workflows/` — 纯 `.NET 10` CI（`ci.yml`）与 Windows 安装包构建工作流（`release-windows.yml`）。
-- `zcode-gui-rs/` — 历史 Rust 后端参考源码（默认已不再编译或打包）。
-- `vendor/zcode-renderer/` — 上游官方 ZCode 渲染器源码参考（Apache-2.0，不参与 Avalonia 客户端构建）。
+## Windows 安装
 
-## 快速构建与测试
+在 [Windows 构建记录](https://github.com/Nova2003-emoji/Z-Avalonia/actions/workflows/release-windows.yml) 中选择一次成功的构建，核对版本和提交，在页面底部的 **Artifacts** 下载仍在保留期内的安装包压缩文件。下载需要登录 GitHub。解压后，按需选择其中的 x64 安装程序。
 
-需要 **.NET 10 SDK**：
+| 版本 | 包含的组件 | 适合谁 |
+| --- | --- | --- |
+| **Full** | 桌面客户端和 `agent/zcode-agent.exe` | 第一次使用，或希望直接使用随包提供的 Agent |
+| **Slim** | 桌面客户端 | 已安装 ZCode，或准备自行指定 Agent 路径 |
 
-```bash
-cd zcode-avalonia
+构建产物保留 14 天。如果没有可下载的版本，可以[从源码运行](#体验演示)或[自行打包](#生成-windows-安装包)。Full 版仍需配置可用的模型服务才能进行真实对话。
 
-# 运行全部测试（ZCode.Host.Tests 50 + ZCode.Tests 252 + ZCode.GuiTests 30 = 332 passed）
-dotnet test ZCode.sln -c Release
+> [!IMPORTANT]
+> 客户端默认会读写用户目录下的 `.zcode`，包括项目索引、设置和模型配置。如果你也在使用官方客户端，首次试用前建议备份该目录。只想看看界面，可以先使用下面的演示模式。
 
-# Linux x64 NativeAOT 发布（0 警告）
-dotnet publish src/ZCode.App/ZCode.App.csproj -c Release -r linux-x64 \
-  -p:PublishAot=true -p:StripSymbols=true -o artifacts/linux-aot
+## 体验演示
 
-# Windows x64 自包含发布（0 警告）
-dotnet publish src/ZCode.App/ZCode.App.csproj -c Release -r win-x64 \
-  --self-contained true -o artifacts/win-x64
+准备好 Git 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，在有图形桌面的环境中运行以下命令。首次构建需要联网还原 NuGet 依赖。
+
+```sh
+git clone https://github.com/Nova2003-emoji/Z-Avalonia.git
+cd Z-Avalonia/zcode-avalonia
+dotnet run --project src/ZCode.App -c Release -e ZCODE_MOCK=1 -e ZCODE_MOCK_RICH=1
 ```
 
-Windows 安装包（Full / Slim）构建详见 [`scripts/package-windows.ps1`](scripts/package-windows.ps1)。
+演示模式使用本地模拟数据，无需安装 Agent 或填写 API Key。可以切换示例项目，查看包含工具调用和代码差异的对话，或打开用量统计。两个 `-e` 参数仅对本次启动生效。
 
-## 质量门禁
+## 连接 Agent
 
-- 宿主进程内后端测试（`ZCode.Host.Tests`）：**50 / 50**（0 警告）
-- 客户端单元测试（`ZCode.Tests`）：**252 / 252**（0 警告）
-- Avalonia 无头真 GUI 测试（`ZCode.GuiTests`）：**30 / 30**（0 警告）
-- Linux x64 NativeAOT & Windows x64 发布：**0 警告**
+已安装 Windows 版的用户可以直接启动应用。从源码运行时，在 `zcode-avalonia/` 目录执行以下命令。
 
-## 许可证与归属
+```sh
+dotnet run --project src/ZCode.App -c Release
+```
 
-本仓库除 `vendor/` 外按 Apache-2.0 发布，详见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。
-`vendor/zcode-renderer/` 来自官方 ZCode 项目（`zai-org/ZCode`，Apache-2.0），保留其原有 `LICENSE` / `NOTICE.md`。
+1. 按 **Ctrl + O** 打开项目目录。
+2. 按 **Ctrl + ,** 打开设置。在「账号与模型」中选择可用模型，或进入「自定义 Provider」添加供应商、填写服务地址和 API Key，然后拉取或手动添加模型。
+3. 在项目下新建会话，确认工作目录和所选模型。可以先试着问「请说明这个项目的入口文件和测试命令，先不要修改文件」。
+
+<details>
+<summary>启动后提示找不到 Agent？</summary>
+
+客户端优先使用 `ZCODE_AGENT_ENTRY` 指向的文件，再查找随包提供的 Agent、本机 ZCode 安装目录和本地缓存的运行时。自动查找失败时，可在启动前指定入口。请把示例路径换成本机实际路径。
+
+**Windows · PowerShell**
+
+```powershell
+$env:ZCODE_AGENT_ENTRY = 'C:\Tools\ZCode\agent\zcode-agent.exe'
+dotnet run --project src/ZCode.App -c Release
+```
+
+**Linux · Bash**
+
+```bash
+export ZCODE_AGENT_ENTRY="$HOME/tools/zcode/zcode.cjs"
+dotnet run --project src/ZCode.App -c Release
+```
+
+使用 `.cjs`、`.js` 或 `.mjs` 入口时还需要可用的 Node.js 运行时。若 `node` 不在 `PATH` 中，可用 `ZCODE_AGENT_NODE` 指定可执行文件。详见 [Agent 查找逻辑](zcode-avalonia/src/ZCode.Host/Host/ZCodePaths.cs)。
+
+</details>
+
+## 日常使用
+
+| 任务 | 操作 |
+| --- | --- |
+| 管理会话 | 按项目浏览嵌套会话，切换置顶、时间线和未读视图。用 **Ctrl + N** 新建会话 |
+| 阅读长回复 | 分开查看思考内容、正文与工具调用，向上加载历史消息，按需从某条回复分叉 |
+| 审阅改动 | 在 Git 面板查看差异、暂存或提交文件，使用 Worktree 隔离并行任务 |
+| 验证结果 | 用 **Ctrl + J** 打开内置终端，在当前项目中运行构建和测试命令 |
+| 管理扩展 | 在扩展中心管理插件、MCP 服务器和技能，在自动化页面配置定时任务 |
+| 观察用量 | 查看首字延迟、生成速度和上下文占用，按模型或项目分析用量，导出 CSV 或 JSON。费用为估算值 |
+
+按 **Ctrl + K** 打开命令面板，**Ctrl + B** 切换侧栏，**Ctrl + Shift + L** 切换明暗主题。
+
+## 构建与测试
+
+以下命令均从 `zcode-avalonia/` 目录执行。
+
+```sh
+dotnet build ZCode.sln -c Release
+dotnet test ZCode.sln -c Release
+```
+
+| 测试项目 | 主要覆盖范围 |
+| --- | --- |
+| [ZCode.Tests](zcode-avalonia/src/ZCode.Tests) | 会话分页、流式事件、协议回放和视图模型 |
+| [ZCode.Host.Tests](zcode-avalonia/src/ZCode.Host.Tests) | SQLite、Agent 生命周期、Git、文件系统和终端 |
+| [ZCode.GuiTests](zcode-avalonia/src/ZCode.GuiTests) | 使用模拟宿主和 Avalonia 无头窗口验证控件交互 |
+
+只运行一组测试时，可用项目目录替换解决方案路径，例如 `dotnet test src/ZCode.Host.Tests -c Release`。旧版 Rust 宿主的双向兼容性检查需要额外设置 `ZCODE_HOSTD_COMPAT_BIN`。查看 [CI 配置](.github/workflows/ci.yml) 了解 Windows 和 Linux 的测试环境。
+
+### 发布应用
+
+Windows x64 自包含版本和 Linux x64 NativeAOT 版本可分别用以下命令生成。NativeAOT 需要先安装[目标平台的原生编译工具链](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)。直接执行 `dotnet publish` 不会附带 Agent。
+
+```sh
+dotnet publish src/ZCode.App -c Release -r win-x64 --self-contained true -o artifacts/win-x64
+dotnet publish src/ZCode.App -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true -o artifacts/linux-aot
+```
+
+### 生成 Windows 安装包
+
+在 Windows 上安装 Inno Setup 6，回到**仓库根目录**，在 PowerShell 中执行以下命令。
+
+```powershell
+.\scripts\package-windows.ps1 -PublishMode self-contained -Variants full,slim
+```
+
+[打包脚本](scripts/package-windows.ps1) 会按 [agent-lock.json](packaging/windows/agent-lock.json) 下载并校验 Full 版所需的 Agent。安装包和 `SHA256SUMS.txt` 位于 `dist/installers/`。只打包 Slim 版可将参数改为 `-Variants slim`。
+
+## 源码导航
+
+- [ZCode.App](zcode-avalonia/src/ZCode.App) 和 [ZCode.Controls](zcode-avalonia/src/ZCode.Controls) 提供桌面窗口、主题、控件与对话渲染。
+- [ZCode.ViewModels](zcode-avalonia/src/ZCode.ViewModels) 管理交互状态，[ZCode.Services](zcode-avalonia/src/ZCode.Services) 将界面操作转换为服务调用。
+- [ZCode.Rpc](zcode-avalonia/src/ZCode.Rpc) 和 [ZCode.Domain](zcode-avalonia/src/ZCode.Domain) 定义通信接口、消息格式和领域模型。
+- [ZCode.Host](zcode-avalonia/src/ZCode.Host) 管理 Agent 子进程、本地数据、Git、终端和 SSH。应用启动时的宿主选择逻辑见 [AppComposition.cs](zcode-avalonia/src/ZCode.App/Composition/AppComposition.cs)。
+
+[旧版 Rust 宿主](zcode-gui-rs/) 和[上游渲染器](vendor/zcode-renderer/) 保留作参考，均不参与默认客户端构建。
+
+## 反馈与许可
+
+[提交问题](https://github.com/Nova2003-emoji/Z-Avalonia/issues/new)时，请附上操作系统、应用版本或提交号、Agent 来源、复现步骤和预期结果。分享日志或截图前，请移除 API Key、访问令牌和私有项目内容。
+
+项目采用 [Apache License 2.0](LICENSE)。第三方组件及作者信息见 [NOTICE](NOTICE)。上游 ZCode 渲染器保留其[原始许可](vendor/zcode-renderer/LICENSE)和[归属声明](vendor/zcode-renderer/NOTICE.md)。
