@@ -8,9 +8,10 @@ namespace ZCode.Host.Host;
 
 /// <summary>
 /// Pure in-process <see cref="IHostTransport"/> backed by <see cref="InProcessHostDispatcher"/>
-/// and <see cref="HostEventBus"/>. Dispatches requests concurrently without blocking frame sends,
-/// propagates per-request cancellation immediately, and preserves strict FIFO ordering for mutating
-/// writes targeting the same <c>sessionId</c>.
+/// and <see cref="HostEventBus"/>. Dispatches non-serialized requests concurrently without
+/// blocking frame sends, propagates per-request cancellation immediately, and preserves strict
+/// FIFO ordering for mutating writes targeting the same <c>sessionId</c> via synchronous enqueue
+/// into a single-consumer per-session queue (eliminating ThreadPool scheduling races).
 /// </summary>
 public sealed class InProcessHostTransport : IRequestCancellableTransport
 {
@@ -26,6 +27,19 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         "session.archive",
     };
 
+    private sealed class QueuedWrite
+    {
+        public required string? RequestId { get; init; }
+        public required byte[] Frame { get; init; }
+        public required CancellationTokenSource Linked { get; init; }
+    }
+
+    private sealed class SessionWriteQueue
+    {
+        public readonly Queue<QueuedWrite> Items = new();
+        public bool Draining;
+    }
+
     private readonly InProcessHostDispatcher _dispatcher;
     private readonly IDisposable _eventSubscription;
     private readonly IAsyncDisposable? _ownedRuntime;
@@ -35,7 +49,8 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         SingleWriter = false,
     });
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeRequests = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _sessionWriteGates = new(StringComparer.Ordinal);
+    private readonly object _sessionQueueGate = new();
+    private readonly Dictionary<string, SessionWriteQueue> _sessionQueues = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<long, Task> _inFlightTasks = new();
     private readonly CancellationTokenSource _lifetime = new();
     private long _nextTaskId;
@@ -64,6 +79,15 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
 
     /// <summary>High-water mark of concurrent in-flight dispatches.</summary>
     public int PeakInFlightCount => Volatile.Read(ref _peakInFlight);
+
+    /// <summary>Current count of active per-session write queues (idle queues are evicted).</summary>
+    public int ActiveSessionQueueCount
+    {
+        get
+        {
+            lock (_sessionQueueGate) return _sessionQueues.Count;
+        }
+    }
 
     private void EnqueueIncoming(byte[] frame)
     {
@@ -120,39 +144,111 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
             _activeRequests[requestId] = linked;
         }
 
-        var taskId = Interlocked.Increment(ref _nextTaskId);
-        var task = Task.Run(() => DispatchTrackedAsync(taskId, requestId, copy, canonicalMethod, sessionId, linked));
-        _inFlightTasks[taskId] = task;
+        if (!string.IsNullOrWhiteSpace(sessionId) && SerializedSessionWrites.Contains(canonicalMethod))
+        {
+            var item = new QueuedWrite
+            {
+                RequestId = requestId,
+                Frame = copy,
+                Linked = linked,
+            };
+
+            // Enqueue synchronously on the caller's thread before scheduling onto the ThreadPool
+            // so back-to-back writes targeting the same sessionId execute in strict FIFO order.
+            bool shouldStartConsumer = false;
+            SessionWriteQueue queue;
+            lock (_sessionQueueGate)
+            {
+                if (IsClosed)
+                {
+                    CleanupRequest(requestId, linked);
+                    return;
+                }
+
+                if (!_sessionQueues.TryGetValue(sessionId, out queue!))
+                {
+                    queue = new SessionWriteQueue();
+                    _sessionQueues[sessionId] = queue;
+                }
+
+                queue.Items.Enqueue(item);
+                if (!queue.Draining)
+                {
+                    queue.Draining = true;
+                    shouldStartConsumer = true;
+                }
+            }
+
+            if (shouldStartConsumer)
+            {
+                var taskId = Interlocked.Increment(ref _nextTaskId);
+                var task = Task.Run(() => DrainSessionQueueAsync(taskId, sessionId, queue));
+                _inFlightTasks[taskId] = task;
+                UpdatePeak(ref _peakInFlight, _inFlightTasks.Count);
+            }
+            return;
+        }
+
+        var singleTaskId = Interlocked.Increment(ref _nextTaskId);
+        var singleTask = Task.Run(() => DispatchSingleAsync(singleTaskId, requestId, copy, linked));
+        _inFlightTasks[singleTaskId] = singleTask;
         UpdatePeak(ref _peakInFlight, _inFlightTasks.Count);
     }
 
-    private async Task DispatchTrackedAsync(
+    private async Task DrainSessionQueueAsync(long taskId, string sessionId, SessionWriteQueue queue)
+    {
+        try
+        {
+            while (true)
+            {
+                QueuedWrite? item;
+                lock (_sessionQueueGate)
+                {
+                    if (queue.Items.Count == 0)
+                    {
+                        queue.Draining = false;
+                        _sessionQueues.Remove(sessionId);
+                        return;
+                    }
+                    item = queue.Items.Dequeue();
+                }
+
+                await ExecuteItemAsync(item.RequestId, item.Frame, item.Linked).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _inFlightTasks.TryRemove(taskId, out _);
+        }
+    }
+
+    private async Task DispatchSingleAsync(
         long taskId,
         string? requestId,
         byte[] frame,
-        string canonicalMethod,
-        string? sessionId,
         CancellationTokenSource linked)
     {
-        SemaphoreSlim? gate = null;
-        bool gateAcquired = false;
-
         try
         {
+            await ExecuteItemAsync(requestId, frame, linked).ConfigureAwait(false);
+        }
+        finally
+        {
+            _inFlightTasks.TryRemove(taskId, out _);
+        }
+    }
+
+    private async Task ExecuteItemAsync(
+        string? requestId,
+        byte[] frame,
+        CancellationTokenSource linked)
+    {
+        try
+        {
+            // Re-check cancellation/deadline right before entering the handler so expired or
+            // cancelled queued writes never invoke side-effecting handlers.
             if (linked.Token.IsCancellationRequested || IsClosed)
                 return;
-
-            if (!string.IsNullOrWhiteSpace(sessionId) && SerializedSessionWrites.Contains(canonicalMethod))
-            {
-                gate = _sessionWriteGates.GetOrAdd(sessionId, static _ => new SemaphoreSlim(1, 1));
-                await gate.WaitAsync(linked.Token).ConfigureAwait(false);
-                gateAcquired = true;
-
-                // Re-check cancellation/deadline after acquiring the per-session gate so
-                // expired or cancelled writes never invoke the handler.
-                if (linked.Token.IsCancellationRequested || IsClosed)
-                    return;
-            }
 
             var response = await _dispatcher.DispatchFrameAsync(frame, linked.Token).ConfigureAwait(false);
             if (response is not null && !linked.Token.IsCancellationRequested && !IsClosed)
@@ -170,19 +266,18 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         }
         finally
         {
-            if (gateAcquired && gate is not null)
-            {
-                gate.Release();
-            }
-
-            if (requestId is not null)
-            {
-                _activeRequests.TryRemove(requestId, out _);
-            }
-
-            _inFlightTasks.TryRemove(taskId, out _);
-            linked.Dispose();
+            CleanupRequest(requestId, linked);
         }
+    }
+
+    private void CleanupRequest(string? requestId, CancellationTokenSource linked)
+    {
+        if (requestId is not null)
+        {
+            _activeRequests.TryRemove(requestId, out _);
+        }
+
+        linked.Dispose();
     }
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadFramesAsync(
@@ -239,6 +334,29 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
                 catch
                 {
                     // Bounded shutdown wait elapsed or tasks cancelled.
+                }
+            }
+
+            // Dispose any leftover queued items that did not start before shutdown.
+            List<QueuedWrite>? leftovers = null;
+            lock (_sessionQueueGate)
+            {
+                foreach (var q in _sessionQueues.Values)
+                {
+                    while (q.Items.Count > 0)
+                    {
+                        leftovers ??= [];
+                        leftovers.Add(q.Items.Dequeue());
+                    }
+                    q.Draining = false;
+                }
+                _sessionQueues.Clear();
+            }
+            if (leftovers is not null)
+            {
+                foreach (var item in leftovers)
+                {
+                    CleanupRequest(item.RequestId, item.Linked);
                 }
             }
 

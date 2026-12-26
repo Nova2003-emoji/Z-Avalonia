@@ -80,12 +80,49 @@ Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(
 [Code]
 procedure StopRunningProcesses();
 var
+  AppDir: String;
+  EscapedDir: String;
+  PsScript: String;
   ResultCode: Integer;
 begin
-  // Ensure background hostd/agent processes do not lock files during upgrade or uninstall.
-  Exec('taskkill.exe', '/F /IM ZCode.App.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('taskkill.exe', '/F /IM zcode-hostd.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('taskkill.exe', '/F /IM zcode-agent.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  AppDir := ExpandConstant('{app}');
+  if (AppDir = '') or (not DirExists(AppDir)) then
+    Exit;
+
+  // Escape single quotes for PowerShell literal string.
+  EscapedDir := AppDir;
+  StringChangeEx(EscapedDir, '''', '''''', True);
+
+  // Stop ONLY processes whose executable lives inside this specific install directory
+  // (plus their direct descendant processes), requesting graceful window close first.
+  // Never kills unrelated ZCode installations or official ZCode's zcode-agent.exe.
+  PsScript :=
+    '$root = [System.IO.Path]::GetFullPath(''' + EscapedDir + ''').TrimEnd(''\'') + ''\''; ' +
+    '$all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue); ' +
+    '$roots = @($all | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase) }); ' +
+    'if ($roots.Count -eq 0) { exit 0 }; ' +
+    '$targets = New-Object System.Collections.Generic.HashSet[int]; ' +
+    '$queue = New-Object System.Collections.Generic.Queue[int]; ' +
+    'foreach ($p in $roots) { if ($targets.Add([int]$p.ProcessId)) { $queue.Enqueue([int]$p.ProcessId) } }; ' +
+    'while ($queue.Count -gt 0) { ' +
+    '  $cur = $queue.Dequeue(); ' +
+    '  foreach ($c in $all) { if ([int]$c.ParentProcessId -eq $cur -and $targets.Add([int]$c.ProcessId)) { $queue.Enqueue([int]$c.ProcessId) } } ' +
+    '}; ' +
+    'foreach ($id in $targets) { ' +
+    '  $proc = Get-Process -Id $id -ErrorAction SilentlyContinue; ' +
+    '  if ($proc -and $proc.MainWindowHandle -ne 0) { try { $proc.CloseMainWindow() | Out-Null } catch {} } ' +
+    '}; ' +
+    '$deadline = (Get-Date).AddSeconds(3); ' +
+    'while ((Get-Date) -lt $deadline) { ' +
+    '  $alive = @($targets | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }); ' +
+    '  if ($alive.Count -eq 0) { exit 0 }; ' +
+    '  Start-Sleep -Milliseconds 150 ' +
+    '}; ' +
+    'foreach ($id in $targets) { ' +
+    '  Stop-Process -Id $id -Force -ErrorAction SilentlyContinue ' +
+    '}';
+
+  Exec('powershell.exe', '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' + PsScript + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

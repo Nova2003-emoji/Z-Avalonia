@@ -963,9 +963,12 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
     [Fact]
     public async Task SessionRouting_ProjectRenamePreservesBindingAndDeletedWorkspaceFailsClearly()
     {
-        var projDir = Path.Combine(_tempHome, "ws-proj-rename");
-        Directory.CreateDirectory(projDir);
+        var projDirA = Path.Combine(_tempHome, "ws-proj-rename-a");
+        var projDirB = Path.Combine(_tempHome, "ws-proj-rename-b");
+        Directory.CreateDirectory(projDirA);
+        Directory.CreateDirectory(projDirB);
         string projectId;
+        var sentWorkspaces = new List<(string AgentWs, string? CmdWs)>();
 
         var factory = new FakeAgentFactory(ws => new FakeAgentClient
         {
@@ -973,6 +976,11 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
             OnCommand = env =>
             {
                 var cmdType = env["type"]?.GetValue<string>();
+                var cmdWs = env["workspace"]?["workspacePath"]?.GetValue<string>();
+                if (cmdType == "sendText")
+                {
+                    sentWorkspaces.Add((ws, cmdWs));
+                }
                 if (cmdType == "createSession")
                 {
                     return Task.FromResult<JsonNode?>(new JsonObject
@@ -992,26 +1000,91 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
 
         await using var rt = InProcessHostFactory.CreateRuntime(
             paths: _paths,
-            launchWorkspace: _tempWorkspace,
+            launchWorkspace: projDirA,
             agentFactory: factory,
             supervisorOptions: new AgentSupervisorOptions { Mode = AgentPoolMode.PerWorkspace, EnableReaper = false });
 
-        using (var pDoc = await CallRpcAsync(rt, "project.create", new JsonObject { ["name"] = "OldName", ["roots"] = new JsonArray { (JsonNode)JsonValue.Create(projDir)! } }))
+        // Multi-root project: primary=A, secondary=B; create session bound to B
+        using (var pDoc = await CallRpcAsync(rt, "project.create", new JsonObject
         {
+            ["name"] = "OldName",
+            ["roots"] = new JsonArray { (JsonNode)JsonValue.Create(projDirA)!, (JsonNode)JsonValue.Create(projDirB)! },
+            ["primaryRoot"] = projDirA,
+        }))
+        {
+            Assert.False(pDoc.RootElement.TryGetProperty("error", out _));
             projectId = pDoc.RootElement.GetProperty("result").GetProperty("id").GetString()!;
         }
 
-        using (await CallRpcAsync(rt, "session.create", new JsonObject { ["sessionId"] = "sess-proj-1", ["projectId"] = projectId })) { }
+        using (var cDoc = await CallRpcAsync(rt, "session.create", new JsonObject
+        {
+            ["sessionId"] = "sess-proj-1",
+            ["projectId"] = projectId,
+            ["workspacePath"] = projDirB,
+        }))
+        {
+            Assert.False(cDoc.RootElement.TryGetProperty("error", out _));
+        }
 
-        // Rename project display name -> binding must still resolve to projDir
-        using (await CallRpcAsync(rt, "project.update", new JsonObject { ["projectId"] = projectId, ["name"] = "RenamedProject" })) { }
-        using (var sendDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "still works" }))
+        // Rename project display name (using canonical 'id') -> must succeed, keep same ID, keep binding on B
+        using (var updDoc = await CallRpcAsync(rt, "project.update", new JsonObject { ["id"] = projectId, ["name"] = "RenamedProject" }))
+        {
+            Assert.False(updDoc.RootElement.TryGetProperty("error", out _));
+            var res = updDoc.RootElement.GetProperty("result");
+            Assert.Equal(projectId, res.GetProperty("id").GetString());
+            Assert.Equal("RenamedProject", res.GetProperty("name").GetString());
+        }
+
+        using (var sendDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "after rename" }))
         {
             Assert.False(sendDoc.RootElement.TryGetProperty("error", out _));
         }
+        Assert.Single(sentWorkspaces);
+        Assert.True(ZCodePaths.SamePath(projDirB, sentWorkspaces[0].AgentWs));
+        Assert.True(ZCodePaths.SamePath(projDirB, sentWorkspaces[0].CmdWs!));
+        Assert.True(ZCodePaths.SamePath(projDirB, new WorkspaceResolver(rt.Database, projDirA).ResolveForSession("sess-proj-1", null)));
 
-        // Delete workspace directory -> session op must fail clearly prompting re-select
-        Directory.Delete(projDir, recursive: true);
+        // Reopen existing session by draftSessionId without explicit workspacePath -> must stay on B (never fall back to A)
+        using (var reopenDoc = await CallRpcAsync(rt, "session.create", new JsonObject { ["draftSessionId"] = "sess-proj-1" }))
+        {
+            Assert.False(reopenDoc.RootElement.TryGetProperty("error", out _));
+        }
+        using (var send2Doc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "after reopen" }))
+        {
+            Assert.False(send2Doc.RootElement.TryGetProperty("error", out _));
+        }
+        Assert.Equal(2, sentWorkspaces.Count);
+        Assert.True(ZCodePaths.SamePath(projDirB, sentWorkspaces[1].AgentWs));
+        Assert.True(ZCodePaths.SamePath(projDirB, sentWorkspaces[1].CmdWs!));
+        Assert.True(ZCodePaths.SamePath(projDirB, rt.Database.GetTaskMeta("sess-proj-1")!.WorkspacePath!));
+
+        // Removing B from project roots must NOT silently redirect to A; prompts re-select
+        using (var rmRootDoc = await CallRpcAsync(rt, "project.update", new JsonObject
+        {
+            ["id"] = projectId,
+            ["name"] = "RenamedProject",
+            ["roots"] = new JsonArray { (JsonNode)JsonValue.Create(projDirA)! },
+            ["primaryRoot"] = projDirA,
+        }))
+        {
+            Assert.False(rmRootDoc.RootElement.TryGetProperty("error", out _));
+        }
+        using (var removedDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "root removed" }))
+        {
+            Assert.True(removedDoc.RootElement.TryGetProperty("error", out var err));
+            Assert.Equal(HostErrorCodes.InvalidParams, err.GetProperty("code").GetInt32());
+            Assert.Contains("removed", err.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Restore B to project roots, then delete workspace directory on disk -> must fail with workspace.missing
+        using (await CallRpcAsync(rt, "project.update", new JsonObject
+        {
+            ["id"] = projectId,
+            ["name"] = "RenamedProject",
+            ["roots"] = new JsonArray { (JsonNode)JsonValue.Create(projDirA)!, (JsonNode)JsonValue.Create(projDirB)! },
+            ["primaryRoot"] = projDirA,
+        })) { }
+        Directory.Delete(projDirB, recursive: true);
         using (var missDoc = await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-proj-1", ["text"] = "missing dir" }))
         {
             Assert.True(missDoc.RootElement.TryGetProperty("error", out var err));

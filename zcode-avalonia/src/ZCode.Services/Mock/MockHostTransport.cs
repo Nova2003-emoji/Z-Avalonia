@@ -1681,6 +1681,14 @@ public sealed class MockHostTransport : IHostTransport
                 {
                     _sessions[sessionId] = session with { Title = title };
                 }
+
+                for (int i = 0; i < _tasks.Count; i++)
+                {
+                    if (string.Equals(_tasks[i].TaskId, sessionId, StringComparison.Ordinal))
+                    {
+                        _tasks[i] = _tasks[i] with { Title = title };
+                    }
+                }
             }
 
             EnqueueResult(request.Id, ZCodeJson.SerializeToElement(new SessionSetResult

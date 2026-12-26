@@ -20,11 +20,11 @@ public sealed class HostConnection : IHostConnection
     private int _connected;
     private int _agentStatusSeen;
 
-    public HostConnection(RpcClient rpc, bool isMock, string clientVersion = "0.1.0", IRpcLogger? logger = null)
+    public HostConnection(RpcClient rpc, bool isMock, string? clientVersion = null, IRpcLogger? logger = null)
     {
         _rpc = rpc ?? throw new ArgumentNullException(nameof(rpc));
         _log = logger ?? NullRpcLogger.Instance;
-        _clientVersion = clientVersion;
+        _clientVersion = string.IsNullOrWhiteSpace(clientVersion) ? DomainProtocol.ProductVersion : clientVersion;
         IsMock = isMock;
 
         _subscriptions.Add(_rpc.On(DomainProtocol.Events.AgentStatus, OnAgentStatus));

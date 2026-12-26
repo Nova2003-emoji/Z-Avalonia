@@ -71,14 +71,24 @@ public sealed class SessionHandlers
 
     private async ValueTask<byte[]> HandleCreate(JsonElement? p, CancellationToken ct)
     {
-        var ws = _workspace.Resolve(p);
-        var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
-
         var draftId = HostDatabase.GetTrimmedString(p, "draftSessionId")
             ?? HostDatabase.GetTrimmedString(p, "sessionId");
         var title = HostDatabase.GetTrimmedString(p, "title") ?? string.Empty;
         var mode = HostDatabase.GetTrimmedString(p, "mode") ?? "build";
         var projectId = HostDatabase.GetTrimmedString(p, "projectId");
+
+        string ws;
+        if (draftId is not null && _workspace.TryGetBoundSession(draftId, out var existingBinding) && existingBinding is not null)
+        {
+            ws = _workspace.ResolveForSession(draftId, p, bindIfUnbound: false);
+            projectId ??= existingBinding.ProjectId;
+        }
+        else
+        {
+            ws = _workspace.Resolve(p);
+        }
+
+        var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
 
         JsonObject config = ParseObjectProperty(p, "config") ?? new JsonObject();
         var explicitModelSel = ParseObjectProperty(p, "modelSelection");

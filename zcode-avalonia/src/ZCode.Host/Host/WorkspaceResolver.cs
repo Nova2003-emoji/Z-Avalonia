@@ -74,18 +74,35 @@ public sealed class WorkspaceResolver
         return false;
     }
 
-    public void OnProjectRootChanged(string projectId, string? newPrimaryRoot)
+    /// <summary>
+    /// Updates cached session bindings after a project is saved.
+    /// Display-name-only updates and root edits that preserve a session's bound path leave that
+    /// binding intact; if a session's bound directory was explicitly removed from the project's
+    /// roots, the stale cache entry is evicted rather than silently redirecting to primary root.
+    /// </summary>
+    public void OnProjectRootsUpdated(string projectId, IReadOnlyList<string> validRoots)
     {
-        if (string.IsNullOrWhiteSpace(projectId) || string.IsNullOrWhiteSpace(newPrimaryRoot))
+        if (string.IsNullOrWhiteSpace(projectId) || validRoots is null || validRoots.Count == 0)
             return;
 
-        var normalizedRoot = newPrimaryRoot.Trim();
         foreach (var kv in _bindings)
         {
-            if (string.Equals(kv.Value.ProjectId, projectId, StringComparison.Ordinal)
-                && !ZCodePaths.SamePath(kv.Value.WorkspacePath, normalizedRoot))
+            if (!string.Equals(kv.Value.ProjectId, projectId, StringComparison.Ordinal))
+                continue;
+
+            bool stillValid = false;
+            for (int i = 0; i < validRoots.Count; i++)
             {
-                _bindings[kv.Key] = kv.Value with { WorkspacePath = normalizedRoot };
+                if (ZCodePaths.SamePath(kv.Value.WorkspacePath, validRoots[i]))
+                {
+                    stillValid = true;
+                    break;
+                }
+            }
+
+            if (!stillValid)
+            {
+                _bindings.TryRemove(kv.Key, out _);
             }
         }
     }
@@ -145,18 +162,40 @@ public sealed class WorkspaceResolver
         {
             var boundWs = binding.WorkspacePath;
 
-            // If the bound path no longer exists, check whether the owning project's primary root moved.
-            if (!Directory.Exists(boundWs) && !string.IsNullOrWhiteSpace(binding.ProjectId))
+            // Check whether the owning project explicitly removed this directory from its roots.
+            if (!string.IsNullOrWhiteSpace(binding.ProjectId))
             {
                 var project = _db.GetProject(binding.ProjectId);
-                if (project is not null && !project.Deleted)
+                if (project is not null && !project.Deleted && project.Roots.Count > 0)
                 {
-                    var currentPrimary = project.Roots.FirstOrDefault(r => r.IsPrimary)?.RootPath
-                        ?? (project.Roots.Count > 0 ? project.Roots[0].RootPath : null);
-                    if (!string.IsNullOrWhiteSpace(currentPrimary) && Directory.Exists(currentPrimary))
+                    bool boundStillInProject = project.Roots.Any(r => ZCodePaths.SamePath(r.RootPath, boundWs));
+                    if (!boundStillInProject)
                     {
-                        boundWs = currentPrimary.Trim();
-                        _bindings[sid] = binding with { WorkspacePath = boundWs };
+                        // User explicitly confirmed a replacement directory belonging to the project -> sync DB & cache.
+                        if (explicitWs is not null &&
+                            project.Roots.Any(r => ZCodePaths.SamePath(r.RootPath, explicitWs)) &&
+                            Directory.Exists(explicitWs))
+                        {
+                            boundWs = explicitWs.Trim();
+                            _bindings[sid] = binding with { WorkspacePath = boundWs };
+                            var existingMeta = _db.GetTaskMeta(sid);
+                            if (existingMeta is not null)
+                            {
+                                var updJson = new System.Text.Json.Nodes.JsonObject
+                                {
+                                    ["taskId"] = sid,
+                                    ["projectId"] = binding.ProjectId,
+                                    ["workspacePath"] = boundWs,
+                                }.ToJsonString();
+                                using var upd = JsonDocument.Parse(updJson);
+                                _db.UpsertTask(upd.RootElement);
+                            }
+                        }
+                        else
+                        {
+                            throw HostRpcException.InvalidParams(
+                                $"workspace.removed-from-project: workspace directory '{boundWs}' for session '{sid}' was removed from project '{binding.ProjectId}'. Please re-select a project directory.");
+                        }
                     }
                 }
             }

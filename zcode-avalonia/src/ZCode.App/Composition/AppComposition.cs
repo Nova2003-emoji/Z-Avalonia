@@ -1,4 +1,5 @@
 using ZCode.App.Platform;
+using ZCode.Domain.Rpc;
 using ZCode.Host.Host;
 using ZCode.Rpc;
 using ZCode.Services;
@@ -172,7 +173,7 @@ public sealed class AppComposition : IAsyncDisposable
         }
 
         var rpc = new RpcClient(transport, logger);
-        var host = new HostConnection(rpc, isMock, clientVersion: "0.1.0", logger: logger);
+        var host = new HostConnection(rpc, isMock, clientVersion: DomainProtocol.ProductVersion, logger: logger);
 
         return new AppComposition(
             transport,

@@ -271,6 +271,72 @@ public sealed class Phase0TransportTests
 
         await Task.WhenAll(t1, t2, t3).WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Equal([1, 2, 3], order);
+        Assert.Equal(0, transport.ActiveSessionQueueCount);
+    }
+
+    [Fact]
+    public async Task InProcessHostTransport_ColdQueueBurstPreservesStrictFifoAndAllowsCrossSessionParallelism()
+    {
+        var eventBus = new HostEventBus("cold-fifo-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var recorded = new System.Collections.Concurrent.ConcurrentQueue<int>();
+
+        var sessABlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sessARelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        dispatcher.Register(DomainProtocol.Methods.SessionSend, async (p, ct) =>
+        {
+            var sid = p!.Value.GetProperty("sessionId").GetString();
+            if (sid == "cross-a")
+            {
+                sessABlocked.TrySetResult();
+                await sessARelease.Task.WaitAsync(ct);
+                return InProcessHostDispatcher.WriteJsonObject(w => w.WriteString("sid", "cross-a"));
+            }
+            if (sid == "cross-b")
+            {
+                return InProcessHostDispatcher.WriteJsonObject(w => w.WriteString("sid", "cross-b"));
+            }
+
+            recorded.Enqueue(p.Value.GetProperty("idx").GetInt32());
+            return InProcessHostDispatcher.WriteJsonObject(w => w.WriteBoolean("ok", true));
+        });
+
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+        await using var rpc = new RpcClient(transport);
+        await rpc.StartAsync();
+
+        // 1) 100 consecutive cold-queue 3-write bursts on the same session must have 0 out-of-order batches
+        var frames = Enumerable.Range(1, 3)
+            .Select(i => JsonDocument.Parse($"{{\"sessionId\":\"burst\",\"idx\":{i}}}").RootElement.Clone())
+            .ToArray();
+
+        for (int round = 0; round < 100; round++)
+        {
+            while (recorded.TryDequeue(out _)) { }
+            var batch = new Task[3];
+            for (int i = 0; i < 3; i++)
+                batch[i] = rpc.RequestRawAsync(DomainProtocol.Methods.SessionSend, frames[i], timeout: TimeSpan.FromSeconds(5));
+            await Task.WhenAll(batch);
+            Assert.Equal([1, 2, 3], recorded.ToArray());
+        }
+
+        // 2) Cross-session write (cross-b) completes while cross-a is blocked on its gate
+        var taskA = rpc.RequestRawAsync(
+            DomainProtocol.Methods.SessionSend,
+            JsonDocument.Parse("{\"sessionId\":\"cross-a\"}").RootElement.Clone(),
+            timeout: TimeSpan.FromSeconds(5));
+        await sessABlocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var resB = await rpc.RequestRawAsync(
+            DomainProtocol.Methods.SessionSend,
+            JsonDocument.Parse("{\"sessionId\":\"cross-b\"}").RootElement.Clone(),
+            timeout: TimeSpan.FromSeconds(5));
+        Assert.Equal("cross-b", resB!.Value.GetProperty("sid").GetString());
+
+        sessARelease.TrySetResult();
+        await taskA.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, transport.ActiveSessionQueueCount);
     }
 
     [Fact]

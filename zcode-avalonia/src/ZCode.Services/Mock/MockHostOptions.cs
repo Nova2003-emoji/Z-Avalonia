@@ -1,3 +1,5 @@
+using ZCode.Domain.Rpc;
+
 namespace ZCode.Services.Mock;
 
 /// <summary>Knobs for the offline Mock host. Tests set <see cref="Realtime"/> = false.</summary>
@@ -25,7 +27,7 @@ public sealed record MockHostOptions
     /// </summary>
     public bool Rich { get; init; }
 
-    public string HostdVersion { get; init; } = "0.1.0-mock";
+    public string HostdVersion { get; init; } = $"{DomainProtocol.ProductVersion}-mock";
 
     /// <summary>
     /// Environment overrides used by the shell and by perf runs:

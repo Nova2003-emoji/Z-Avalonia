@@ -388,7 +388,7 @@ public sealed class HostDatabase
         using var conn = Open();
         var now = NowMs();
 
-        string? reqId = GetTrimmedString(req, "id");
+        string? reqId = GetTrimmedString(req, "id") ?? GetTrimmedString(req, "projectId");
         string? restoreProjectId = GetTrimmedString(req, "restoreProjectId");
         string? existingId = reqId ?? restoreProjectId;
 

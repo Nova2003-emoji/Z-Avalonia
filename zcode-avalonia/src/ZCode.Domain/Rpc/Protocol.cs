@@ -1,13 +1,31 @@
+using System.Reflection;
+
 namespace ZCode.Domain.Rpc;
 
 /// <summary>
-/// Domain RPC v1 wire constants (see docs/avalonia-hostd-architecture.md §4).
-/// Kept in Domain so both the client and the protocol tests reference one source.
+/// Domain RPC v1 wire constants (see docs/RPC-ALIGNMENT.md).
+/// Kept in Domain so both the client and host reference one source.
 /// </summary>
 public static class DomainProtocol
 {
     /// <summary>Value sent in <c>rpc.hello.params.protocol</c>.</summary>
     public const string Name = "zcode.domain/1";
+
+    /// <summary>Product version derived from build metadata (separate from wire protocol).</summary>
+    public static string ProductVersion { get; } = ResolveProductVersion();
+
+    private static string ResolveProductVersion()
+    {
+        var asm = typeof(DomainProtocol).Assembly;
+        var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info))
+        {
+            var plus = info.IndexOf('+');
+            return plus > 0 ? info[..plus] : info;
+        }
+        var ver = asm.GetName().Version;
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.1.3";
+    }
 
     /// <summary>Wire version of the event envelope (<c>params.v</c>).</summary>
     public const int EventVersion = 1;

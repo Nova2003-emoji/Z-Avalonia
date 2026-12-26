@@ -83,7 +83,7 @@ public sealed class InProcessDomainFilter
 /// </summary>
 public sealed class InProcessHostDispatcher
 {
-    public const string HostVersion = "0.1.0-dotnet";
+    public static string HostVersion { get; } = $"{DomainProtocol.ProductVersion}-dotnet";
 
     private static readonly Dictionary<string, string> MethodAliases = new(StringComparer.Ordinal)
     {

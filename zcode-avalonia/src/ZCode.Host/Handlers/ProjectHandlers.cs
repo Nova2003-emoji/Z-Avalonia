@@ -186,10 +186,8 @@ public sealed class ProjectHandlers
     private ValueTask<byte[]> HandleProjectSave(JsonElement? p, CancellationToken ct)
     {
         var saved = _db.SaveProject(p);
-        var primaryRoot = saved.Roots.FirstOrDefault(r => r.IsPrimary)?.RootPath
-            ?? (saved.Roots.Count > 0 ? saved.Roots[0].RootPath : null);
-        if (!string.IsNullOrWhiteSpace(primaryRoot))
-            _workspace.OnProjectRootChanged(saved.Id, primaryRoot);
+        if (saved.Roots.Count > 0)
+            _workspace.OnProjectRootsUpdated(saved.Id, saved.Roots.Select(r => r.RootPath).ToArray());
         _events.EmitTaskIndex("projects");
         var buffer = new ArrayBufferWriter<byte>(256);
         using (var w = new Utf8JsonWriter(buffer))

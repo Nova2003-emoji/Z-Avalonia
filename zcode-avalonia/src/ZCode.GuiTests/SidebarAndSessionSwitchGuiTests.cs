@@ -145,15 +145,24 @@ public sealed class SidebarAndSessionSwitchGuiTests
         Assert.Equal(!initialPinned, h.ViewModel.Layout.IsTaskPinned(task.TaskId));
         Assert.Equal(!initialPinned, task.IsPinned);
 
-        // Rename via fake presenter
+        // Rename via fake presenter and verify both live item and post-refresh persistence
+        var taskId = task.TaskId;
         h.Presenter.RenameResult = "已重命名测试会话";
         await h.ViewModel.RenameTaskCommand.ExecuteAsync(task);
-        GuiTestHarness.PumpUi();
-        Assert.Equal("已重命名测试会话", task.DisplayTitle);
+        GuiTestHarness.PumpUi(2);
+        var renamed = h.ViewModel.Tasks.Items.FirstOrDefault(t => t.TaskId == taskId);
+        Assert.NotNull(renamed);
+        Assert.Equal("已重命名测试会话", renamed.DisplayTitle);
+
+        await h.ViewModel.Tasks.RefreshAsync();
+        GuiTestHarness.PumpUi(2);
+        var reloaded = h.ViewModel.Tasks.Items.FirstOrDefault(t => t.TaskId == taskId);
+        Assert.NotNull(reloaded);
+        Assert.Equal("已重命名测试会话", reloaded.DisplayTitle);
 
         // Delete
         var beforeCount = h.ViewModel.Tasks.Items.Count;
-        await h.ViewModel.DeleteTaskAsync(task);
+        await h.ViewModel.DeleteTaskAsync(reloaded);
         GuiTestHarness.PumpUi();
         Assert.True(h.ViewModel.Tasks.Items.Count <= beforeCount);
     }

@@ -13,7 +13,7 @@ public sealed record HelloParams
 public sealed record ClientInfo
 {
     [JsonPropertyName("name")] public string Name { get; init; } = "ZCode.Avalonia";
-    [JsonPropertyName("version")] public string Version { get; init; } = "0.1.0";
+    [JsonPropertyName("version")] public string Version { get; init; } = DomainProtocol.ProductVersion;
 }
 
 /// <summary><c>rpc.hello</c> response.</summary>
