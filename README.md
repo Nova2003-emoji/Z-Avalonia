@@ -27,14 +27,14 @@ ZCode Avalonia 是面向 [ZCode](https://github.com/zai-org/ZCode) 的第三方�
 
 ## Windows 安装
 
-在 [Windows 构建记录](https://github.com/Nova2003-emoji/Z-Avalonia/actions/workflows/release-windows.yml) 中选择一次成功的构建，核对版本和提交，在页面底部的 **Artifacts** 下载仍在保留期内的安装包压缩文件。下载需要登录 GitHub。解压后，按需选择其中的 x64 安装程序。
+直接从 [GitHub Releases](https://github.com/Nova2003-emoji/Z-Avalonia/releases/latest) 下载最新的 Windows x64 NativeAOT 安装包及 `SHA256SUMS.txt`（无需登录 GitHub）；若需未打标签的中间构建，也可在 [Windows 构建记录](https://github.com/Nova2003-emoji/Z-Avalonia/actions/workflows/release-windows.yml) 的 **Artifacts** 中获取。
 
 | 版本 | 包含的组件 | 适合谁 |
 | --- | --- | --- |
 | **Full** | 桌面客户端和 `agent/zcode-agent.exe` | 第一次使用，或希望直接使用随包提供的 Agent |
 | **Slim** | 桌面客户端 | 已安装 ZCode，或准备自行指定 Agent 路径 |
 
-构建产物保留 14 天。如果没有可下载的版本，可以[从源码运行](#体验演示)或[自行打包](#生成-windows-安装包)。Full 版仍需配置可用的模型服务才能进行真实对话。
+也可以[从源码运行](#体验演示)或[自行打包](#生成-windows-安装包)。Full 版仍需配置可用的模型服务才能进行真实对话。
 
 > [!IMPORTANT]
 > 客户端默认会读写用户目录下的 `.zcode`，包括项目索引、设置和模型配置。如果你也在使用官方客户端，首次试用前建议备份该目录。只想看看界面，可以先使用下面的演示模式。
