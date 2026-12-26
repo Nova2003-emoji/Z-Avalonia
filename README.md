@@ -109,7 +109,7 @@ dotnet test ZCode.sln -c Release
 | [ZCode.Host.Tests](zcode-avalonia/src/ZCode.Host.Tests) | SQLite、Agent 生命周期、Git、文件系统和终端 |
 | [ZCode.GuiTests](zcode-avalonia/src/ZCode.GuiTests) | 使用模拟宿主和 Avalonia 无头窗口验证控件交互 |
 
-只运行一组测试时，可用项目目录替换解决方案路径，例如 `dotnet test src/ZCode.Host.Tests -c Release`。旧版 Rust 宿主的双向兼容性检查需要额外设置 `ZCODE_HOSTD_COMPAT_BIN`。查看 [CI 配置](.github/workflows/ci.yml) 了解 Windows 和 Linux 的测试环境。
+只运行一组测试时，可用项目目录替换解决方案路径，例如 `dotnet test src/ZCode.Host.Tests -c Release`。查看 [CI 配置](.github/workflows/ci.yml) 了解 Windows 和 Linux 的测试环境。
 
 ### 发布应用
 
@@ -137,10 +137,8 @@ dotnet publish src/ZCode.App -c Release -r linux-x64 -p:PublishAot=true -p:Strip
 - [ZCode.Rpc](zcode-avalonia/src/ZCode.Rpc) 和 [ZCode.Domain](zcode-avalonia/src/ZCode.Domain) 定义通信接口、消息格式和领域模型。
 - [ZCode.Host](zcode-avalonia/src/ZCode.Host) 管理 Agent 子进程、本地数据、Git、终端和 SSH。应用启动时的宿主选择逻辑见 [AppComposition.cs](zcode-avalonia/src/ZCode.App/Composition/AppComposition.cs)。
 
-[旧版 Rust 宿主](zcode-gui-rs/) 和[上游渲染器](vendor/zcode-renderer/) 保留作参考，均不参与默认客户端构建。
-
 ## 反馈与许可
 
 [提交问题](https://github.com/Nova2003-emoji/Z-Avalonia/issues/new)时，请附上操作系统、应用版本或提交号、Agent 来源、复现步骤和预期结果。分享日志或截图前，请移除 API Key、访问令牌和私有项目内容。
 
-项目采用 [Apache License 2.0](LICENSE)。第三方组件及作者信息见 [NOTICE](NOTICE)。上游 ZCode 渲染器保留其[原始许可](vendor/zcode-renderer/LICENSE)和[归属声明](vendor/zcode-renderer/NOTICE.md)。
+项目采用 [Apache License 2.0](LICENSE)。第三方组件及作者信息见 [NOTICE](NOTICE)。

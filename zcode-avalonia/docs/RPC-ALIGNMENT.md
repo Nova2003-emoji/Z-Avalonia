@@ -1,9 +1,8 @@
 # ZCode Domain RPC v1 — 双端契约（Phase 3.1 收口）
 
-状态：**已收口**。单一事实源是 `zcode-gui-rs/crates/zcode-rpc/src/lib.rs`
-（`zcode_rpc::methods` / `zcode_rpc::events` / 载荷结构体）；本文件是 C# 客户端与
-`zcode-hostd` 的对齐说明与联调记录，不替代 Rust 定义。任何方法/事件/字段改动先改
-`zcode-rpc`，再同步两边实现与测试。
+状态：**已收口**。单一事实源已收敛至 `zcode-avalonia/src/ZCode.Domain/Rpc/`
+与 `zcode-avalonia/src/ZCode.Host/`（进程内纯 .NET 10 宿主）；本文件记录 Domain RPC v1 的
+方法/事件契约与对齐说明。任何方法/事件/字段改动需同步更新 `ZCode.Domain`、`ZCode.Host` 与测试。
 
 ## 1. 传输与帧
 
@@ -184,7 +183,6 @@ node run-e2e.mjs                # 另加 NativeAOT ZCode.App 的 UI 闭环
 - mock provider：`tools/e2e/mock-provider.mjs`（OpenAI `chat/completions` SSE，纯本地）。
 - 个人 provider 配置写入 `<HOME>/.zcode/v2/provider_config.json`；`modelConfigRules` 必须同时
   含 `providerModelRules` 与 `manualProviderModelRules`（缺一个整份配置会被 agent 拒绝）。
-- 阶段 A 的实测结论见 `zcode-gui-rs/docs/avalonia-hostd-architecture.md` §11。
 
 ## 7. 客户端离线路径（不变）
 

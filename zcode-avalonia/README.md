@@ -16,8 +16,8 @@ zcode-avalonia/
     ├── ZCode.ViewModels/          # CommunityToolkit.Mvvm，无 Avalonia 依赖，全量可单测
     ├── ZCode.Controls/            # ThemeTokens / ControlThemes / Lucide Icons / ArcTranscriptRenderer
     ├── ZCode.App/                 # WinExe、组合根（默认 InProcessHostTransport）、主壳与独立工作区视图
-    ├── ZCode.Host.Tests/          # 50 个进程内宿主测试（SQLite、凭据互解、v4/CAS、Git/PTY/SSH 等）
-    ├── ZCode.Tests/               # 252 个客户端单元测试（VM、RPC、会话分页、流式合并、Provider/用量等）
+    ├── ZCode.Host.Tests/          # 55 个进程内宿主测试（SQLite、凭据互解、v4/CAS、Git/PTY/SSH 等）
+    ├── ZCode.Tests/               # 261 个客户端单元测试（VM、RPC、会话分页、流式合并、Provider/用量等）
     └── ZCode.GuiTests/            # 30 个 Avalonia.Headless.XUnit 真实视觉树 GUI 回归测试（~12s）
 ```
 
@@ -48,7 +48,7 @@ zcode-avalonia/
 ## 构建与测试
 
 ```bash
-# 运行全部 332 个测试（ZCode.Host.Tests 50 + ZCode.Tests 252 + ZCode.GuiTests 30）
+# 运行全部 346 个测试（ZCode.Host.Tests 55 + ZCode.Tests 261 + ZCode.GuiTests 30）
 dotnet test ZCode.sln -c Release
 
 # Linux x64 NativeAOT 发布（0 警告）
