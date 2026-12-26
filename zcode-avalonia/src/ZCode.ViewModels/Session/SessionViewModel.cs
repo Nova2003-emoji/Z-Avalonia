@@ -62,6 +62,11 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     private bool _turnActive;
     private bool _turnEnded;
     private long _lastFlushTicks;
+    private int _perfFlushCount;
+    private int _perfPeakFlushBatch;
+    private int _perfPeakFlushChars;
+    private readonly List<double> _perfFlushDurationsMs = [];
+    private bool _collectPerfSamples;
 
     [ObservableProperty]
     private string? _sessionId;
@@ -121,6 +126,19 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     public int MaxResidentRows => _document.MaxResidentRows;
 
     public int ResidentCount => _document.ResidentCount;
+
+    /// <summary>Reset lightweight per-flush latency counters (perf benchmark harness only).</summary>
+    public void ResetPerfCounters(bool collectSamples = false)
+    {
+        _perfFlushCount = 0;
+        _perfPeakFlushBatch = 0;
+        _perfPeakFlushChars = 0;
+        _perfFlushDurationsMs.Clear();
+        _collectPerfSamples = collectSamples;
+    }
+
+    public (int FlushCount, int PeakBatchParts, int PeakBatchChars, IReadOnlyList<double> FlushDurationsMs) GetPerfSnapshot()
+        => (_perfFlushCount, _perfPeakFlushBatch, _perfPeakFlushChars, _perfFlushDurationsMs.ToArray());
 
     public int WindowStart => _document.WindowStart;
 
@@ -597,10 +615,13 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         var drained = _coalescer.Drain();
         if (drained.Count == 0) return;
 
+        var startTs = _collectPerfSamples ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        int batchChars = 0;
         var appended = false;
         foreach (var (partId, text) in drained)
         {
             if (text.Length == 0) continue;
+            batchChars += text.Length;
             if (!_document.AppendText(partId, text))
             {
                 _document.StartPart(partId, TranscriptRole.Assistant, text, DateTimeOffset.UtcNow);
@@ -622,6 +643,14 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         {
             _lastFlushTicks = Environment.TickCount64;
             RaiseWindowCounters();
+            _perfFlushCount++;
+            if (drained.Count > _perfPeakFlushBatch) _perfPeakFlushBatch = drained.Count;
+            if (batchChars > _perfPeakFlushChars) _perfPeakFlushChars = batchChars;
+            if (_collectPerfSamples)
+            {
+                var elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - startTs) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                _perfFlushDurationsMs.Add(elapsedMs);
+            }
         }
     }
 

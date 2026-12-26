@@ -94,7 +94,7 @@ public partial class App : Application
             _viewModel.TrustRequested += OnTrustRequested;
             _viewModel.WorkflowsRequested += OnWorkflowsRequested;
 
-            var window = new MainWindow(_viewModel);
+            var window = new MainWindow(_viewModel, _composition);
             desktop.MainWindow = window;
             window.Activated += (_, _) => _ = _viewModel.ReportNotificationFocusAsync(true);
             window.Deactivated += (_, _) => _ = _viewModel.ReportNotificationFocusAsync(false);
@@ -107,7 +107,9 @@ public partial class App : Application
             }
             StartupProbe.Log("main-window-created");
 
-            _tray = SnapshotRunner.Enabled ? null : TrayHost.TryAttach(this, window);
+            _tray = (SnapshotRunner.Enabled || E2eHarness.Enabled || PerfBenchHarness.Enabled)
+                ? null
+                : TrayHost.TryAttach(this, window);
             DeepLinkQueue.SetHandler(line => Dispatcher.UIThread.Post(() => _ = HandleDeepLinkAsync(line)));
 
             window.Closed += OnMainWindowClosed;

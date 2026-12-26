@@ -40,6 +40,9 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
     private readonly CancellationTokenSource _lifetime = new();
     private long _nextTaskId;
     private int _closed;
+    private int _incomingDepth;
+    private int _peakIncomingDepth;
+    private int _peakInFlight;
 
     public InProcessHostTransport(
         InProcessHostDispatcher dispatcher,
@@ -49,12 +52,37 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         ArgumentNullException.ThrowIfNull(eventBus);
         _ownedRuntime = ownedRuntime;
-        _eventSubscription = eventBus.Subscribe(frame => _incoming.Writer.TryWrite(frame));
+        _eventSubscription = eventBus.Subscribe(EnqueueIncoming);
     }
 
     public string Name => "inproc:dotnet";
 
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
+
+    /// <summary>High-water mark of queued incoming RPC/event frames.</summary>
+    public int PeakIncomingQueueDepth => Volatile.Read(ref _peakIncomingDepth);
+
+    /// <summary>High-water mark of concurrent in-flight dispatches.</summary>
+    public int PeakInFlightCount => Volatile.Read(ref _peakInFlight);
+
+    private void EnqueueIncoming(byte[] frame)
+    {
+        if (_incoming.Writer.TryWrite(frame))
+        {
+            var depth = Interlocked.Increment(ref _incomingDepth);
+            UpdatePeak(ref _peakIncomingDepth, depth);
+        }
+    }
+
+    private static void UpdatePeak(ref int peak, int candidate)
+    {
+        int current;
+        while (candidate > (current = Volatile.Read(ref peak)))
+        {
+            if (Interlocked.CompareExchange(ref peak, candidate, current) == current)
+                break;
+        }
+    }
 
     public event Action<TransportLogEntry>? Log;
     public event Action<TransportClosedInfo>? Closed;
@@ -95,6 +123,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         var taskId = Interlocked.Increment(ref _nextTaskId);
         var task = Task.Run(() => DispatchTrackedAsync(taskId, requestId, copy, canonicalMethod, sessionId, linked));
         _inFlightTasks[taskId] = task;
+        UpdatePeak(ref _peakInFlight, _inFlightTasks.Count);
     }
 
     private async Task DispatchTrackedAsync(
@@ -128,7 +157,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
             var response = await _dispatcher.DispatchFrameAsync(frame, linked.Token).ConfigureAwait(false);
             if (response is not null && !linked.Token.IsCancellationRequested && !IsClosed)
             {
-                _incoming.Writer.TryWrite(response);
+                EnqueueIncoming(response);
             }
         }
         catch (OperationCanceledException) when (linked.Token.IsCancellationRequested || IsClosed)
@@ -179,6 +208,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
 
             while (reader.TryRead(out var frame))
             {
+                Interlocked.Decrement(ref _incomingDepth);
                 yield return frame;
             }
         }

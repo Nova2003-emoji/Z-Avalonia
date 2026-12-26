@@ -42,6 +42,7 @@ public sealed record MockHostOptions
 
         var defaults = new MockHostOptions();
         var permission = Environment.GetEnvironmentVariable("ZCODE_MOCK_PERMISSION");
+        var realtime = Environment.GetEnvironmentVariable("ZCODE_MOCK_REALTIME");
         var rich = Environment.GetEnvironmentVariable("ZCODE_MOCK_RICH");
         return new MockHostOptions
         {
@@ -51,6 +52,10 @@ public sealed record MockHostOptions
             PromptPermissionOnFirstSend = permission is null
                 ? defaults.PromptPermissionOnFirstSend
                 : permission is "1" or "true",
+            Realtime = realtime is null
+                ? defaults.Realtime
+                : !(string.Equals(realtime, "0", StringComparison.Ordinal) ||
+                    string.Equals(realtime, "false", StringComparison.OrdinalIgnoreCase)),
             Rich = string.Equals(rich, "1", StringComparison.Ordinal) ||
                    string.Equals(rich, "true", StringComparison.OrdinalIgnoreCase),
         };

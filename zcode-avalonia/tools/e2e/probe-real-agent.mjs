@@ -121,8 +121,12 @@ async function main() {
   log(`[probe] mock provider at ${provider.info.url}`);
   writeProviderConfig(provider.info.url);
 
+  const hostdPath = process.env.ZCODE_HOSTD_PATH;
+  if (!hostdPath) {
+    throw new Error('ZCODE_HOSTD_PATH must be set to run this legacy external-hostd probe.');
+  }
   const client = new HostdClient({
-    hostdPath: process.env.ZCODE_HOSTD_PATH ?? path.join(repo, 'zcode-gui-rs/target/debug/zcode-hostd'),
+    hostdPath,
     args: [`--home=${home}`, `--workspace=${workspace}`, '--idle-ttl=600'],
     env: { ZCODE_AGENT_ENTRY: agentEntry, HOME: home },
     log,

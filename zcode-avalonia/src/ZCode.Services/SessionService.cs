@@ -126,6 +126,15 @@ public sealed class RpcSessionService : ISessionService, IDisposable
     public event Action<SessionIndexChanged>? IndexChanged;
     public event Action<SessionFrameCursor>? FrameCursorReceived;
 
+    /// <summary>Snapshot of active session subscriptions and row-mapping caches (for diagnostics/perf).</summary>
+    public (int SubscribedCount, int RowPartMapCount, int LogEpochCount) GetCacheStats()
+    {
+        lock (_gate)
+        {
+            return (_subscribed.Count, _rowParts.Count, _logEpochs.Count);
+        }
+    }
+
     public async Task<SessionInfo> CreateAsync(
         string? projectId,
         string? workspacePath = null,

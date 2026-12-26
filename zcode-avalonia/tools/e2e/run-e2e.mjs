@@ -1,16 +1,13 @@
-// run-e2e.mjs — three-process end-to-end verification for Phase 3.1.
+// run-e2e.mjs — end-to-end verification for ZCode Avalonia.
 //
-//   ZCode.App (AOT)  ──stdio──▶  zcode-hostd  ──stdio──▶  real zcode-agent
-//                                                             └──▶ local OpenAI-compatible mock
+// Default architecture (pure in-process .NET 10 ZCode.Host):
+//   ZCode.App (AOT) [in-process ZCode.Host] ──stdio──▶ real zcode-agent ──▶ local OpenAI-compatible mock
 //
-// Phase A drives `zcode-hostd` directly over Domain RPC v1 (fast, asserts every method/event).
-// Phase B launches the published NativeAOT `ZCode.App` under Xvfb with `ZCODE_E2E=1`; the app
-// itself spawns hostd and the agent, then writes a key=value report.
+// Optional legacy Phase A (`--with-hostd` + `ZCODE_HOSTD_PATH`) exercises an external stdio hostd.
+// Process-tree memory & orphan checks traverse ALL descendants from ZCode.App's PID via proc-tree.mjs,
+// covering both native SEA agents (zcode-agent) and Node agents (node zcode.cjs).
 //
-// Isolation: HOME is a throwaway directory, no inherited ZCODE_* leaks in, and both phases assert
-// zero orphan processes afterwards. Nothing touches the real ~/.zcode.
-//
-// Usage: node run-e2e.mjs [--skip-app] [--app <path to ZCode.App>] [--keep]
+// Usage: node run-e2e.mjs [--with-hostd] [--skip-app] [--app <path to ZCode.App>] [--keep]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +15,7 @@ import os from 'node:os';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HostdClient } from './hostd-client.mjs';
+import { METRIC_BASIS, findOrphans, sampleProcessTree } from './proc-tree.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -32,8 +30,8 @@ const HOME = process.env.E2E_HOME ?? '/tmp/zcode-avalonia-e2e-home';
 const WORKSPACE = path.join(HOME, 'workspace');
 const REPORT_DIR = process.env.E2E_REPORT_DIR ?? path.join(HOME, 'reports');
 const APP = flag('--app', process.env.ZCODE_E2E_APP ?? path.join(repo, 'artifacts/linux-aot/ZCode.App'));
-const HOSTD = process.env.ZCODE_HOSTD_PATH ??
-  path.join(repo, '../zcode-gui-rs/target/debug/zcode-hostd');
+const HOSTD = flag('--hostd', process.env.ZCODE_HOSTD_PATH ?? '');
+const WITH_HOSTD = has('--with-hostd') || (Boolean(HOSTD) && !has('--skip-hostd'));
 const AGENT_ENTRY = process.env.ZCODE_AGENT_ENTRY ?? resolveAgentEntry();
 const IDLE_TTL = Number(process.env.E2E_IDLE_TTL_SECS ?? 5);
 const KEEP = has('--keep');
@@ -1402,7 +1400,7 @@ async function waitTurnIdle(sessionId, timeoutMs = 90000) {
 // Phase B: NativeAOT ZCode.App
 
 async function phaseApp() {
-  log('[e2e] phase B: ZCode.App (NativeAOT) → hostd → agent');
+  log(`[e2e] phase B: ZCode.App (${WITH_HOSTD ? 'legacy hostd' : 'in-process ZCode.Host'}) → agent`);
   if (!fs.existsSync(APP)) {
     record('B', 'app binary', false, `missing ${APP} (run dotnet publish first)`);
     return;
@@ -1419,6 +1417,16 @@ async function phaseApp() {
   const xvfb = isWin ? null : spawn('Xvfb', [display, '-screen', '0', '1400x950x24'], { stdio: 'ignore' });
   if (!isWin) await waitForFile(`/tmp/.X11-unix/X${display.slice(1)}`, 15000);
 
+  const legacyHostdEnv = WITH_HOSTD && HOSTD
+    ? {
+        ZCODE_LEGACY_HOSTD: '1',
+        ZCODE_HOSTD_PATH: HOSTD,
+        ZCODE_HOSTD_ARGS: `--home=${quoteArg(HOME)} --workspace=${quoteArg(WORKSPACE)} --idle-ttl=${IDLE_TTL}`,
+      }
+    : {
+        ZCODE_HOSTD_IDLE_TTL_SECS: String(IDLE_TTL),
+      };
+
   const appEnv = isWin
     ? {
         ...process.env,
@@ -1427,9 +1435,8 @@ async function phaseApp() {
         ZCODE_E2E: '1',
         ZCODE_E2E_REPORT: reportPath,
         ZCODE_E2E_AUTO_APPROVE: 'allow',
-        ZCODE_HOSTD_PATH: HOSTD,
-        ZCODE_HOSTD_ARGS: `--home=${quoteArg(HOME)} --workspace=${quoteArg(WORKSPACE)} --idle-ttl=${IDLE_TTL}`,
         ZCODE_AGENT_ENTRY: AGENT_ENTRY,
+        ...legacyHostdEnv,
       }
     : {
         HOME,
@@ -1438,12 +1445,12 @@ async function phaseApp() {
         ZCODE_E2E: '1',
         ZCODE_E2E_REPORT: reportPath,
         ZCODE_E2E_AUTO_APPROVE: 'allow',
-        ZCODE_HOSTD_PATH: HOSTD,
-        ZCODE_HOSTD_ARGS: `--home=${quoteArg(HOME)} --workspace=${quoteArg(WORKSPACE)} --idle-ttl=${IDLE_TTL}`,
         ZCODE_AGENT_ENTRY: AGENT_ENTRY,
+        ...legacyHostdEnv,
       };
 
   const child = spawn(APP, [], {
+    cwd: WORKSPACE,
     env: appEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -1456,74 +1463,15 @@ async function phaseApp() {
     if (process.env.E2E_VERBOSE === '1') process.stderr.write(text);
   });
 
-  function sampleWindowsTree(rootPid) {
-    try {
-      const script = [
-        '$procs = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize,PrivatePageCount',
-        '$procs | ConvertTo-Json -Compress',
-      ].join('; ');
-      const raw = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-        encoding: 'utf8',
-        timeout: 8000,
-        windowsHide: true,
-      });
-      const list = JSON.parse(raw || '[]');
-      const rows = Array.isArray(list) ? list : [list];
-      const byPid = new Map();
-      for (const r of rows) {
-        if (!r || !r.ProcessId) continue;
-        byPid.set(Number(r.ProcessId), {
-          pid: Number(r.ProcessId),
-          ppid: Number(r.ParentProcessId ?? 0),
-          comm: String(r.Name ?? '').toLowerCase(),
-          rssMb: Number(r.WorkingSetSize ?? 0) / (1024 * 1024),
-          pssMb: Number(r.PrivatePageCount ?? 0) / (1024 * 1024),
-        });
-      }
-      const findWinDesc = (parentPid, predicate) => {
-        const q = [parentPid];
-        const seen = new Set();
-        while (q.length > 0) {
-          const cur = q.shift();
-          for (const item of byPid.values()) {
-            if (item.ppid !== cur || seen.has(item.pid)) continue;
-            seen.add(item.pid);
-            if (predicate(item)) return item;
-            q.push(item.pid);
-          }
-        }
-        return null;
-      };
-      const app = byPid.get(rootPid) ?? null;
-      const hostdProc = findWinDesc(rootPid, (item) => item.comm.startsWith('zcode-hostd'));
-      const agentProc = hostdProc ? findWinDesc(hostdProc.pid, (item) => item.comm.startsWith('node')) : null;
-      return {
-        at: Date.now(),
-        app: app ? { rssMb: app.rssMb, pssMb: app.pssMb } : null,
-        hostd: hostdProc ? { rssMb: hostdProc.rssMb, pssMb: hostdProc.pssMb } : null,
-        agent: agentProc ? { rssMb: agentProc.rssMb, pssMb: agentProc.pssMb } : null,
-      };
-    } catch {
-      return null;
-    }
-  }
-
   const samples = [];
+  const observedDescendants = new Set();
   let sampling = true;
   const sampler = (async () => {
     while (sampling) {
-      if (isWin) {
-        const sample = sampleWindowsTree(child.pid);
-        if (sample && sample.app) samples.push(sample);
-      } else {
-        const hostdPid = findDescendant(child.pid, (item) => item.comm.startsWith('zcode-hostd'));
-        const agentPid = hostdPid ? findDescendant(hostdPid, (item) => item.comm === 'node') : null;
-        samples.push({
-          at: Date.now(),
-          app: procStats(child.pid),
-          hostd: hostdPid ? procStats(hostdPid) : null,
-          agent: agentPid ? procStats(agentPid) : null,
-        });
+      const sample = sampleProcessTree(child.pid);
+      if (sample && sample.app) {
+        samples.push(sample);
+        for (const pid of sample.descendantPids) observedDescendants.add(pid);
       }
       await sleep(1000);
     }
@@ -1550,23 +1498,35 @@ async function phaseApp() {
       .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
   );
 
-  const peak = (key) => Math.max(0, ...samples.map((sample) => sample[key]?.rssMb ?? 0));
-  const peakPss = (key) => Math.max(0, ...samples.map((sample) => sample[key]?.pssMb ?? 0));
-  const idleSamples = samples.filter((sample) => sample.app && !sample.agent && sample.hostd);
+  const maxOf = (fn) => Math.max(0, ...samples.map((s) => fn(s) ?? 0));
+  const idleSamples = samples.filter((sample) => sample.app && sample.agentTotal.count === 0);
   const idle = idleSamples.length > 0 ? idleSamples[idleSamples.length - 1] : null;
 
   memory.push({
     phase: 'B:app',
+    metricBasis: METRIC_BASIS,
     samples: samples.length,
     peak: {
-      app: { rssMb: round(peak('app')), pssMb: round(peakPss('app')) },
-      hostd: { rssMb: round(peak('hostd')), pssMb: round(peakPss('hostd')) },
-      agent: { rssMb: round(peak('agent')), pssMb: round(peakPss('agent')) },
+      app: { rssMb: round(maxOf((s) => s.app.rssMb)), pssOrPrivateMb: round(maxOf((s) => s.app.pssOrPrivateMb)) },
+      agents: {
+        maxCount: maxOf((s) => s.agentTotal.count),
+        rssMb: round(maxOf((s) => s.agentTotal.rssMb)),
+        pssOrPrivateMb: round(maxOf((s) => s.agentTotal.pssOrPrivateMb)),
+      },
+      tree: {
+        maxProcessCount: maxOf((s) => s.tree.processCount),
+        rssMb: round(maxOf((s) => s.tree.rssMb)),
+        pssOrPrivateMb: round(maxOf((s) => s.tree.pssOrPrivateMb)),
+      },
     },
     idleWithoutAgent: idle
       ? {
-          app: { rssMb: round(idle.app.rssMb), pssMb: round(idle.app.pssMb) },
-          hostd: { rssMb: round(idle.hostd?.rssMb ?? 0), pssMb: round(idle.hostd?.pssMb ?? 0) },
+          app: { rssMb: round(idle.app.rssMb), pssOrPrivateMb: round(idle.app.pssOrPrivateMb) },
+          tree: {
+            processCount: idle.tree.processCount,
+            rssMb: round(idle.tree.rssMb),
+            pssOrPrivateMb: round(idle.tree.pssOrPrivateMb),
+          },
         }
       : null,
   });
@@ -1677,9 +1637,11 @@ async function phaseApp() {
   record('B', 'memory sampled', samples.length > 0, `${samples.length} samples (1 s cadence)`);
 
   await sleep(1500);
-  const leftover = descendants(child.pid);
+  const leftover = findOrphans(child.pid, Array.from(observedDescendants));
   record('B', 'zero orphan processes', leftover.length === 0,
-    leftover.length === 0 ? 'hostd + agent gone' : `leftover pids ${leftover.join(',')}`);
+    leftover.length === 0
+      ? 'app + all descendants gone'
+      : `leftover pids ${leftover.map((p) => `${p.pid}(${p.comm})`).join(',')}`);
 
   return { values, appLog, samples };
 }
@@ -1730,7 +1692,7 @@ async function main() {
   log(`[e2e] provider ${started.info.url}`);
   writeProviderConfig(started.info.url);
 
-  if (!has('--skip-hostd')) {
+  if (WITH_HOSTD) {
     try {
       await phaseHostd();
     } catch (error) {

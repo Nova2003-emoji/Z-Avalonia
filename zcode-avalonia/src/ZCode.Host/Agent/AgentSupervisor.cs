@@ -35,12 +35,16 @@ public sealed record AgentSupervisorOptions
 
         var idleTtl = TimeSpan.FromSeconds(idleSecs);
         var minAge = idleTtl < TimeSpan.FromSeconds(30) ? idleTtl : TimeSpan.FromSeconds(30);
+        var reaperInterval = idleSecs > 0 && idleSecs < 15
+            ? TimeSpan.FromSeconds(Math.Clamp(idleSecs / 2, 1, 5))
+            : TimeSpan.FromSeconds(15);
 
         return new AgentSupervisorOptions
         {
             Mode = mode,
             IdleTtl = idleTtl,
             MinAge = minAge,
+            ReaperInterval = reaperInterval,
             EnableReaper = idleSecs > 0,
         };
     }

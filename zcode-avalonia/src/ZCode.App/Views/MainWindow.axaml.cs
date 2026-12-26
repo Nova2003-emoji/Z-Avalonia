@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using ZCode.App.Composition;
 using ZCode.App.Platform;
 using ZCode.Domain.Rpc;
 using ZCode.ViewModels.Session;
@@ -21,6 +22,7 @@ public partial class MainWindow : Window
 {
     private const int DrawerColumnIndex = 2;
     private readonly MainViewModel _viewModel = null!;
+    private readonly AppComposition? _composition;
     private bool _initialized;
     private bool _syncingDrawerWidth;
 
@@ -29,9 +31,10 @@ public partial class MainWindow : Window
         InitializeComponent();
     }
 
-    public MainWindow(MainViewModel viewModel) : this()
+    public MainWindow(MainViewModel viewModel, AppComposition? composition = null) : this()
     {
         _viewModel = viewModel;
+        _composition = composition;
         DataContext = viewModel;
 
         Sidebar.RemoveProjectRequested += OnRemoveProjectRequested;
@@ -71,6 +74,7 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.EnsureInitializedAsync();
+            StartupProbe.Log("interactive");
         }
         catch (Exception ex)
         {
@@ -78,10 +82,14 @@ public partial class MainWindow : Window
             Console.Error.WriteLine("[fatal] initialize failed: " + ex);
         }
 
-        // Headless E2E: drives the same commands the shell buttons use, then closes the window.
+        // Headless E2E / Perf Benchmark harnesses (strictly opt-in via env vars).
         if (E2eHarness.Enabled)
         {
             await E2eHarness.RunAsync(_viewModel, Transcript.Renderer, this);
+        }
+        else if (PerfBenchHarness.Enabled)
+        {
+            await PerfBenchHarness.RunAsync(_viewModel, _composition, this);
         }
     }
 
