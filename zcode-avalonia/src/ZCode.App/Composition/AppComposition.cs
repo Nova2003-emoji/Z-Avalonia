@@ -1,4 +1,5 @@
 using ZCode.App.Platform;
+using ZCode.Host.Host;
 using ZCode.Rpc;
 using ZCode.Services;
 using ZCode.Services.Mock;
@@ -10,9 +11,10 @@ namespace ZCode.App.Composition;
 /// Single-process composition root: transport → RpcClient → HostConnection → services.
 /// Host selection is explicit and platform-neutral:
 /// <list type="bullet">
-/// <item><c>ZCODE_MOCK=1</c> — force the offline Mock host (UI/dev/demo, no Rust needed);</item>
+/// <item><c>ZCODE_MOCK=1</c> — force the offline Mock host (UI/dev/demo);</item>
 /// <item><c>ZCODE_REPLAY=&lt;file.ndjson&gt;</c> — replay a recorded protocol fixture (tests/demos);</item>
-/// <item>otherwise locate <c>zcode-hostd</c>; if absent, fall back to Mock with a loud log.</item>
+/// <item><c>ZCODE_LEGACY_HOSTD=1</c> — opt-in legacy external <c>zcode-hostd</c> process (local dev only);</item>
+/// <item>otherwise default to pure in-process <c>ZCode.Host</c> (<see cref="InProcessHostTransport"/>).</item>
 /// </list>
 /// </summary>
 public sealed class AppComposition : IAsyncDisposable
@@ -133,6 +135,7 @@ public sealed class AppComposition : IAsyncDisposable
 
         var mode = Environment.GetEnvironmentVariable("ZCODE_MOCK");
         var replayPath = Environment.GetEnvironmentVariable("ZCODE_REPLAY");
+        var legacyHostd = Environment.GetEnvironmentVariable("ZCODE_LEGACY_HOSTD");
 
         IHostTransport transport;
         bool isMock;
@@ -149,21 +152,23 @@ public sealed class AppComposition : IAsyncDisposable
             transport = ReplayHostTransport.FromFile(replayPath, new ReplayOptions { ReplayImmediately = true });
             isMock = true;
         }
-        else if (HostProcessLocator.TryLocate(out var spec, out var reason))
+        else if ((string.Equals(legacyHostd, "1", StringComparison.Ordinal)
+                  || string.Equals(legacyHostd, "true", StringComparison.OrdinalIgnoreCase))
+                 && HostProcessLocator.TryLocate(out var spec, out _))
         {
-            logger.Log(RpcLogLevel.Info, $"launching hostd {spec.FileName} {string.Join(' ', spec.Arguments)}");
-            transport = new StdioHostTransport(
+            logger.Log(RpcLogLevel.Info, $"ZCODE_LEGACY_HOSTD=1 → launching hostd {spec.FileName} {string.Join(' ', spec.Arguments)}");
+            var stdio = new StdioHostTransport(
                 spec,
                 logger,
                 processJob: ProcessJobFactory.Create(logger),
                 exitGrace: TimeSpan.FromSeconds(3));
+            transport = InProcessHostFactory.WrapIfEnabled(stdio, logger);
             isMock = false;
         }
         else
         {
-            logger.Log(RpcLogLevel.Warning, $"hostd unavailable ({reason}); falling back to the Mock host");
-            transport = new MockHostTransport(MockHostOptions.FromEnvironment(), logger);
-            isMock = true;
+            transport = InProcessHostFactory.CreateTransport(logger);
+            isMock = false;
         }
 
         var rpc = new RpcClient(transport, logger);

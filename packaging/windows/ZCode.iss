@@ -1,5 +1,5 @@
 ; ZCode Avalonia Windows Installer (Inno Setup 6)
-; Supports both Full (with bundled SEA agent) and Slim (app + hostd only) via /DVariant=full|slim.
+; Supports both Full (with bundled SEA agent) and Slim (pure .NET app only) via /DVariant=full|slim.
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"

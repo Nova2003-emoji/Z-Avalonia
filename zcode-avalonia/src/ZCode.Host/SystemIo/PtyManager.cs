@@ -1,0 +1,967 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+using ZCode.Domain.Rpc;
+using ZCode.Host.Host;
+
+namespace ZCode.Host.SystemIo;
+
+public sealed record PtyOpenInfo(string PtyId, string Shell, int Cols, int Rows, string Cwd);
+
+/// <summary>
+/// Cross-platform native PTY manager matching <c>zcode-core/src/terminal.rs</c>.
+/// Uses Windows ConPTY (<c>CreatePseudoConsole</c>) on Windows and POSIX PTY
+/// (<c>posix_openpt</c> + <c>fork</c>/<c>execve</c> + <c>ioctl(TIOCSWINSZ)</c>) on Linux/macOS.
+/// Zero external NuGet packages and 100% NativeAOT compatible.
+/// </summary>
+public sealed class PtyManager : IAsyncDisposable
+{
+    private const int MinDim = 1;
+    private const int MaxDim = 500;
+    private const int DefaultCols = 120;
+    private const int DefaultRows = 32;
+
+    private readonly IHostEventSink _events;
+    private readonly ConcurrentDictionary<string, IPtySession> _sessions = new(StringComparer.Ordinal);
+    private long _nextId = -1;
+    private int _disposed;
+
+    public PtyManager(IHostEventSink events)
+    {
+        _events = events;
+    }
+
+    public PtyOpenInfo Open(string? cwd, int? cols, int? rows)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        var resolvedCwd = ResolveCwd(cwd);
+        var shell = ResolveShell();
+        int c = Math.Clamp(cols ?? DefaultCols, MinDim, MaxDim);
+        int r = Math.Clamp(rows ?? DefaultRows, MinDim, MaxDim);
+        var ptyId = Interlocked.Increment(ref _nextId).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        try
+        {
+            IPtySession session = OperatingSystem.IsWindows()
+                ? WindowsConPtySession.Start(ptyId, shell, resolvedCwd, (short)c, (short)r, OnData, OnExit)
+                : UnixPtySession.Start(ptyId, shell, resolvedCwd, (ushort)c, (ushort)r, OnData, OnExit);
+
+            _sessions[ptyId] = session;
+            return new PtyOpenInfo(ptyId, shell, c, r, GitEngine.NormalizePath(resolvedCwd));
+        }
+        catch (HostRpcException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw PtyFailed($"{ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}");
+        }
+    }
+
+    public int Write(string ptyId, string data)
+    {
+        if (!_sessions.TryGetValue(ptyId, out var session))
+            throw PtyNotFound(ptyId);
+
+        var bytes = Encoding.UTF8.GetBytes(data);
+        if (bytes.Length > 0)
+            session.Write(bytes);
+        return bytes.Length;
+    }
+
+    public (int Cols, int Rows) Resize(string ptyId, int? cols, int? rows)
+    {
+        if (!_sessions.TryGetValue(ptyId, out var session))
+            throw PtyNotFound(ptyId);
+
+        int c = Math.Clamp(cols ?? DefaultCols, MinDim, MaxDim);
+        int r = Math.Clamp(rows ?? DefaultRows, MinDim, MaxDim);
+        session.Resize((ushort)c, (ushort)r);
+        return (c, r);
+    }
+
+    public bool Close(string ptyId)
+    {
+        if (!_sessions.TryRemove(ptyId, out var session))
+            return false;
+
+        session.Dispose();
+        return true;
+    }
+
+    public bool HasTerminalUnderPath(string path)
+    {
+        var normTarget = GitEngine.NormalizePath(GitEngine.RealPathOrSelf(path)).TrimEnd('/');
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var s in _sessions.Values)
+        {
+            var normCwd = GitEngine.NormalizePath(GitEngine.RealPathOrSelf(s.Cwd)).TrimEnd('/');
+            if (string.Equals(normCwd, normTarget, cmp)
+                || normCwd.StartsWith(normTarget + "/", cmp))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return ValueTask.CompletedTask;
+
+        var snapshot = _sessions.Values.ToArray();
+        _sessions.Clear();
+        foreach (var s in snapshot)
+        {
+            try { s.Dispose(); } catch { }
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    private void OnData(string ptyId, long chunkSeq, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        _events.Emit(DomainProtocol.Events.PtyData, writer =>
+        {
+            writer.WriteString("ptyId", ptyId);
+            writer.WriteNumber("chunkSeq", chunkSeq);
+            writer.WriteString("data", text);
+        });
+    }
+
+    private void OnExit(string ptyId, int? exitCode)
+    {
+        _sessions.TryRemove(ptyId, out _);
+        _events.Emit(DomainProtocol.Events.PtyExit, writer =>
+        {
+            writer.WriteString("ptyId", ptyId);
+            if (exitCode.HasValue)
+                writer.WriteNumber("code", exitCode.Value);
+            else
+                writer.WriteNull("code");
+        });
+    }
+
+    private static string ResolveCwd(string? requested)
+    {
+        if (!string.IsNullOrWhiteSpace(requested) && Directory.Exists(requested))
+            return Path.GetFullPath(requested);
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home) && Directory.Exists(home))
+            return home;
+
+        return Directory.GetCurrentDirectory();
+    }
+
+    public static string ResolveShell()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var pathDirs = (Environment.GetEnvironmentVariable("PATH") ?? "")
+                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            foreach (var name in new[] { "pwsh.exe", "powershell.exe" })
+            {
+                foreach (var dir in pathDirs)
+                {
+                    var candidate = Path.Combine(dir, name);
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+            }
+
+            var comspec = Environment.GetEnvironmentVariable("COMSPEC");
+            if (!string.IsNullOrWhiteSpace(comspec) && File.Exists(comspec))
+                return comspec;
+
+            return "cmd.exe";
+        }
+
+        string?[] candidates =
+        [
+            Environment.GetEnvironmentVariable("SHELL"),
+            "/bin/zsh",
+            "/bin/bash",
+            "/bin/sh",
+        ];
+
+        foreach (var cand in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(cand) && File.Exists(cand))
+                return cand;
+        }
+
+        throw PtyFailed("no usable shell found for terminal");
+    }
+
+    private static Dictionary<string, string> BuildEnvironment()
+    {
+        var env = new Dictionary<string, string>(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (System.Collections.DictionaryEntry de in Environment.GetEnvironmentVariables())
+        {
+            if (de.Key is string k && de.Value is string v)
+                env[k] = v;
+        }
+        env["TERM"] = "xterm-256color";
+        env["COLORTERM"] = "truecolor";
+        env["TERM_PROGRAM"] = "zcode";
+        return env;
+    }
+
+    private static HostRpcException PtyNotFound(string ptyId) =>
+        new(HostErrorCodes.PtyError, $"pty not found: {ptyId}", DomainErrorCodes.PtyNotFound, retryable: false);
+
+    private static HostRpcException PtyFailed(string message) =>
+        new(HostErrorCodes.PtyError, message, DomainErrorCodes.PtyFailed, retryable: false);
+
+    /// <summary>
+    /// Decodes complete UTF-8 prefix from <paramref name="buffer"/>, keeping any incomplete
+    /// trailing multi-byte sequence for the next read.
+    /// </summary>
+    private static string DecodeUtf8Streaming(ref List<byte> pending, ReadOnlySpan<byte> incoming, bool flush)
+    {
+        if (!incoming.IsEmpty)
+        {
+            for (int i = 0; i < incoming.Length; i++)
+                pending.Add(incoming[i]);
+        }
+
+        if (pending.Count == 0)
+            return "";
+
+        if (flush)
+        {
+            var all = Encoding.UTF8.GetString(CollectionsMarshal.AsSpan(pending));
+            pending.Clear();
+            return all;
+        }
+
+        // Check up to last 3 bytes for an incomplete UTF-8 sequence
+        int validLen = pending.Count;
+        int checkStart = Math.Max(0, pending.Count - 3);
+        for (int i = pending.Count - 1; i >= checkStart; i--)
+        {
+            byte b = pending[i];
+            if ((b & 0x80) == 0)
+                break; // ASCII
+            if ((b & 0xC0) == 0xC0)
+            {
+                int expected = (b & 0xE0) == 0xC0 ? 2
+                    : (b & 0xF0) == 0xE0 ? 3
+                    : (b & 0xF8) == 0xF0 ? 4
+                    : 1;
+                int available = pending.Count - i;
+                if (available < expected)
+                    validLen = i;
+                break;
+            }
+        }
+
+        if (validLen == 0)
+            return "";
+
+        var span = CollectionsMarshal.AsSpan(pending)[..validLen];
+        var decoded = Encoding.UTF8.GetString(span);
+        pending.RemoveRange(0, validLen);
+        return decoded;
+    }
+
+    private interface IPtySession : IDisposable
+    {
+        string Cwd { get; }
+        void Write(byte[] bytes);
+        void Resize(ushort cols, ushort rows);
+    }
+
+    // =========================================================================
+    // Unix POSIX PTY implementation (Linux & macOS)
+    // =========================================================================
+    private sealed class UnixPtySession : IPtySession
+    {
+        private const int O_RDWR = 2;
+        private const int O_NOCTTY = 0x100; // Linux; macOS is 0x20000
+        private const int WNOHANG = 1;
+        private const int SIGHUP = 1;
+        private const int SIGKILL = 9;
+
+        private readonly string _ptyId;
+        private readonly int _masterFd;
+        private readonly int _childPid;
+        private readonly SafeFileHandle _masterHandle;
+        private readonly FileStream _stream;
+        private readonly object _writeGate = new();
+        private readonly Action<string, long, string> _onData;
+        private readonly Action<string, int?> _onExit;
+        private int _closed;
+        private long _chunkSeq;
+
+        public string Cwd { get; }
+
+        private UnixPtySession(
+            string ptyId,
+            string cwd,
+            int masterFd,
+            int childPid,
+            Action<string, long, string> onData,
+            Action<string, int?> onExit)
+        {
+            _ptyId = ptyId;
+            Cwd = cwd;
+            _masterFd = masterFd;
+            _childPid = childPid;
+            _onData = onData;
+            _onExit = onExit;
+            _masterHandle = new SafeFileHandle((nint)masterFd, ownsHandle: true);
+            _stream = new FileStream(_masterHandle, FileAccess.ReadWrite, bufferSize: 8192, isAsync: false);
+
+            var readThread = new Thread(ReadLoop) { IsBackground = true, Name = $"pty-read-{ptyId}" };
+            readThread.Start();
+
+            var waitThread = new Thread(WaitLoop) { IsBackground = true, Name = $"pty-wait-{ptyId}" };
+            waitThread.Start();
+        }
+
+        public static UnixPtySession Start(
+            string ptyId,
+            string shell,
+            string cwd,
+            ushort cols,
+            ushort rows,
+            Action<string, long, string> onData,
+            Action<string, int?> onExit)
+        {
+            int noCtty = OperatingSystem.IsMacOS() ? 0x20000 : O_NOCTTY;
+            int masterFd = posix_openpt(O_RDWR | noCtty);
+            if (masterFd < 0)
+                throw PtyFailed($"posix_openpt failed (errno={Marshal.GetLastPInvokeError()})");
+
+            if (grantpt(masterFd) != 0 || unlockpt(masterFd) != 0)
+            {
+                close(masterFd);
+                throw PtyFailed($"grantpt/unlockpt failed (errno={Marshal.GetLastPInvokeError()})");
+            }
+
+            nint slaveNamePtr = ptsname(masterFd);
+            if (slaveNamePtr == 0)
+            {
+                close(masterFd);
+                throw PtyFailed("ptsname returned null");
+            }
+
+            var slaveName = Marshal.PtrToStringUTF8(slaveNamePtr);
+            if (string.IsNullOrEmpty(slaveName))
+            {
+                close(masterFd);
+                throw PtyFailed("ptsname returned empty string");
+            }
+
+            SetWinSize(masterFd, cols, rows);
+
+            // Use posix_spawn so no managed .NET code ever runs after fork().
+            // Opening slaveName without O_NOCTTY after POSIX_SPAWN_SETSID automatically
+            // makes the slave PTY the child's controlling terminal.
+            var env = BuildEnvironment();
+            var allocated = new List<nint>();
+            nint fileActions = Marshal.AllocHGlobal(256);
+            nint spawnAttr = Marshal.AllocHGlobal(512);
+            bool actionsInit = false;
+            bool attrInit = false;
+
+            try
+            {
+                if (posix_spawn_file_actions_init(fileActions) != 0)
+                    throw PtyFailed("posix_spawn_file_actions_init failed");
+                actionsInit = true;
+
+                if (posix_spawnattr_init(spawnAttr) != 0)
+                    throw PtyFailed("posix_spawnattr_init failed");
+                attrInit = true;
+
+                short setsidFlag = OperatingSystem.IsMacOS() ? (short)0x0400 : (short)0x0080;
+                posix_spawnattr_setflags(spawnAttr, setsidFlag);
+
+                posix_spawn_file_actions_addclose(fileActions, masterFd);
+                posix_spawn_file_actions_addchdir_np(fileActions, cwd);
+                posix_spawn_file_actions_addopen(fileActions, 0, slaveName, O_RDWR, 0);
+                posix_spawn_file_actions_adddup2(fileActions, 0, 1);
+                posix_spawn_file_actions_adddup2(fileActions, 0, 2);
+
+                nint shellPtr = AllocUtf8(shell, allocated);
+                var argvPtrs = new nint[] { shellPtr, 0 };
+                nint argvBlock = AllocPtrArray(argvPtrs, allocated);
+
+                var envPtrs = new nint[env.Count + 1];
+                int idx = 0;
+                foreach (var kv in env)
+                    envPtrs[idx++] = AllocUtf8($"{kv.Key}={kv.Value}", allocated);
+                envPtrs[idx] = 0;
+                nint envpBlock = AllocPtrArray(envPtrs, allocated);
+
+                int rc = posix_spawn(out int pid, shellPtr, fileActions, spawnAttr, argvBlock, envpBlock);
+                if (rc != 0)
+                    throw PtyFailed($"posix_spawn failed (rc={rc})");
+
+                return new UnixPtySession(ptyId, cwd, masterFd, pid, onData, onExit);
+            }
+            catch
+            {
+                if (masterFd >= 0)
+                {
+                    try { close(masterFd); } catch { }
+                }
+                throw;
+            }
+            finally
+            {
+                if (actionsInit) posix_spawn_file_actions_destroy(fileActions);
+                if (attrInit) posix_spawnattr_destroy(spawnAttr);
+                Marshal.FreeHGlobal(fileActions);
+                Marshal.FreeHGlobal(spawnAttr);
+                FreeAll(allocated);
+            }
+        }
+
+        public void Write(byte[] bytes)
+        {
+            if (Volatile.Read(ref _closed) != 0)
+                return;
+            lock (_writeGate)
+            {
+                if (Volatile.Read(ref _closed) != 0)
+                    return;
+                _stream.Write(bytes, 0, bytes.Length);
+                _stream.Flush();
+            }
+        }
+
+        public void Resize(ushort cols, ushort rows)
+        {
+            if (Volatile.Read(ref _closed) != 0)
+                return;
+            SetWinSize(_masterFd, cols, rows);
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) != 0)
+                return;
+
+            try { kill(_childPid, SIGHUP); } catch { }
+            try { kill(_childPid, SIGKILL); } catch { }
+            try { _stream.Dispose(); } catch { }
+            try { _masterHandle.Dispose(); } catch { }
+        }
+
+        private void ReadLoop()
+        {
+            var buf = new byte[8192];
+            var pending = new List<byte>(256);
+            try
+            {
+                while (Volatile.Read(ref _closed) == 0)
+                {
+                    int n = _stream.Read(buf, 0, buf.Length);
+                    if (n <= 0)
+                        break;
+                    var text = DecodeUtf8Streaming(ref pending, buf.AsSpan(0, n), flush: false);
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        var seq = Interlocked.Increment(ref _chunkSeq);
+                        _onData(_ptyId, seq, text);
+                    }
+                }
+            }
+            catch
+            {
+                // Master fd closed or EIO on slave EOF
+            }
+            finally
+            {
+                var tail = DecodeUtf8Streaming(ref pending, ReadOnlySpan<byte>.Empty, flush: true);
+                if (!string.IsNullOrEmpty(tail))
+                {
+                    var seq = Interlocked.Increment(ref _chunkSeq);
+                    _onData(_ptyId, seq, tail);
+                }
+            }
+        }
+
+        private void WaitLoop()
+        {
+            int? exitCode = null;
+            try
+            {
+                while (true)
+                {
+                    int r = waitpid(_childPid, out int status, WNOHANG);
+                    if (r == _childPid)
+                    {
+                        if ((status & 0x7F) == 0)
+                            exitCode = (status >> 8) & 0xFF;
+                        else
+                            exitCode = 128 + (status & 0x7F);
+                        break;
+                    }
+                    if (r < 0)
+                        break;
+                    if (Volatile.Read(ref _closed) != 0)
+                    {
+                        // Reap child after SIGKILL
+                        waitpid(_childPid, out _, 0);
+                        break;
+                    }
+                    Thread.Sleep(100);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                bool wasAlreadyClosed = Interlocked.Exchange(ref _closed, 1) != 0;
+                try { _stream.Dispose(); } catch { }
+                try { _masterHandle.Dispose(); } catch { }
+                if (!wasAlreadyClosed)
+                    _onExit(_ptyId, exitCode);
+            }
+        }
+
+        private static void SetWinSize(int fd, ushort cols, ushort rows)
+        {
+            var ws = new WinSize { ws_row = rows, ws_col = cols, ws_xpixel = 0, ws_ypixel = 0 };
+            ulong req = OperatingSystem.IsMacOS() ? 0x80087467UL : 0x5414UL;
+            ioctl_winsize(fd, req, ref ws);
+        }
+
+        private static nint AllocUtf8(string s, List<nint> tracker)
+        {
+            var p = Marshal.StringToCoTaskMemUTF8(s);
+            tracker.Add(p);
+            return p;
+        }
+
+        private static nint AllocPtrArray(nint[] ptrs, List<nint> tracker)
+        {
+            var block = Marshal.AllocCoTaskMem(ptrs.Length * nint.Size);
+            for (int i = 0; i < ptrs.Length; i++)
+                Marshal.WriteIntPtr(block, i * nint.Size, ptrs[i]);
+            tracker.Add(block);
+            return block;
+        }
+
+        private static void FreeAll(List<nint> tracker)
+        {
+            foreach (var p in tracker)
+                Marshal.FreeCoTaskMem(p);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WinSize
+        {
+            public ushort ws_row;
+            public ushort ws_col;
+            public ushort ws_xpixel;
+            public ushort ws_ypixel;
+        }
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int posix_openpt(int flags);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int grantpt(int fd);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int unlockpt(int fd);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern nint ptsname(int fd);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int close(int fd);
+
+        [DllImport("libc")]
+        private static extern int posix_spawn_file_actions_init(nint file_actions);
+
+        [DllImport("libc")]
+        private static extern int posix_spawn_file_actions_destroy(nint file_actions);
+
+        [DllImport("libc")]
+        private static extern int posix_spawn_file_actions_addclose(nint file_actions, int fd);
+
+        [DllImport("libc")]
+        private static extern int posix_spawn_file_actions_adddup2(nint file_actions, int fd, int newfd);
+
+        [DllImport("libc", CharSet = CharSet.Ansi)]
+        private static extern int posix_spawn_file_actions_addopen(nint file_actions, int fd, string path, int oflag, int mode);
+
+        [DllImport("libc", CharSet = CharSet.Ansi)]
+        private static extern int posix_spawn_file_actions_addchdir_np(nint file_actions, string path);
+
+        [DllImport("libc")]
+        private static extern int posix_spawnattr_init(nint attr);
+
+        [DllImport("libc")]
+        private static extern int posix_spawnattr_destroy(nint attr);
+
+        [DllImport("libc")]
+        private static extern int posix_spawnattr_setflags(nint attr, short flags);
+
+        [DllImport("libc")]
+        private static extern int posix_spawn(
+            out int pid,
+            nint path,
+            nint file_actions,
+            nint attrp,
+            nint argv,
+            nint envp);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int waitpid(int pid, out int status, int options);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int kill(int pid, int sig);
+
+        [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
+        private static extern int ioctl_winsize(int fd, ulong request, ref WinSize ws);
+    }
+
+    // =========================================================================
+    // Windows ConPTY implementation (CreatePseudoConsole)
+    // =========================================================================
+    private sealed class WindowsConPtySession : IPtySession
+    {
+        private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+        private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+        private const nint PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
+        private const uint INFINITE = 0xFFFFFFFF;
+
+        private readonly string _ptyId;
+        private readonly nint _hPC;
+        private readonly nint _hProcess;
+        private readonly FileStream _inStream;
+        private readonly FileStream _outStream;
+        private readonly object _writeGate = new();
+        private readonly Action<string, long, string> _onData;
+        private readonly Action<string, int?> _onExit;
+        private int _closed;
+        private long _chunkSeq;
+
+        public string Cwd { get; }
+
+        private WindowsConPtySession(
+            string ptyId,
+            string cwd,
+            nint hPC,
+            nint hProcess,
+            SafeFileHandle hPipeInWrite,
+            SafeFileHandle hPipeOutRead,
+            Action<string, long, string> onData,
+            Action<string, int?> onExit)
+        {
+            _ptyId = ptyId;
+            Cwd = cwd;
+            _hPC = hPC;
+            _hProcess = hProcess;
+            _inStream = new FileStream(hPipeInWrite, FileAccess.Write, bufferSize: 4096, isAsync: false);
+            _outStream = new FileStream(hPipeOutRead, FileAccess.Read, bufferSize: 8192, isAsync: false);
+            _onData = onData;
+            _onExit = onExit;
+
+            var readThread = new Thread(ReadLoop) { IsBackground = true, Name = $"conpty-read-{ptyId}" };
+            readThread.Start();
+
+            var waitThread = new Thread(WaitLoop) { IsBackground = true, Name = $"conpty-wait-{ptyId}" };
+            waitThread.Start();
+        }
+
+        public static WindowsConPtySession Start(
+            string ptyId,
+            string shell,
+            string cwd,
+            short cols,
+            short rows,
+            Action<string, long, string> onData,
+            Action<string, int?> onExit)
+        {
+            if (!CreatePipe(out var hPipeInRead, out var hPipeInWrite, nint.Zero, 0))
+                throw PtyFailed($"CreatePipe(in) failed: {Marshal.GetLastWin32Error()}");
+            if (!CreatePipe(out var hPipeOutRead, out var hPipeOutWrite, nint.Zero, 0))
+            {
+                CloseHandle(hPipeInRead);
+                CloseHandle(hPipeInWrite);
+                throw PtyFailed($"CreatePipe(out) failed: {Marshal.GetLastWin32Error()}");
+            }
+
+            var size = new COORD { X = cols, Y = rows };
+            int hr = CreatePseudoConsole(size, hPipeInRead, hPipeOutWrite, 0, out var hPC);
+            CloseHandle(hPipeInRead);
+            CloseHandle(hPipeOutWrite);
+
+            if (hr != 0)
+            {
+                CloseHandle(hPipeInWrite);
+                CloseHandle(hPipeOutRead);
+                throw PtyFailed($"CreatePseudoConsole failed: 0x{hr:X8}");
+            }
+
+            nint attrList = nint.Zero;
+            nint envBlock = nint.Zero;
+            try
+            {
+                nint attrSize = 0;
+                InitializeProcThreadAttributeList(nint.Zero, 1, 0, ref attrSize);
+                attrList = Marshal.AllocHGlobal(attrSize);
+                if (!InitializeProcThreadAttributeList(attrList, 1, 0, ref attrSize))
+                    throw PtyFailed($"InitializeProcThreadAttributeList failed: {Marshal.GetLastWin32Error()}");
+
+                if (!UpdateProcThreadAttribute(
+                    attrList, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, hPC, (nint)nint.Size, nint.Zero, nint.Zero))
+                {
+                    throw PtyFailed($"UpdateProcThreadAttribute failed: {Marshal.GetLastWin32Error()}");
+                }
+
+                var si = new STARTUPINFOEX();
+                si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+                si.lpAttributeList = attrList;
+
+                var env = BuildEnvironment();
+                var envSb = new StringBuilder();
+                foreach (var kv in env)
+                    envSb.Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
+                envSb.Append('\0');
+                var envBytes = Encoding.Unicode.GetBytes(envSb.ToString());
+                envBlock = Marshal.AllocHGlobal(envBytes.Length);
+                Marshal.Copy(envBytes, 0, envBlock, envBytes.Length);
+
+                var cmdLine = shell.Contains(' ') ? $"\"{shell}\"" : shell;
+                if (!CreateProcessW(
+                    null,
+                    cmdLine,
+                    nint.Zero,
+                    nint.Zero,
+                    false,
+                    EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                    envBlock,
+                    cwd,
+                    ref si,
+                    out var pi))
+                {
+                    throw PtyFailed($"CreateProcessW failed: {Marshal.GetLastWin32Error()}");
+                }
+
+                CloseHandle(pi.hThread);
+                return new WindowsConPtySession(
+                    ptyId,
+                    cwd,
+                    hPC,
+                    pi.hProcess,
+                    new SafeFileHandle(hPipeInWrite, ownsHandle: true),
+                    new SafeFileHandle(hPipeOutRead, ownsHandle: true),
+                    onData,
+                    onExit);
+            }
+            catch
+            {
+                ClosePseudoConsole(hPC);
+                CloseHandle(hPipeInWrite);
+                CloseHandle(hPipeOutRead);
+                throw;
+            }
+            finally
+            {
+                if (attrList != nint.Zero)
+                {
+                    DeleteProcThreadAttributeList(attrList);
+                    Marshal.FreeHGlobal(attrList);
+                }
+                if (envBlock != nint.Zero)
+                    Marshal.FreeHGlobal(envBlock);
+            }
+        }
+
+        public void Write(byte[] bytes)
+        {
+            if (Volatile.Read(ref _closed) != 0)
+                return;
+            lock (_writeGate)
+            {
+                if (Volatile.Read(ref _closed) != 0)
+                    return;
+                _inStream.Write(bytes, 0, bytes.Length);
+                _inStream.Flush();
+            }
+        }
+
+        public void Resize(ushort cols, ushort rows)
+        {
+            if (Volatile.Read(ref _closed) != 0)
+                return;
+            ResizePseudoConsole(_hPC, new COORD { X = (short)cols, Y = (short)rows });
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) != 0)
+                return;
+
+            try { TerminateProcess(_hProcess, 1); } catch { }
+            try { ClosePseudoConsole(_hPC); } catch { }
+            try { _inStream.Dispose(); } catch { }
+            try { _outStream.Dispose(); } catch { }
+            try { CloseHandle(_hProcess); } catch { }
+        }
+
+        private void ReadLoop()
+        {
+            var buf = new byte[8192];
+            var pending = new List<byte>(256);
+            try
+            {
+                while (Volatile.Read(ref _closed) == 0)
+                {
+                    int n = _outStream.Read(buf, 0, buf.Length);
+                    if (n <= 0)
+                        break;
+                    var text = DecodeUtf8Streaming(ref pending, buf.AsSpan(0, n), flush: false);
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        var seq = Interlocked.Increment(ref _chunkSeq);
+                        _onData(_ptyId, seq, text);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                var tail = DecodeUtf8Streaming(ref pending, ReadOnlySpan<byte>.Empty, flush: true);
+                if (!string.IsNullOrEmpty(tail))
+                {
+                    var seq = Interlocked.Increment(ref _chunkSeq);
+                    _onData(_ptyId, seq, tail);
+                }
+            }
+        }
+
+        private void WaitLoop()
+        {
+            int? exitCode = null;
+            try
+            {
+                WaitForSingleObject(_hProcess, INFINITE);
+                if (GetExitCodeProcess(_hProcess, out uint code))
+                    exitCode = unchecked((int)code);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                bool wasAlreadyClosed = Interlocked.Exchange(ref _closed, 1) != 0;
+                try { ClosePseudoConsole(_hPC); } catch { }
+                try { _inStream.Dispose(); } catch { }
+                try { _outStream.Dispose(); } catch { }
+                try { CloseHandle(_hProcess); } catch { }
+                if (!wasAlreadyClosed)
+                    _onExit(_ptyId, exitCode);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct COORD
+        {
+            public short X;
+            public short Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public nint lpReserved;
+            public nint lpDesktop;
+            public nint lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize;
+            public int dwXCountChars, dwYCountChars;
+            public int dwFillAttribute;
+            public int dwFlags;
+            public short wShowWindow;
+            public short cbReserved2;
+            public nint lpReserved2;
+            public nint hStdInput;
+            public nint hStdOutput;
+            public nint hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct STARTUPINFOEX
+        {
+            public STARTUPINFO StartupInfo;
+            public nint lpAttributeList;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public nint hProcess;
+            public nint hThread;
+            public int dwProcessId;
+            public int dwThreadId;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CreatePipe(out nint hReadPipe, out nint hWritePipe, nint lpPipeAttributes, int nSize);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern int CreatePseudoConsole(COORD size, nint hInput, nint hOutput, uint dwFlags, out nint phPC);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern int ResizePseudoConsole(nint hPC, COORD size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern void ClosePseudoConsole(nint hPC);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool InitializeProcThreadAttributeList(nint lpAttributeList, int dwAttributeCount, int dwFlags, ref nint lpSize);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool UpdateProcThreadAttribute(nint lpAttributeList, uint dwFlags, nint attribute, nint lpValue, nint cbSize, nint lpPreviousValue, nint lpReturnSize);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern void DeleteProcThreadAttributeList(nint lpAttributeList);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CreateProcessW(
+            string? lpApplicationName,
+            string lpCommandLine,
+            nint lpProcessAttributes,
+            nint lpThreadAttributes,
+            bool bInheritHandles,
+            uint dwCreationFlags,
+            nint lpEnvironment,
+            string? lpCurrentDirectory,
+            ref STARTUPINFOEX lpStartupInfo,
+            out PROCESS_INFORMATION lpProcessInformation);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateProcess(nint hProcess, uint uExitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(nint hObject);
+    }
+}

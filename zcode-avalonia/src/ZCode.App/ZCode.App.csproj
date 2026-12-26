@@ -37,6 +37,7 @@
   <ItemGroup>
     <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />
     <ProjectReference Include="../ZCode.Rpc/ZCode.Rpc.csproj" />
+    <ProjectReference Include="../ZCode.Host/ZCode.Host.csproj" />
     <ProjectReference Include="../ZCode.Services/ZCode.Services.csproj" />
     <ProjectReference Include="../ZCode.ViewModels/ZCode.ViewModels.csproj" />
     <ProjectReference Include="../ZCode.Controls/ZCode.Controls.csproj" />

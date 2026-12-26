@@ -18,43 +18,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  rust:
-    name: rust (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: zcode-gui-rs
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - uses: actions/cache@v5
-        if: runner.os == 'Windows'
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            zcode-gui-rs/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('zcode-gui-rs/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
-
-      - name: cargo test --workspace
-        run: cargo test --workspace --locked
-
-      - name: cargo clippy --workspace --all-targets
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
   avalonia:
     name: avalonia (${{ matrix.os }})
     strategy:
@@ -73,4 +37,4 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: dotnet test ZCode.sln
-        run: dotnet test ZCode.sln
+        run: dotnet test ZCode.sln -c Release

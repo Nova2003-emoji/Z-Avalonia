@@ -1,0 +1,228 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ZCode.Domain.Rpc;
+using ZCode.Host.Agent;
+using ZCode.Host.Host;
+using ZCode.Host.Storage;
+
+namespace ZCode.Host.Handlers;
+
+/// <summary>
+/// Registers <c>provider.*</c> RPC handlers:
+/// <c>provider.list</c>, <c>provider.save</c>, <c>provider.delete</c>,
+/// <c>provider.setEnabled</c>, <c>provider.listModels</c>, and <c>provider.testConnectivity</c>.
+/// </summary>
+public sealed class ProviderHandlers
+{
+    private static readonly TimeSpan RefreshRegistryTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan ConnectivityTimeout = TimeSpan.FromSeconds(120);
+
+    private readonly ProviderConfigStore _store;
+    private readonly AgentSupervisor? _supervisor;
+    private readonly WorkspaceResolver? _workspace;
+
+    public ProviderHandlers(
+        ProviderConfigStore store,
+        AgentSupervisor? supervisor = null,
+        WorkspaceResolver? workspace = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _supervisor = supervisor;
+        _workspace = workspace;
+    }
+
+    public void RegisterAll(InProcessHostDispatcher dispatcher)
+    {
+        dispatcher.Register(DomainProtocol.Methods.ProviderList, HandleList);
+        dispatcher.Register(DomainProtocol.Methods.ProviderSave, HandleSave);
+        dispatcher.Register(DomainProtocol.Methods.ProviderDelete, HandleDelete);
+        dispatcher.Register(DomainProtocol.Methods.ProviderSetEnabled, HandleSetEnabled);
+        dispatcher.Register(DomainProtocol.Methods.ProviderListModels, HandleListModels);
+        if (_supervisor is not null && _workspace is not null)
+        {
+            dispatcher.Register(DomainProtocol.Methods.ProviderTestConnectivity, HandleTestConnectivity);
+        }
+    }
+
+    private ValueTask<byte[]> HandleList(JsonElement? p, CancellationToken ct)
+    {
+        var (providers, defaultProviderId) = _store.ListProviders();
+        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            w.WritePropertyName("providers");
+            w.WriteStartArray();
+            foreach (var prov in providers)
+                WriteProviderSummary(w, prov);
+            w.WriteEndArray();
+            w.WriteNumber("revision", _store.Revision);
+            if (defaultProviderId is not null)
+                w.WriteString("defaultProviderId", defaultProviderId);
+        });
+        return ValueTask.FromResult(bytes);
+    }
+
+    private ValueTask<byte[]> HandleSave(JsonElement? p, CancellationToken ct)
+    {
+        var saved = _store.SaveProvider(p);
+        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            w.WritePropertyName("provider");
+            WriteProviderSummary(w, saved);
+            w.WriteNumber("revision", _store.Revision);
+        });
+        return ValueTask.FromResult(bytes);
+    }
+
+    private ValueTask<byte[]> HandleDelete(JsonElement? p, CancellationToken ct)
+    {
+        var providerId = HostDatabase.GetTrimmedString(p, "providerId")
+            ?? throw HostRpcException.InvalidParams("providerId is required");
+
+        _store.DeleteProvider(providerId);
+        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            w.WriteString("deleted", providerId);
+            w.WriteNumber("revision", _store.Revision);
+        });
+        return ValueTask.FromResult(bytes);
+    }
+
+    private ValueTask<byte[]> HandleSetEnabled(JsonElement? p, CancellationToken ct)
+    {
+        var providerId = HostDatabase.GetTrimmedString(p, "providerId")
+            ?? throw HostRpcException.InvalidParams("providerId is required");
+        var enabled = HostDatabase.GetBool(p, "enabled")
+            ?? throw HostRpcException.InvalidParams("enabled is required");
+
+        var updated = _store.SetProviderEnabled(providerId, enabled);
+        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            w.WritePropertyName("provider");
+            WriteProviderSummary(w, updated);
+            w.WriteNumber("revision", _store.Revision);
+        });
+        return ValueTask.FromResult(bytes);
+    }
+
+    private async ValueTask<byte[]> HandleListModels(JsonElement? p, CancellationToken ct)
+    {
+        var providerId = HostDatabase.GetTrimmedString(p, "providerId");
+        var baseUrl = HostDatabase.GetTrimmedString(p, "baseUrl");
+        var apiType = HostDatabase.GetTrimmedString(p, "apiType");
+        var apiKey = HostDatabase.GetTrimmedString(p, "apiKey");
+
+        var (resolvedId, resolvedBaseUrl, models) = await _store
+            .ListRemoteModelsAsync(providerId, baseUrl, apiType, apiKey, ct)
+            .ConfigureAwait(false);
+
+        return InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            if (resolvedId is not null) w.WriteString("providerId", resolvedId);
+            else w.WriteNull("providerId");
+            w.WriteString("baseUrl", resolvedBaseUrl);
+            w.WritePropertyName("models");
+            w.WriteStartArray();
+            foreach (var m in models) w.WriteStringValue(m);
+            w.WriteEndArray();
+        });
+    }
+
+    private async ValueTask<byte[]> HandleTestConnectivity(JsonElement? p, CancellationToken ct)
+    {
+        var providerId = HostDatabase.GetTrimmedString(p, "providerId")
+            ?? throw HostRpcException.InvalidParams("providerId is required");
+        var explicitModelId = HostDatabase.GetTrimmedString(p, "modelId");
+
+        var (providers, _) = _store.ListProviders();
+        var provider = providers.FirstOrDefault(x => string.Equals(x.ProviderId, providerId, StringComparison.Ordinal))
+            ?? throw new HostRpcException(HostErrorCodes.ProviderError, $"provider.not-found: {providerId}", "provider.not-found");
+
+        var modelId = explicitModelId ?? provider.Models.FirstOrDefault()?.ModelId;
+        if (string.IsNullOrWhiteSpace(modelId))
+            throw new HostRpcException(HostErrorCodes.ProviderError, $"provider.no-models: {providerId}", "provider.no-models");
+
+        var ws = _workspace!.Resolve(p);
+        IAgentClient agent;
+        try
+        {
+            agent = await _supervisor!.EnsureAsync(ws, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return WriteConnectivityResult(false, ex.Message);
+        }
+
+        // Best-effort refresh registry (15s)
+        try
+        {
+            await agent.RequestAsync("provider/refreshRegistry", new JsonObject
+            {
+                ["reason"] = "test-model-connectivity",
+            }, RefreshRegistryTimeout, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignored per Rust provider.rs.
+        }
+
+        try
+        {
+            var res = await agent.RequestAsync("provider/testModelConnectivity", new JsonObject
+            {
+                ["workspace"] = CasCommandRunner.WorkspaceShape(ws),
+                ["selection"] = new JsonObject
+                {
+                    ["providerId"] = providerId,
+                    ["modelId"] = modelId,
+                },
+            }, ConnectivityTimeout, ct).ConfigureAwait(false);
+
+            bool success = res?["success"] is JsonValue sv && sv.TryGetValue<bool>(out var sb)
+                ? sb
+                : (res?["ok"] is JsonValue ov && ov.TryGetValue<bool>(out var ob) ? ob : true);
+            var msg = V4ProtocolTranslator.FindString(res?["error"] as JsonObject, "message")
+                ?? V4ProtocolTranslator.FindString(res as JsonObject, "message");
+            return WriteConnectivityResult(success, msg);
+        }
+        catch (HostRpcException ex) when (ex.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+        {
+            return WriteConnectivityResult(false, "provider.test-timeout");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return WriteConnectivityResult(false, ex.Message);
+        }
+    }
+
+    private static byte[] WriteConnectivityResult(bool success, string? message) =>
+        InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            w.WriteBoolean("success", success);
+            if (!string.IsNullOrWhiteSpace(message))
+                w.WriteString("message", message);
+        });
+
+    private static void WriteProviderSummary(Utf8JsonWriter w, ProviderSummaryRecord p)
+    {
+        w.WriteStartObject();
+        w.WriteString("providerId", p.ProviderId);
+        w.WriteString("providerName", p.ProviderName);
+        w.WriteBoolean("enabled", p.Enabled);
+        w.WriteString("baseUrl", p.BaseUrl);
+        w.WriteString("apiType", p.ApiType);
+        w.WriteBoolean("hasApiKey", p.HasApiKey);
+        w.WritePropertyName("models");
+        w.WriteStartArray();
+        foreach (var m in p.Models)
+        {
+            w.WriteStartObject();
+            w.WriteString("modelId", m.ModelId);
+            w.WriteString("displayName", m.DisplayName);
+            w.WriteBoolean("enabled", m.Enabled);
+            w.WriteNumber("contextWindow", m.ContextWindow);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+}

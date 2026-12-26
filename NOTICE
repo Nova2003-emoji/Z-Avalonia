@@ -25,7 +25,8 @@ Third-party / upstream components
 - Key third-party libraries
   - .NET / Avalonia UI (`zcode-avalonia/`):
     Avalonia UI (MIT), TKCode.Arc / StreamMark / Highlighting (MIT),
-    CommunityToolkit.Mvvm (MIT).
+    CommunityToolkit.Mvvm (MIT), Microsoft.Data.Sqlite (MIT),
+    SQLitePCLRaw (Apache-2.0), SQLite (Public Domain).
   - Rust (`zcode-gui-rs/`):
     Crates licensed under MIT / Apache-2.0 / BSD / Unicode-3.0 (see Cargo.toml
     and Cargo.lock for exact crate lists and versions).

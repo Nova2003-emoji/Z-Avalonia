@@ -23,7 +23,6 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $AvaloniaDir = Join-Path $RepoRoot "zcode-avalonia"
-$RustDir = Join-Path $RepoRoot "zcode-gui-rs"
 $PackagingDir = Join-Path $RepoRoot "packaging\windows"
 $LockFile = Join-Path $PackagingDir "agent-lock.json"
 $IssFile = Join-Path $PackagingDir "ZCode.iss"
@@ -126,26 +125,9 @@ if ($SkipBuild) {
     if (-not (Test-Path -LiteralPath (Join-Path $srcApp "ZCode.App.exe"))) {
         throw "Prebuilt ZCode.App.exe not found in $srcApp"
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $srcApp "zcode-hostd.exe"))) {
-        throw "Prebuilt zcode-hostd.exe not found in $srcApp"
-    }
     Write-Host "[pack] Copying prebuilt binaries from $srcApp"
     Copy-Item -Path (Join-Path $srcApp "*") -Destination $BaseAppStage -Recurse -Force
 } else {
-    Write-Host "[build] Building zcode-hostd (release)..."
-    Push-Location $RustDir
-    try {
-        & cargo build --release --locked -p zcode-hostd
-        if ($LASTEXITCODE -ne 0) { throw "cargo build zcode-hostd failed with exit code $LASTEXITCODE" }
-    } finally {
-        Pop-Location
-    }
-
-    $hostdExe = Join-Path $RustDir "target\release\zcode-hostd.exe"
-    if (-not (Test-Path -LiteralPath $hostdExe)) {
-        throw "Expected zcode-hostd binary missing: $hostdExe"
-    }
-
     Write-Host "[build] Publishing ZCode.App ($PublishMode)..."
     $appProj = Join-Path $AvaloniaDir "src\ZCode.App\ZCode.App.csproj"
     $publishArgs = @(
@@ -165,8 +147,6 @@ if ($SkipBuild) {
 
     & dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
-
-    Copy-Item -LiteralPath $hostdExe -Destination (Join-Path $BaseAppStage "zcode-hostd.exe") -Force
 }
 
 # Remove PDB debug symbols and any stale agent directory from base staging

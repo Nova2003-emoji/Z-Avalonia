@@ -1,0 +1,768 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Channels;
+using ZCode.Host.Host;
+using ZCode.Host.Security;
+
+namespace ZCode.Host.Agent;
+
+/// <summary>
+/// Manages a single Node <c>zcode.cjs</c> / <c>zcode-agent</c> child process speaking
+/// v4 NDJSON stdio RPC. Exact port of <c>zcode-core/src/agent.rs</c>.
+/// </summary>
+public sealed class AgentProcess : IAgentClient
+{
+    public static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan DefaultGrace = TimeSpan.FromMilliseconds(1800);
+    private const int StderrTailLimit = 16_000;
+    private const int StderrTailKeep = 12_000;
+
+    private readonly Process _process;
+    private readonly ProcessTreeGuard? _jobGuard;
+    private readonly CredentialStore _credentials;
+    private readonly Channel<string> _writeChannel;
+    private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
+    private readonly TaskCompletionSource<bool> _readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _stderrGate = new();
+    private readonly StringBuilder _stderrTail = new();
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private readonly Task _writerTask;
+    private readonly Task _stdoutTask;
+    private readonly Task _stderrTask;
+    private readonly Task _exitMonitorTask;
+
+    private long _nextRequestId;
+    private double? _lastRssMb;
+    private int _exitedNotified;
+    private int _disposed;
+
+    private AgentProcess(
+        Process process,
+        ProcessTreeGuard? jobGuard,
+        CredentialStore credentials,
+        string workspacePath)
+    {
+        _process = process;
+        _jobGuard = jobGuard;
+        _credentials = credentials;
+        WorkspacePath = workspacePath;
+
+        var msHex = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString("x", CultureInfo.InvariantCulture);
+        ClientId = $"tauri-host-{msHex}";
+        ConnectionId = $"host-conn-{msHex}";
+
+        _writeChannel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
+        _writerTask = Task.Run(WriteLoopAsync);
+        _stdoutTask = Task.Run(ReadStdoutLoopAsync);
+        _stderrTask = Task.Run(ReadStderrLoopAsync);
+        _exitMonitorTask = Task.Run(MonitorExitLoopAsync);
+    }
+
+    public string ClientId { get; }
+    public string ConnectionId { get; }
+    public string WorkspacePath { get; }
+    public int? ProcessId => SafeGetPid();
+    public bool IsAlive => !SafeHasExited();
+    public JsonNode? ModelSettings { get; private set; }
+
+    public event Action<AgentNotification>? NotificationReceived;
+    public event Action<AgentServerRequest>? ServerRequestReceived;
+    public event Action<int?, string>? Exited;
+
+    public static async Task<AgentProcess> SpawnAsync(
+        ZCodePaths paths,
+        CredentialStore credentials,
+        string workspacePath,
+        DiscoveredAgent? discoveredOverride = null,
+        bool skipBootstrapProbe = false,
+        CancellationToken ct = default)
+    {
+        var discovered = discoveredOverride ?? paths.DiscoverAgent()
+            ?? throw HostRpcException.AgentUnavailable(
+                "zcode agent binary/script not found (set ZCODE_AGENT_ENTRY or install zcode agent)",
+                retryAfterMs: 1000);
+
+        var psi = BuildStartInfo(paths, discovered, workspacePath);
+        Process process;
+        try
+        {
+            process = Process.Start(psi)
+                ?? throw HostRpcException.AgentUnavailable("failed to start zcode agent process", retryAfterMs: 1000);
+        }
+        catch (HostRpcException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw HostRpcException.AgentUnavailable($"failed to spawn zcode agent: {ex.Message}", retryAfterMs: 1000);
+        }
+
+        var guard = ProcessTreeGuard.TryAttach(process);
+        var agent = new AgentProcess(process, guard, credentials, workspacePath);
+
+        try
+        {
+            await agent.WaitForReadyAndBootstrapAsync(skipBootstrapProbe, ct).ConfigureAwait(false);
+            return agent;
+        }
+        catch
+        {
+            await agent.ShutdownAsync(TimeSpan.Zero, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static ProcessStartInfo BuildStartInfo(ZCodePaths paths, DiscoveredAgent discovered, string workspacePath)
+    {
+        var psi = new ProcessStartInfo
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            WorkingDirectory = Directory.Exists(workspacePath) ? workspacePath : paths.HomeDir,
+        };
+
+        if (discovered.Kind == AgentEntryKind.NodeBundle)
+        {
+            psi.FileName = !string.IsNullOrWhiteSpace(discovered.NodeExecutable)
+                ? discovered.NodeExecutable
+                : (OperatingSystem.IsWindows() ? "node.exe" : "node");
+            psi.ArgumentList.Add(discovered.EntryPath);
+            psi.ArgumentList.Add("app-server");
+            psi.ArgumentList.Add("--stdio");
+            psi.ArgumentList.Add("--surface");
+            psi.ArgumentList.Add("desktop");
+        }
+        else
+        {
+            psi.FileName = discovered.EntryPath;
+            psi.ArgumentList.Add("app-server");
+            psi.ArgumentList.Add("--stdio");
+        }
+
+        psi.Environment["ZCODE_PERSONAL_PROVIDER_CONFIG_FILE"] = paths.ProviderConfigPath;
+        psi.Environment["HOME"] = paths.HomeDir;
+        psi.Environment["USERPROFILE"] = paths.HomeDir;
+
+        if (!string.IsNullOrWhiteSpace(discovered.BuiltinProviderConfigPath))
+        {
+            psi.Environment["ZCODE_BUILTIN_PROVIDER_CONFIG_FILE"] = discovered.BuiltinProviderConfigPath;
+        }
+
+        var nodeFileName = Path.GetFileName(psi.FileName);
+        if (discovered.ElectronAsNode || string.Equals(nodeFileName, "zcode.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            psi.Environment["ELECTRON_RUN_AS_NODE"] = "1";
+        }
+
+        return psi;
+    }
+
+    private async Task WaitForReadyAndBootstrapAsync(bool skipBootstrapProbe, CancellationToken ct)
+    {
+        using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        startupCts.CancelAfter(StartupTimeout);
+
+        try
+        {
+            await _readyTcs.Task.WaitAsync(startupCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw HostRpcException.AgentUnavailable(
+                $"zcode agent did not become ready within {StartupTimeout.TotalSeconds:0}s. {FormatStderrTail(8)}",
+                retryAfterMs: 1000);
+        }
+
+        if (SafeHasExited())
+        {
+            throw HostRpcException.AgentUnavailable(
+                $"zcode agent exited during startup (code {SafeExitCode()?.ToString(CultureInfo.InvariantCulture) ?? "?"}). {FormatStderrTail(8)}",
+                retryAfterMs: 1000);
+        }
+
+        // Best-effort runtime/capabilities
+        try
+        {
+            await RequestAsync("runtime/capabilities", new JsonObject(), TimeSpan.FromSeconds(30), ct)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // Rust agent.rs logs and ignores capabilities probe failure.
+        }
+
+        if (skipBootstrapProbe)
+            return;
+
+        // Model bootstrap probe: create ephemeral deferred session, capture settings.model, close it.
+        var bootSessionId = $"sess_hostboot_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        try
+        {
+            var createParams = new JsonObject
+            {
+                ["workspace"] = CasCommandRunner.WorkspaceShape(WorkspacePath),
+                ["persistence"] = "deferred",
+                ["titleGenerationEnabled"] = false,
+                ["sessionId"] = bootSessionId,
+            };
+            var res = await RequestAsync("session/create", createParams, TimeSpan.FromSeconds(60), ct)
+                .ConfigureAwait(false);
+            var modelNode = res?["settings"]?["model"];
+            if (modelNode is not null)
+            {
+                ModelSettings = modelNode.DeepClone();
+            }
+        }
+        catch
+        {
+            // Non-fatal; model_view will fall back to provider_config.json.
+        }
+        finally
+        {
+            try
+            {
+                await RequestAsync("session/close", new JsonObject { ["sessionId"] = bootSessionId }, TimeSpan.FromSeconds(20), CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore cleanup failure.
+            }
+        }
+    }
+
+    public async Task<JsonNode?> RequestAsync(
+        string method,
+        JsonObject? parameters,
+        TimeSpan? timeout = null,
+        CancellationToken ct = default)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || SafeHasExited())
+            throw HostRpcException.AgentUnavailable("agent process is not running");
+
+        long id = Interlocked.Increment(ref _nextRequestId);
+        var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+
+        var frame = new JsonObject
+        {
+            ["id"] = id,
+            ["method"] = method,
+            ["params"] = parameters?.DeepClone() ?? new JsonObject(),
+        };
+
+        if (!_writeChannel.Writer.TryWrite(frame.ToJsonString()))
+        {
+            _pending.TryRemove(id, out _);
+            throw HostRpcException.AgentUnavailable("agent stdin channel is closed");
+        }
+
+        var effectiveTimeout = timeout ?? DefaultRequestTimeout;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetimeCts.Token);
+        timeoutCts.CancelAfter(effectiveTimeout);
+
+        try
+        {
+            return await tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            _pending.TryRemove(id, out _);
+            throw HostRpcException.AgentUnavailable($"agent request '{method}' timed out after {effectiveTimeout.TotalSeconds:0}s");
+        }
+        catch
+        {
+            _pending.TryRemove(id, out _);
+            throw;
+        }
+    }
+
+    public Task<JsonNode?> SendCommandAsync(
+        JsonObject envelope,
+        TimeSpan? timeout = null,
+        CancellationToken ct = default)
+    {
+        var copy = (JsonObject)envelope.DeepClone();
+        copy["clientId"] ??= ClientId;
+        copy["connectionId"] ??= ConnectionId;
+        copy["inputOrigin"] ??= "desktop";
+        copy["workspace"] ??= CasCommandRunner.WorkspaceShape(WorkspacePath);
+        return RequestAsync("v4/command", copy, timeout, ct);
+    }
+
+    public Task<JsonNode?> SubscribeAsync(
+        string topic,
+        JsonObject? extra = null,
+        CancellationToken ct = default)
+    {
+        var parameters = extra is not null ? (JsonObject)extra.DeepClone() : new JsonObject();
+        parameters["topic"] = topic;
+        parameters["connectionId"] = ConnectionId;
+        parameters["clientMode"] = "desktop-continuous";
+        parameters["workspace"] ??= CasCommandRunner.WorkspaceShape(WorkspacePath);
+        if (parameters["base"] is null && parameters["historyFirst"] is null)
+        {
+            parameters["historyFirst"] = true;
+        }
+        return RequestAsync("v4/conversation/subscribe", parameters, DefaultRequestTimeout, ct);
+    }
+
+    public async Task UnsubscribeAsync(string topic, string subscriptionId, CancellationToken ct = default)
+    {
+        var parameters = new JsonObject
+        {
+            ["topic"] = topic,
+            ["subscriptionId"] = subscriptionId,
+            ["connectionId"] = ConnectionId,
+        };
+        try
+        {
+            await RequestAsync("v4/conversation/unsubscribe", parameters, TimeSpan.FromSeconds(15), ct)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // Unsubscribe errors are logged/ignored per Rust agent.rs.
+        }
+    }
+
+    public double? SampleRssMb()
+    {
+        var pid = SafeGetPid();
+        if (pid is null || SafeHasExited())
+            return _lastRssMb;
+
+        var sample = ProcessTreeGuard.SampleProcess(pid.Value);
+        if (sample.RssMb.HasValue)
+            _lastRssMb = sample.RssMb.Value;
+        return _lastRssMb;
+    }
+
+    public async Task ShutdownAsync(TimeSpan grace, CancellationToken ct = default)
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        _writeChannel.Writer.TryComplete();
+
+        if (!SafeHasExited() && grace > TimeSpan.Zero)
+        {
+            var deadline = DateTimeOffset.UtcNow + grace;
+            while (!SafeHasExited() && DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        ProcessTreeGuard.KillProcessTree(_process);
+        try
+        {
+            using var waitCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await _process.WaitForExitAsync(waitCts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore timeout on force exit.
+        }
+
+        _lifetimeCts.Cancel();
+        FailAllPending("agent shut down");
+        _readyTcs.TrySetResult(false);
+
+        _jobGuard?.Dispose();
+        try { _process.Dispose(); } catch { }
+        _lifetimeCts.Dispose();
+    }
+
+    public ValueTask DisposeAsync() => new(ShutdownAsync(DefaultGrace, CancellationToken.None));
+
+    private async Task WriteLoopAsync()
+    {
+        try
+        {
+            await foreach (var line in _writeChannel.Reader.ReadAllAsync(_lifetimeCts.Token).ConfigureAwait(false))
+            {
+                await _process.StandardInput.WriteLineAsync(line).ConfigureAwait(false);
+                await _process.StandardInput.FlushAsync(_lifetimeCts.Token).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Pipe closed or cancelled.
+        }
+        finally
+        {
+            try { _process.StandardInput.Close(); } catch { }
+        }
+    }
+
+    private async Task ReadStdoutLoopAsync()
+    {
+        try
+        {
+            while (!_lifetimeCts.IsCancellationRequested)
+            {
+                var line = await _process.StandardOutput.ReadLineAsync(_lifetimeCts.Token).ConfigureAwait(false);
+                if (line is null)
+                    break;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                JsonNode? node;
+                try
+                {
+                    node = JsonNode.Parse(line);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (node is not JsonObject obj)
+                    continue;
+
+                HandleIncomingMessage(obj);
+            }
+        }
+        catch
+        {
+            // Stream closed or cancelled.
+        }
+        finally
+        {
+            _readyTcs.TrySetResult(true);
+            FailAllPending("agent stdout closed");
+        }
+    }
+
+    private void HandleIncomingMessage(JsonObject obj)
+    {
+        var hasId = obj.TryGetPropertyValue("id", out var idNode) && idNode is not null;
+        var method = obj["method"]?.GetValue<string>();
+
+        if (hasId && method is null)
+        {
+            // Response to our request
+            if (CasCommandRunner.TryGetInt64(idNode, out var id) && _pending.TryRemove(id, out var tcs))
+            {
+                if (obj.TryGetPropertyValue("error", out var errNode) && errNode is not null)
+                {
+                    var errMsg = errNode["message"]?.GetValue<string>() ?? errNode.ToJsonString();
+                    int? errCode = CasCommandRunner.TryGetInt64(errNode["code"], out var c) ? (int)c : null;
+                    if (errCode == HostErrorCodes.MethodNotFound)
+                    {
+                        tcs.TrySetException(new HostRpcException(HostErrorCodes.MethodNotFound, errMsg));
+                    }
+                    else
+                    {
+                        tcs.TrySetException(HostRpcException.AgentError(errMsg));
+                    }
+                }
+                else
+                {
+                    tcs.TrySetResult(obj["result"]);
+                }
+            }
+            return;
+        }
+
+        if (hasId && method is not null)
+        {
+            // Bidirectional server->host request
+            var reqParams = obj["params"];
+            try
+            {
+                ServerRequestReceived?.Invoke(new AgentServerRequest(idNode?.DeepClone(), method, reqParams?.DeepClone()));
+            }
+            catch
+            {
+                // Listener exceptions must not break stdio loop.
+            }
+
+            HandleServerRequest(idNode!, method, reqParams);
+            return;
+        }
+
+        if (method is not null)
+        {
+            var notifParams = obj["params"];
+            if (string.Equals(method, "startup/storageState", StringComparison.Ordinal))
+            {
+                var phase = notifParams?["phase"]?.GetValue<string>();
+                if (string.Equals(phase, "ready", StringComparison.Ordinal))
+                {
+                    _readyTcs.TrySetResult(true);
+                }
+            }
+
+            try
+            {
+                NotificationReceived?.Invoke(new AgentNotification(method, notifParams));
+            }
+            catch
+            {
+                // Listener exceptions must not break stdio loop.
+            }
+        }
+    }
+
+    private void HandleServerRequest(JsonNode idNode, string method, JsonNode? reqParams)
+    {
+        switch (method)
+        {
+            case "interaction/requestPermission":
+            case "interaction/requestUserInput":
+                // Intentionally left unanswered on the legacy RPC channel; resolved via v4 resolveInteraction command.
+                return;
+
+            case "session/requestRuntimePreferences":
+                SendServerReply(idNode, new JsonObject
+                {
+                    ["askUserQuestionAutoResolutionEnabled"] = true,
+                    ["nativeSearchEnhancementsEnabled"] = true,
+                    ["memoryEnabled"] = false,
+                    ["subagentRuntimeConfigEnabled"] = false,
+                    ["appControlEnabled"] = false,
+                });
+                return;
+
+            case "interaction/requestOfficialMcpAuthHeaders":
+                SendServerReply(idNode, new JsonObject
+                {
+                    ["ok"] = false,
+                    ["reason"] = "official_auth_unavailable",
+                });
+                return;
+
+            case "interaction/requestCredentialCipher":
+                HandleCredentialCipherRequest(idNode, reqParams);
+                return;
+
+            case "interaction/requestProviderRuntimeHeaders":
+                SendServerError(idNode, HostErrorCodes.InvalidParams, "Provider runtime headers are unavailable");
+                return;
+
+            case "session/readReplyLanguage":
+                SendServerReply(idNode, new JsonObject
+                {
+                    ["language"] = "zh-CN",
+                });
+                return;
+
+            default:
+                SendServerError(idNode, HostErrorCodes.MethodNotFound, $"host has no handler for {method}");
+                return;
+        }
+    }
+
+    private void HandleCredentialCipherRequest(JsonNode idNode, JsonNode? reqParams)
+    {
+        var op = reqParams?["operation"]?.GetValue<string>();
+        var value = reqParams?["value"]?.GetValue<string>();
+        if (op is not ("encrypt" or "decrypt") || value is null)
+        {
+            SendServerError(idNode, HostErrorCodes.InvalidParams, "Invalid credential cipher request");
+            return;
+        }
+
+        try
+        {
+            var resultValue = op == "encrypt"
+                ? _credentials.Encrypt(value)
+                : _credentials.Decrypt(value);
+            SendServerReply(idNode, new JsonObject
+            {
+                ["ok"] = true,
+                ["value"] = resultValue,
+            });
+        }
+        catch (CredentialStoreException ex)
+        {
+            SendServerReply(idNode, new JsonObject
+            {
+                ["ok"] = false,
+                ["error"] = new JsonObject
+                {
+                    ["code"] = ex.ErrorCode,
+                    ["message"] = ex.Message,
+                },
+            });
+        }
+        catch (Exception ex)
+        {
+            SendServerReply(idNode, new JsonObject
+            {
+                ["ok"] = false,
+                ["error"] = new JsonObject
+                {
+                    ["code"] = "CREDENTIAL_STORE_INVALID",
+                    ["message"] = ex.Message,
+                },
+            });
+        }
+    }
+
+    private void SendServerReply(JsonNode idNode, JsonNode result)
+    {
+        var frame = new JsonObject
+        {
+            ["id"] = idNode.DeepClone(),
+            ["result"] = result,
+        };
+        _writeChannel.Writer.TryWrite(frame.ToJsonString());
+    }
+
+    private void SendServerError(JsonNode idNode, int code, string message)
+    {
+        var frame = new JsonObject
+        {
+            ["id"] = idNode.DeepClone(),
+            ["error"] = new JsonObject
+            {
+                ["code"] = code,
+                ["message"] = message,
+            },
+        };
+        _writeChannel.Writer.TryWrite(frame.ToJsonString());
+    }
+
+    private async Task ReadStderrLoopAsync()
+    {
+        try
+        {
+            while (!_lifetimeCts.IsCancellationRequested)
+            {
+                var line = await _process.StandardError.ReadLineAsync(_lifetimeCts.Token).ConfigureAwait(false);
+                if (line is null)
+                    break;
+
+                lock (_stderrGate)
+                {
+                    _stderrTail.AppendLine(line);
+                    if (_stderrTail.Length > StderrTailLimit)
+                    {
+                        _stderrTail.Remove(0, _stderrTail.Length - StderrTailKeep);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Stream closed or cancelled.
+        }
+    }
+
+    private async Task MonitorExitLoopAsync()
+    {
+        try
+        {
+            while (!_lifetimeCts.IsCancellationRequested)
+            {
+                if (SafeHasExited())
+                {
+                    EmitExitedOnce();
+                    return;
+                }
+                await Task.Delay(750, _lifetimeCts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposed.
+        }
+    }
+
+    private void EmitExitedOnce()
+    {
+        if (Interlocked.Exchange(ref _exitedNotified, 1) != 0)
+            return;
+
+        int? code = SafeExitCode();
+        var statusText = code.HasValue ? $"exit code {code.Value}" : "exited";
+        var paramsObj = new JsonObject
+        {
+            ["status"] = statusText,
+        };
+        if (code.HasValue)
+            paramsObj["code"] = code.Value;
+
+        try { NotificationReceived?.Invoke(new AgentNotification("agent/exited", paramsObj)); } catch { }
+        try { Exited?.Invoke(code, statusText); } catch { }
+    }
+
+    private string FormatStderrTail(int maxLines)
+    {
+        string snapshot;
+        lock (_stderrGate)
+        {
+            snapshot = _stderrTail.ToString();
+        }
+        if (string.IsNullOrWhiteSpace(snapshot))
+            return string.Empty;
+
+        var lines = snapshot.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tail = lines.Length > maxLines ? lines[^maxLines..] : lines;
+        return "stderr: " + string.Join(" | ", tail);
+    }
+
+    private void FailAllPending(string reason)
+    {
+        foreach (var kv in _pending)
+        {
+            if (_pending.TryRemove(kv.Key, out var tcs))
+            {
+                tcs.TrySetException(HostRpcException.AgentUnavailable(reason));
+            }
+        }
+    }
+
+    private int? SafeGetPid()
+    {
+        try { return _process.Id; } catch { return null; }
+    }
+
+    private bool SafeHasExited()
+    {
+        try { return _process.HasExited; } catch { return true; }
+    }
+
+    private int? SafeExitCode()
+    {
+        try { return _process.HasExited ? _process.ExitCode : null; } catch { return null; }
+    }
+}
+
+/// <summary>
+/// Default <see cref="IAgentFactory"/> spawning real <see cref="AgentProcess"/> instances.
+/// </summary>
+public sealed class ProcessAgentFactory : IAgentFactory
+{
+    private readonly ZCodePaths _paths;
+    private readonly CredentialStore _credentials;
+
+    public ProcessAgentFactory(ZCodePaths paths, CredentialStore credentials)
+    {
+        _paths = paths;
+        _credentials = credentials;
+    }
+
+    public async Task<IAgentClient> SpawnAsync(string workspacePath, CancellationToken ct = default) =>
+        await AgentProcess.SpawnAsync(_paths, _credentials, workspacePath, ct: ct).ConfigureAwait(false);
+}

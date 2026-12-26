@@ -1,0 +1,428 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ZCode.Domain.Rpc;
+using ZCode.Host.Agent;
+using ZCode.Host.Host;
+using ZCode.Host.Storage;
+
+namespace ZCode.Host.Handlers;
+
+/// <summary>
+/// Registers Phase 3 <c>model.*</c> RPC handlers (<c>model.list</c>, <c>model.view</c>,
+/// <c>model.select</c>) and provides shared <see cref="SwitchSessionModelAsync"/> +
+/// <see cref="DefaultModelSelection"/> used by <see cref="SessionHandlers"/>.
+/// Mirrors <c>zcode-hostd/src/methods/model.rs</c>.
+/// </summary>
+public sealed class ModelHandlers
+{
+    private readonly AgentSupervisor _supervisor;
+    private readonly V4ProtocolTranslator _translator;
+    private readonly ProviderConfigStore _providers;
+    private readonly WorkspaceResolver _workspace;
+
+    public ModelHandlers(
+        AgentSupervisor supervisor,
+        V4ProtocolTranslator translator,
+        ProviderConfigStore providers,
+        WorkspaceResolver workspace)
+    {
+        _supervisor = supervisor;
+        _translator = translator;
+        _providers = providers;
+        _workspace = workspace;
+    }
+
+    public void RegisterAll(InProcessHostDispatcher dispatcher)
+    {
+        dispatcher.Register(DomainProtocol.Methods.ModelList, HandleList);
+        dispatcher.Register(DomainProtocol.Methods.ModelView, HandleView);
+        dispatcher.Register(DomainProtocol.Methods.ModelSelect, HandleSelect);
+    }
+
+    private async ValueTask<byte[]> HandleList(JsonElement? p, CancellationToken ct)
+    {
+        var sessionId = HostDatabase.GetTrimmedString(p, "sessionId");
+        var ws = _workspace.Resolve(p);
+        var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
+        var modelSettings = agent.ModelSettings;
+
+        var view = BuildModelView(modelSettings, requested: null, includeDisabled: false);
+        if (!string.IsNullOrWhiteSpace(sessionId))
+        {
+            var sessionSel = _translator.GetSessionModel(sessionId);
+            if (sessionSel is not null)
+            {
+                view["effectiveSelection"] = sessionSel.DeepClone();
+                view.Remove("selectionIssue");
+            }
+        }
+
+        var providerSettings = BuildModelView(modelSettings, requested: null, includeDisabled: true);
+        var flatModels = BuildFlatModels(view);
+        var defaultModelId = FormatDefaultModelId(view);
+
+        var result = new JsonObject
+        {
+            ["view"] = view,
+            ["providerSettings"] = providerSettings,
+            ["revision"] = _providers.Revision,
+            ["models"] = flatModels,
+            ["defaultModelId"] = defaultModelId is null ? null : JsonValue.Create(defaultModelId),
+        };
+
+        return SerializeNode(result);
+    }
+
+    private async ValueTask<byte[]> HandleView(JsonElement? p, CancellationToken ct)
+    {
+        var ws = _workspace.Resolve(p);
+        var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
+
+        JsonObject? requested = null;
+        if (p.HasValue && p.Value.ValueKind == JsonValueKind.Object)
+        {
+            if (p.Value.TryGetProperty("selection", out var sel) && sel.ValueKind == JsonValueKind.Object)
+                requested = JsonNode.Parse(sel.GetRawText()) as JsonObject;
+            else if (p.Value.TryGetProperty("requested", out var req) && req.ValueKind == JsonValueKind.Object)
+                requested = JsonNode.Parse(req.GetRawText()) as JsonObject;
+        }
+
+        var view = BuildModelView(agent.ModelSettings, requested, includeDisabled: false);
+        return SerializeNode(view);
+    }
+
+    private async ValueTask<byte[]> HandleSelect(JsonElement? p, CancellationToken ct)
+    {
+        var sessionId = HostDatabase.GetTrimmedString(p, "sessionId")
+            ?? throw HostRpcException.InvalidParams("sessionId is required");
+        var providerId = HostDatabase.GetTrimmedString(p, "providerId")
+            ?? HostDatabase.GetTrimmedString(p, "provider")
+            ?? throw HostRpcException.InvalidParams("providerId is required");
+        var modelId = HostDatabase.GetTrimmedString(p, "modelId")
+            ?? HostDatabase.GetTrimmedString(p, "model")
+            ?? throw HostRpcException.InvalidParams("modelId is required");
+        var thought = HostDatabase.GetTrimmedString(p, "thoughtLevel")
+            ?? HostDatabase.GetTrimmedString(p, "thought");
+        long baseRevision = HostDatabase.GetInt64(p, "baseRevision") ?? 0;
+        var ws = _workspace.Resolve(p);
+
+        var result = await SwitchSessionModelAsync(sessionId, providerId, modelId, thought, baseRevision, ws, ct)
+            .ConfigureAwait(false);
+        return SerializeNode(result);
+    }
+
+    public async Task<JsonObject> SwitchSessionModelAsync(
+        string sessionId,
+        string providerId,
+        string modelId,
+        string? thoughtLevel,
+        long baseRevision,
+        string workspacePath,
+        CancellationToken ct)
+    {
+        var agent = await _supervisor.EnsureAsync(workspacePath, ct).ConfigureAwait(false);
+        var view = BuildModelView(agent.ModelSettings, requested: null, includeDisabled: false);
+
+        var resolvedThought = string.IsNullOrWhiteSpace(thoughtLevel) ||
+                              string.Equals(thoughtLevel, "default", StringComparison.OrdinalIgnoreCase)
+            ? ResolveReasoningLevel(view, providerId, modelId)
+            : thoughtLevel;
+
+        var payload = new JsonObject
+        {
+            ["provider"] = providerId,
+            ["model"] = modelId,
+            ["thought"] = resolvedThought,
+        };
+
+        var envelope = CasCommandRunner.BuildEnvelope(agent, sessionId, "switchModelConfig", payload, workspacePath);
+        var ack = await CasCommandRunner.SendCasAsync(agent, envelope, baseRevision, ct).ConfigureAwait(false);
+
+        var selection = new JsonObject
+        {
+            ["providerId"] = providerId,
+            ["modelId"] = modelId,
+            ["options"] = new JsonObject
+            {
+                ["reasoningLevel"] = resolvedThought,
+            },
+        };
+
+        _translator.SetSessionModel(sessionId, selection);
+
+        return new JsonObject
+        {
+            ["sessionId"] = sessionId,
+            ["providerId"] = providerId,
+            ["modelId"] = modelId,
+            ["thoughtLevel"] = resolvedThought,
+            ["selection"] = selection,
+            ["ack"] = ack?.DeepClone(),
+        };
+    }
+
+    public JsonObject? DefaultModelSelection(IAgentClient agent)
+    {
+        var view = BuildModelView(agent.ModelSettings, requested: null, includeDisabled: false);
+        var eff = view["effectiveSelection"] as JsonObject ?? view["preferredSelection"] as JsonObject;
+        return eff is not null ? (JsonObject)eff.DeepClone() : null;
+    }
+
+    public JsonObject BuildModelView(JsonNode? agentModelSettings, JsonObject? requested, bool includeDisabled)
+    {
+        var (configuredProviders, defaultProviderId) = _providers.ListProviders();
+        var providersArr = new JsonArray();
+        var seenProviderIds = new HashSet<string>(StringComparer.Ordinal);
+
+        // 1. Add configured personal providers from provider_config.json
+        foreach (var prov in configuredProviders)
+        {
+            if (!includeDisabled && !prov.Enabled)
+                continue;
+
+            seenProviderIds.Add(prov.ProviderId);
+            var modelsArr = new JsonArray();
+            foreach (var m in prov.Models)
+            {
+                if (!includeDisabled && !m.Enabled)
+                    continue;
+                modelsArr.Add((JsonNode)new JsonObject
+                {
+                    ["modelId"] = m.ModelId,
+                    ["displayName"] = m.DisplayName,
+                    ["enabled"] = m.Enabled,
+                    ["selectable"] = prov.Enabled && m.Enabled,
+                    ["contextWindow"] = m.ContextWindow,
+                });
+            }
+
+            providersArr.Add((JsonNode)new JsonObject
+            {
+                ["providerId"] = prov.ProviderId,
+                ["providerName"] = prov.ProviderName,
+                ["templateId"] = null,
+                ["enabled"] = prov.Enabled,
+                ["executable"] = prov.Enabled && modelsArr.Count > 0,
+                ["issues"] = new JsonArray(),
+                ["mode"] = "personal",
+                ["models"] = modelsArr,
+            });
+        }
+
+        // 2. Merge agent-advertised available providers (builtin / oauth)
+        if (agentModelSettings?["available"] is JsonArray available)
+        {
+            foreach (var item in available)
+            {
+                if (item is not JsonObject pObj) continue;
+                var pid = V4ProtocolTranslator.FindString(pObj, "providerId")
+                    ?? V4ProtocolTranslator.FindString(pObj, "id");
+                if (string.IsNullOrWhiteSpace(pid) || seenProviderIds.Contains(pid))
+                    continue;
+
+                bool enabled = pObj["enabled"]?.GetValue<bool>() ?? true;
+                if (!includeDisabled && !enabled)
+                    continue;
+
+                seenProviderIds.Add(pid);
+                var copy = (JsonObject)pObj.DeepClone();
+                copy["providerId"] ??= pid;
+                copy["providerName"] ??= pid;
+                copy["enabled"] ??= enabled;
+                copy["executable"] ??= enabled;
+                copy["issues"] ??= new JsonArray();
+                copy["mode"] ??= "builtin";
+                providersArr.Add((JsonNode)copy);
+            }
+        }
+
+        // 3. Determine preferred & effective selections
+        JsonObject? preferred = requested is not null
+            ? (JsonObject)requested.DeepClone()
+            : (agentModelSettings?["current"] as JsonObject ?? agentModelSettings?["defaultSelection"] as JsonObject) is { } cur
+                ? (JsonObject)cur.DeepClone()
+                : PickFirstSelection(providersArr, defaultProviderId);
+
+        JsonObject? effective = IsSelectionAvailable(providersArr, preferred)
+            ? (JsonObject?)preferred?.DeepClone()
+            : PickFirstSelection(providersArr, defaultProviderId);
+
+        var view = new JsonObject
+        {
+            ["revision"] = Math.Max(1, _providers.Revision),
+            ["providers"] = providersArr,
+            ["preferredSelection"] = preferred?.DeepClone(),
+            ["effectiveSelection"] = effective?.DeepClone(),
+        };
+
+        if (effective is null)
+            view["selectionIssue"] = "selection-missing";
+
+        return view;
+    }
+
+    public static string ResolveReasoningLevel(JsonObject view, string providerId, string modelId)
+    {
+        if (view["providers"] is JsonArray providers)
+        {
+            foreach (var pNode in providers)
+            {
+                if (pNode is not JsonObject pObj) continue;
+                var pid = V4ProtocolTranslator.FindString(pObj, "providerId");
+                if (!string.Equals(pid, providerId, StringComparison.Ordinal))
+                    continue;
+
+                string? found = ExtractMaxReasoning(pObj, modelId)
+                    ?? ExtractMaxReasoning(pObj["config"] as JsonObject, modelId)
+                    ?? ExtractMaxReasoning(pObj["effectiveConfig"] as JsonObject, modelId)
+                    ?? ExtractMaxReasoning(pObj["personalConfig"] as JsonObject, modelId);
+                if (!string.IsNullOrWhiteSpace(found))
+                    return found;
+            }
+        }
+
+        return "max";
+    }
+
+    private static string? ExtractMaxReasoning(JsonObject? container, string modelId)
+    {
+        if (container is null) return null;
+        if (container["models"] is JsonArray models)
+        {
+            foreach (var mNode in models)
+            {
+                if (mNode is not JsonObject mObj) continue;
+                var mid = V4ProtocolTranslator.FindString(mObj, "modelId") ?? V4ProtocolTranslator.FindString(mObj, "id");
+                if (!string.Equals(mid, modelId, StringComparison.Ordinal))
+                    continue;
+                if (mObj["optionSpecs"]?["reasoningLevel"]?["values"] is JsonArray vals && vals.Count > 0)
+                {
+                    var last = vals[^1]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(last))
+                        return last;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JsonObject? PickFirstSelection(JsonArray providers, string? preferredProviderId)
+    {
+        JsonObject? fallback = null;
+        foreach (var pNode in providers)
+        {
+            if (pNode is not JsonObject pObj) continue;
+            bool enabled = pObj["enabled"]?.GetValue<bool>() ?? true;
+            if (!enabled) continue;
+            var pid = V4ProtocolTranslator.FindString(pObj, "providerId");
+            if (string.IsNullOrWhiteSpace(pid)) continue;
+            if (pObj["models"] is not JsonArray models) continue;
+
+            foreach (var mNode in models)
+            {
+                if (mNode is not JsonObject mObj) continue;
+                bool selectable = mObj["selectable"]?.GetValue<bool>() ?? (mObj["enabled"]?.GetValue<bool>() ?? true);
+                if (!selectable) continue;
+                var mid = V4ProtocolTranslator.FindString(mObj, "modelId") ?? V4ProtocolTranslator.FindString(mObj, "id");
+                if (string.IsNullOrWhiteSpace(mid)) continue;
+
+                var sel = new JsonObject
+                {
+                    ["providerId"] = pid,
+                    ["modelId"] = mid,
+                };
+                if (string.Equals(pid, preferredProviderId, StringComparison.Ordinal))
+                    return sel;
+                fallback ??= sel;
+            }
+        }
+        return fallback;
+    }
+
+    private static bool IsSelectionAvailable(JsonArray providers, JsonObject? selection)
+    {
+        if (selection is null) return false;
+        var pid = V4ProtocolTranslator.FindString(selection, "providerId");
+        var mid = V4ProtocolTranslator.FindString(selection, "modelId");
+        if (string.IsNullOrWhiteSpace(pid) || string.IsNullOrWhiteSpace(mid))
+            return false;
+
+        foreach (var pNode in providers)
+        {
+            if (pNode is not JsonObject pObj) continue;
+            if (!string.Equals(V4ProtocolTranslator.FindString(pObj, "providerId"), pid, StringComparison.Ordinal))
+                continue;
+            if (!(pObj["enabled"]?.GetValue<bool>() ?? true))
+                return false;
+            if (pObj["models"] is not JsonArray models)
+                return false;
+
+            foreach (var mNode in models)
+            {
+                if (mNode is not JsonObject mObj) continue;
+                var candidate = V4ProtocolTranslator.FindString(mObj, "modelId") ?? V4ProtocolTranslator.FindString(mObj, "id");
+                if (string.Equals(candidate, mid, StringComparison.Ordinal))
+                    return mObj["selectable"]?.GetValue<bool>() ?? (mObj["enabled"]?.GetValue<bool>() ?? true);
+            }
+        }
+
+        return false;
+    }
+
+    private static JsonArray BuildFlatModels(JsonObject view)
+    {
+        var result = new JsonArray();
+        var active = view["effectiveSelection"] as JsonObject ?? view["preferredSelection"] as JsonObject;
+        var activePid = V4ProtocolTranslator.FindString(active, "providerId");
+        var activeMid = V4ProtocolTranslator.FindString(active, "modelId");
+
+        if (view["providers"] is JsonArray providers)
+        {
+            foreach (var pNode in providers)
+            {
+                if (pNode is not JsonObject pObj) continue;
+                var pid = V4ProtocolTranslator.FindString(pObj, "providerId") ?? string.Empty;
+                var pname = V4ProtocolTranslator.FindString(pObj, "providerName") ?? pid;
+                bool pEnabled = pObj["enabled"]?.GetValue<bool>() ?? true;
+
+                if (pObj["models"] is not JsonArray models) continue;
+                foreach (var mNode in models)
+                {
+                    if (mNode is not JsonObject mObj) continue;
+                    var mid = V4ProtocolTranslator.FindString(mObj, "modelId") ?? V4ProtocolTranslator.FindString(mObj, "id");
+                    if (string.IsNullOrWhiteSpace(mid)) continue;
+                    var display = V4ProtocolTranslator.FindString(mObj, "displayName") ?? mid;
+                    bool selectable = mObj["selectable"]?.GetValue<bool>() ?? (mObj["enabled"]?.GetValue<bool>() ?? true);
+                    bool selected = string.Equals(pid, activePid, StringComparison.Ordinal)
+                        && string.Equals(mid, activeMid, StringComparison.Ordinal);
+
+                    result.Add((JsonNode)new JsonObject
+                    {
+                        ["providerId"] = pid,
+                        ["providerName"] = pname,
+                        ["modelId"] = mid,
+                        ["displayName"] = display,
+                        ["description"] = null,
+                        ["selected"] = selected,
+                        ["available"] = pEnabled && selectable,
+                    });
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static string? FormatDefaultModelId(JsonObject view)
+    {
+        var active = view["effectiveSelection"] as JsonObject ?? view["preferredSelection"] as JsonObject;
+        var pid = V4ProtocolTranslator.FindString(active, "providerId");
+        var mid = V4ProtocolTranslator.FindString(active, "modelId");
+        return !string.IsNullOrWhiteSpace(pid) && !string.IsNullOrWhiteSpace(mid)
+            ? $"{pid}/{mid}"
+            : null;
+    }
+
+    internal static byte[] SerializeNode(JsonNode node) =>
+        System.Text.Encoding.UTF8.GetBytes(node.ToJsonString());
+}

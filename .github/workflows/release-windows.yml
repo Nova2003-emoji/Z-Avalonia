@@ -32,9 +32,6 @@ concurrency:
   group: package-windows-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   package-win-x64:
     name: Windows x64 Inno Setup (${{ inputs.variants }})
@@ -42,17 +39,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            zcode-gui-rs/target
-          key: win-cargo-hostd-${{ hashFiles('zcode-gui-rs/Cargo.lock') }}
-          restore-keys: win-cargo-hostd-
 
       - uses: actions/setup-dotnet@v5
         with:
