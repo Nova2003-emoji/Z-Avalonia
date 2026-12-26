@@ -645,11 +645,12 @@ public sealed class PtyManager : IAsyncDisposable
         private const uint INFINITE = 0xFFFFFFFF;
 
         private readonly string _ptyId;
-        private readonly nint _hPC;
-        private readonly nint _hProcess;
+        private nint _hPC;
+        private readonly SafeWaitHandle _processHandle;
         private readonly FileStream _inStream;
         private readonly FileStream _outStream;
         private readonly object _writeGate = new();
+        private readonly object _hpcGate = new();
         private readonly Action<string, long, string> _onData;
         private readonly Action<string, int?> _onExit;
         private int _closed;
@@ -670,7 +671,7 @@ public sealed class PtyManager : IAsyncDisposable
             _ptyId = ptyId;
             Cwd = cwd;
             _hPC = hPC;
-            _hProcess = hProcess;
+            _processHandle = new SafeWaitHandle(hProcess, ownsHandle: true);
             _inStream = new FileStream(hPipeInWrite, FileAccess.Write, bufferSize: 4096, isAsync: false);
             _outStream = new FileStream(hPipeOutRead, FileAccess.Read, bufferSize: 8192, isAsync: false);
             _onData = onData;
@@ -808,7 +809,12 @@ public sealed class PtyManager : IAsyncDisposable
         {
             if (Volatile.Read(ref _closed) != 0)
                 return;
-            ResizePseudoConsole(_hPC, new COORD { X = (short)cols, Y = (short)rows });
+            lock (_hpcGate)
+            {
+                if (_hPC == nint.Zero || Volatile.Read(ref _closed) != 0)
+                    return;
+                ResizePseudoConsole(_hPC, new COORD { X = (short)cols, Y = (short)rows });
+            }
         }
 
         public void Dispose()
@@ -816,11 +822,43 @@ public sealed class PtyManager : IAsyncDisposable
             if (Interlocked.Exchange(ref _closed, 1) != 0)
                 return;
 
-            try { TerminateProcess(_hProcess, 1); } catch { }
-            try { ClosePseudoConsole(_hPC); } catch { }
+            bool addedRef = false;
+            try
+            {
+                if (!_processHandle.IsClosed)
+                {
+                    _processHandle.DangerousAddRef(ref addedRef);
+                    if (addedRef)
+                        TerminateProcess(_processHandle.DangerousGetHandle(), 1);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                if (addedRef)
+                    _processHandle.DangerousRelease();
+            }
+
+            CleanupResources();
+        }
+
+        private void CleanupResources()
+        {
+            nint hpc;
+            lock (_hpcGate)
+            {
+                hpc = _hPC;
+                _hPC = nint.Zero;
+            }
+            if (hpc != nint.Zero)
+            {
+                try { ClosePseudoConsole(hpc); } catch { }
+            }
             try { _inStream.Dispose(); } catch { }
             try { _outStream.Dispose(); } catch { }
-            try { CloseHandle(_hProcess); } catch { }
+            try { _processHandle.Dispose(); } catch { }
         }
 
         private void ReadLoop()
@@ -859,22 +897,31 @@ public sealed class PtyManager : IAsyncDisposable
         private void WaitLoop()
         {
             int? exitCode = null;
+            bool addedRef = false;
             try
             {
-                WaitForSingleObject(_hProcess, INFINITE);
-                if (GetExitCodeProcess(_hProcess, out uint code))
-                    exitCode = unchecked((int)code);
+                if (!_processHandle.IsClosed)
+                {
+                    _processHandle.DangerousAddRef(ref addedRef);
+                    if (addedRef)
+                    {
+                        var handle = _processHandle.DangerousGetHandle();
+                        WaitForSingleObject(handle, INFINITE);
+                        if (GetExitCodeProcess(handle, out uint code))
+                            exitCode = unchecked((int)code);
+                    }
+                }
             }
             catch
             {
             }
             finally
             {
+                if (addedRef)
+                    _processHandle.DangerousRelease();
+
                 bool wasAlreadyClosed = Interlocked.Exchange(ref _closed, 1) != 0;
-                try { ClosePseudoConsole(_hPC); } catch { }
-                try { _inStream.Dispose(); } catch { }
-                try { _outStream.Dispose(); } catch { }
-                try { CloseHandle(_hProcess); } catch { }
+                CleanupResources();
                 if (!wasAlreadyClosed)
                     _onExit(_ptyId, exitCode);
             }
