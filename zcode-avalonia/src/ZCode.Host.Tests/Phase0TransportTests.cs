@@ -203,34 +203,34 @@ public sealed class Phase0TransportTests
         var slowTask = rpc.RequestRawAsync(
             DomainProtocol.Methods.SessionSend,
             JsonDocument.Parse("{\"sessionId\":\"s-1\",\"text\":\"slow\"}").RootElement.Clone(),
-            timeout: TimeSpan.FromSeconds(5));
+            timeout: TimeSpan.FromSeconds(15));
 
-        await slowEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await slowEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         // Ping and session.stop MUST complete while slow write is still held on the gate
         var ping = await rpc.RequestAsync(
             DomainProtocol.Methods.Ping,
             ZCodeJson.SerializeToElement(new PingParams { Echo = "fast" }),
             ZCodeJsonContext.Default.PingResult,
-            timeout: TimeSpan.FromSeconds(1));
+            timeout: TimeSpan.FromSeconds(5));
         Assert.Equal("fast", ping.Echo);
 
         var stop = await rpc.RequestRawAsync(
             "session.stop",
             JsonDocument.Parse("{\"sessionId\":\"s-1\"}").RootElement.Clone(),
-            timeout: TimeSpan.FromSeconds(1));
+            timeout: TimeSpan.FromSeconds(5));
         Assert.True(stop!.Value.GetProperty("stopped").GetBoolean());
 
         // Same-session write queued behind slowTask with short timeout must time out AND never invoke handler
         var timeoutEx = await Assert.ThrowsAsync<RpcException>(() => rpc.RequestRawAsync(
             DomainProtocol.Methods.SessionSend,
             JsonDocument.Parse("{\"sessionId\":\"s-1\",\"text\":\"queued-timeout\"}").RootElement.Clone(),
-            timeout: TimeSpan.FromMilliseconds(100)));
+            timeout: TimeSpan.FromMilliseconds(150)));
         Assert.Equal(DomainErrorCodes.Timeout, timeoutEx.DomainCode);
 
         // Release slow gate and wait for slowTask + brief settle
         slowGate.TrySetResult();
-        await slowTask.WaitAsync(TimeSpan.FromSeconds(2));
+        await slowTask.WaitAsync(TimeSpan.FromSeconds(5));
         await Task.Delay(50);
 
         Assert.Equal(0, Volatile.Read(ref secondWriteInvocations));

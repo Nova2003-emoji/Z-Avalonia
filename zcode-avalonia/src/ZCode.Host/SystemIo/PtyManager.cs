@@ -640,6 +640,7 @@ public sealed class PtyManager : IAsyncDisposable
     {
         private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
         private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+        private const int STARTF_USESTDHANDLES = 0x00000100;
         private const nint PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
         private const uint INFINITE = 0xFFFFFFFF;
 
@@ -730,11 +731,14 @@ public sealed class PtyManager : IAsyncDisposable
 
                 var si = new STARTUPINFOEX();
                 si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+                // Set STARTF_USESTDHANDLES with null std handles so Windows does not copy
+                // redirected parent pipes into the child PEB instead of binding to the ConPTY.
+                si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
                 si.lpAttributeList = attrList;
 
                 var env = BuildEnvironment();
                 var envSb = new StringBuilder();
-                foreach (var kv in env)
+                foreach (var kv in env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                     envSb.Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
                 envSb.Append('\0');
                 var envBytes = Encoding.Unicode.GetBytes(envSb.ToString());

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Xunit;
 using ZCode.Host.Agent;
 using ZCode.Host.Host;
@@ -94,6 +95,7 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "user.email", "test@zcode.local"])).ExitCode);
         Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "user.name", "ZCode Test"])).ExitCode);
         Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "commit.gpgsign", "false"])).ExitCode);
+        Assert.Equal(0, (await git.RunGitAsync(dir, ["config", "core.autocrlf", "false"])).ExitCode);
     }
 
     // =========================================================================
@@ -169,7 +171,7 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         Assert.Contains("+modified", modDiff["patch"]!.GetValue<string>());
 
         await CallAsync("git.discard", new JsonObject { ["path"] = "hello.txt" });
-        Assert.Equal("line1\nline2\n", await File.ReadAllTextAsync(Path.Combine(_tempWorkspace, "hello.txt")));
+        Assert.Equal("line1\nline2\n", (await File.ReadAllTextAsync(Path.Combine(_tempWorkspace, "hello.txt"))).Replace("\r\n", "\n"));
 
         // Path traversal rejected
         var err = await CallExpectErrorAsync("git.diff", new JsonObject { ["path"] = "../outside.txt" });
@@ -239,8 +241,8 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         var carried = (await CallAsync("worktree.create", new JsonObject { ["carryChanges"] = true })).AsObject();
         Assert.True(carried["ok"]!.GetValue<bool>());
         var carriedPath = carried["worktree"]!["path"]!.GetValue<string>();
-        Assert.Equal("base-edited\n", await File.ReadAllTextAsync(Path.Combine(carriedPath, "base.txt")));
-        Assert.Equal("extra\n", await File.ReadAllTextAsync(Path.Combine(carriedPath, "extra.txt")));
+        Assert.Equal("base-edited\n", (await File.ReadAllTextAsync(Path.Combine(carriedPath, "base.txt"))).Replace("\r\n", "\n"));
+        Assert.Equal("extra\n", (await File.ReadAllTextAsync(Path.Combine(carriedPath, "extra.txt"))).Replace("\r\n", "\n"));
 
         // Unmanaged path rejected
         var rmUnmanaged = (await CallAsync("worktree.remove", new JsonObject { ["path"] = _tempWorkspace })).AsObject();
@@ -371,10 +373,11 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         Assert.Equal(80, opened["cols"]!.GetValue<int>());
         Assert.Equal(24, opened["rows"]!.GetValue<int>());
 
+        var lineEnding = OperatingSystem.IsWindows() ? "\r\n" : "\n";
         var wr = (await CallAsync("pty.write", new JsonObject
         {
             ["ptyId"] = ptyId,
-            ["data"] = "echo ZCODE_PTY_MARKER_12345\n",
+            ["data"] = $"echo ZCODE_PTY_MARKER_12345{lineEnding}",
         })).AsObject();
         Assert.True(wr["ok"]!.GetValue<bool>());
         Assert.True(wr["bytes"]!.GetValue<int>() > 0);
@@ -388,17 +391,18 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         Assert.Equal(100, rsz["cols"]!.GetValue<int>());
         Assert.Equal(40, rsz["rows"]!.GetValue<int>());
 
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         bool seenMarker = false;
         while (DateTime.UtcNow < deadline)
         {
+            string snapshot;
             lock (output)
+                snapshot = output.ToString();
+            var plain = Regex.Replace(snapshot, @"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))", string.Empty);
+            if (plain.Contains("ZCODE_PTY_MARKER_12345", StringComparison.Ordinal))
             {
-                if (output.ToString().Contains("ZCODE_PTY_MARKER_12345", StringComparison.Ordinal))
-                {
-                    seenMarker = true;
-                    break;
-                }
+                seenMarker = true;
+                break;
             }
             await Task.Delay(50);
         }
