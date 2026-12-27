@@ -43,7 +43,7 @@ zcode-avalonia/
 - **0 NativeAOT 警告**：所有 JSON 序列化走 `ZCodeJsonContext` 源生成，`AvaloniaUseCompiledBindingsByDefault=true`，100% 视图与模板声明 `x:DataType`。
 - **UI 线程安全**：`ZCode.ViewModels` 中变更 `ObservableCollection` 或 UI 绑定属性前禁止 `.ConfigureAwait(false)`。
 - **中文 IME 安全**：所有文本输入不放进 `Flyout`，输入框保留完整 Fluent2 输入法模板。
-- **无孤儿进程**：Windows 通过 `WindowsJobObject`（kill-on-close）、Unix 通过进程树守卫保证退出时清理子进程。
+- **无孤儿进程**：Windows 通过 `ProcessTreeGuard`（Windows Job Object kill-on-close）、Unix 通过进程树守卫保证退出时清理子进程。
 
 ## 构建与测试
 

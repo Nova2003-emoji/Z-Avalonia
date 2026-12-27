@@ -1,0 +1,601 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
+using ZCode.Domain.Rpc;
+using ZCode.Rpc;
+using ZCode.Services;
+using ZCode.Services.DeepLinks;
+using ZCode.ViewModels.Git;
+using ZCode.ViewModels.Interaction;
+using ZCode.ViewModels.Session;
+using ZCode.ViewModels.Settings;
+using ZCode.ViewModels.Terminal;
+
+namespace ZCode.ViewModels.Shell;
+
+public sealed partial class MainViewModel : ObservableObject, IDisposable
+{
+    partial void OnActiveWorkspacePageChanged(string value)
+    {
+        var isSettings = value == "settings";
+        if (!_syncingWorkspacePage && IsSettingsOpen != isSettings)
+        {
+            _syncingWorkspacePage = true;
+            try { IsSettingsOpen = isSettings; }
+            finally { _syncingWorkspacePage = false; }
+        }
+        OnPropertyChanged(nameof(IsChatVisible));
+        OnPropertyChanged(nameof(IsAutomationPageOpen));
+        OnPropertyChanged(nameof(IsPluginsPageOpen));
+        OnPropertyChanged(nameof(IsInsightsPageOpen));
+        OnPropertyChanged(nameof(IsSidebarShown));
+        OnPropertyChanged(nameof(EffectiveSidebarWidth));
+        OnPropertyChanged(nameof(EffectiveSidebarOpacity));
+    }
+
+    partial void OnIsSettingsOpenChanged(bool value)
+    {
+        if (!_syncingWorkspacePage)
+        {
+            _syncingWorkspacePage = true;
+            try
+            {
+                if (value) ActiveWorkspacePage = "settings";
+                else if (ActiveWorkspacePage == "settings") ActiveWorkspacePage = "chat";
+            }
+            finally { _syncingWorkspacePage = false; }
+        }
+        OnPropertyChanged(nameof(IsChatVisible));
+        OnPropertyChanged(nameof(IsAutomationPageOpen));
+        OnPropertyChanged(nameof(IsPluginsPageOpen));
+        OnPropertyChanged(nameof(IsInsightsPageOpen));
+        OnPropertyChanged(nameof(IsSidebarShown));
+        OnPropertyChanged(nameof(EffectiveSidebarWidth));
+        OnPropertyChanged(nameof(EffectiveSidebarOpacity));
+    }
+
+    [RelayCommand]
+    public void CloseWorkspacePage()
+    {
+        if (ActiveWorkspacePage == "chat" && !IsSettingsOpen) return;
+        var wasSettings = ActiveWorkspacePage == "settings" || IsSettingsOpen;
+        ActiveWorkspacePage = "chat";
+        if (wasSettings) Settings.StopMetricsPolling();
+    }
+
+    [RelayCommand]
+    public void CloseSettings() => CloseWorkspacePage();
+
+    partial void OnIsGroupManagerOpenChanged(bool value) =>
+        OnPropertyChanged(nameof(GroupManagerToggleLabel));
+
+    private void OnTaskNotification(TaskNotification notification)
+    {
+        _dispatcher.Post(() =>
+        {
+            NotificationCount++;
+            LastNotificationKind = notification.Kind;
+            LastNotificationSessionId = notification.SessionId;
+            if (string.Equals(notification.Kind, "turn_completed", StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(notification.SessionId) &&
+                string.Equals(notification.SessionId, Session.SessionId, StringComparison.Ordinal))
+            {
+                Session.FinishStreaming();
+            }
+            StatusText = $"通知：{notification.Title}";
+            NotificationReceived?.Invoke(notification);
+        });
+    }
+
+    /// <summary>Tell hostd which session is visible so background completions can notify.</summary>
+    public async Task ReportNotificationFocusAsync(bool focused, CancellationToken ct = default)
+    {
+        IsSessionForeground = focused;
+        if (_notifications is null || !IsConnected) return;
+        try
+        {
+            await _notifications.ReportFocusAsync(Session.SessionId, focused, ct);
+        }
+        catch (Exception ex)
+        {
+            // Shutdown/unload closes the transport while this fire-and-forget report is in
+            // flight. That is expected cancellation, not an error: keep it out of the error log.
+            if (IsTeardownCancellation(ex, ct))
+            {
+                _log.Log(RpcLogLevel.Debug, "notification focus report skipped during teardown");
+            }
+            else
+            {
+                _log.Log(RpcLogLevel.Info, "notification focus report failed: " + ex.Message);
+            }
+        }
+    }
+
+    private static bool IsTeardownCancellation(Exception ex, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested) return true;
+        if (ex is OperationCanceledException or ObjectDisposedException) return true;
+        var message = ex.Message;
+        return message.Contains("cancel", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("closed", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("disposed", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("connection reset", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("broken pipe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Open standalone Automation workspace page inside MainWindow (sidebar stays visible).</summary>
+    [RelayCommand]
+    private async Task OpenAutomationAsync()
+    {
+        IsSessionMenuOpen = false;
+        if (ActiveWorkspacePage == "settings") Settings.StopMetricsPolling();
+        ActiveWorkspacePage = "automation";
+        try
+        {
+            await Automation.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText = "读取自动化任务失败：" + ex.Message;
+        }
+    }
+
+    /// <summary>Open standalone Plugins workspace page inside MainWindow (sidebar stays visible).</summary>
+    [RelayCommand]
+    private async Task OpenPluginsPageAsync()
+    {
+        IsSessionMenuOpen = false;
+        if (ActiveWorkspacePage == "settings") Settings.StopMetricsPolling();
+        ActiveWorkspacePage = "plugins";
+        try
+        {
+            await Settings.Plugins.LoadAsync();
+            await Settings.Mcp.LoadAsync();
+            await Settings.Skills.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText = "读取插件信息失败：" + ex.Message;
+        }
+    }
+
+    /// <summary>Open standalone Context Insights workspace page inside MainWindow (sidebar stays visible).</summary>
+    [RelayCommand]
+    private async Task OpenInsightsPageAsync()
+    {
+        IsSessionMenuOpen = false;
+        if (ActiveWorkspacePage == "settings") Settings.StopMetricsPolling();
+        ActiveWorkspacePage = "insights";
+        try
+        {
+            await Settings.UsageDetail.RefreshCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "读取上下文洞察失败：" + ex.Message;
+        }
+    }
+
+    /// <summary>Open the workflow window: refresh saved workflows and this session's runs.</summary>
+    [RelayCommand]
+    private async Task OpenWorkflowsAsync()
+    {
+        await Workflows.LoadAsync();
+        await Workflows.LoadSessionRunsAsync(Session.SessionId);
+        WorkflowsRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void RequestOpenWorkspace() => OpenWorkspaceRequested?.Invoke();
+
+    [RelayCommand]
+    private void ToggleSessionMenu() => IsSessionMenuOpen = !IsSessionMenuOpen;
+
+    [RelayCommand]
+    private void CloseSessionMenu() => IsSessionMenuOpen = false;
+
+    [RelayCommand]
+    private void ToggleGroupManager() => IsGroupManagerOpen = !IsGroupManagerOpen;
+
+    partial void OnIsSidebarSearchOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSidebarSearchVisible));
+        OnPropertyChanged(nameof(SidebarSearchAnimatedHeight));
+        OnPropertyChanged(nameof(SidebarSearchOpacity));
+    }
+
+    [RelayCommand]
+    private void ToggleSidebarSearch() => IsSidebarSearchOpen = !IsSidebarSearchOpen;
+
+    private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.Account))
+        {
+            OnPropertyChanged(nameof(AccountDisplayName));
+            OnPropertyChanged(nameof(AccountMonogram));
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenRecycleBinAsync() => await OpenSettingsAtAsync("projects");
+
+    [RelayCommand]
+    private void OpenCommandPalette() => CommandPalette.Open();
+
+    /// <summary>One-key light/dark switch for the title bar and Ctrl+Shift+L.</summary>
+    [RelayCommand]
+    private void ToggleLightDarkTheme() => Layout.ThemeMode = Layout.IsDarkTheme ? "light" : "dark";
+
+    [RelayCommand]
+    private async Task OpenSettingsAtAsync(string? section)
+    {
+        IsSessionMenuOpen = false;
+        Settings.SelectSection(string.IsNullOrWhiteSpace(section) ? "basics" : section);
+        ActiveWorkspacePage = "settings";
+        Settings.StartMetricsPolling();
+        try
+        {
+            await Settings.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText = "读取设置失败：" + ex.Message;
+        }
+    }
+
+    private IEnumerable<CommandPaletteEntryViewModel> BuildStaticPaletteEntries()
+    {
+        yield return Palette("新建会话", "创建一个新的工作会话", "会话", "Ctrl+N",
+            "new session 新建 会话", async () => await NewSessionCommand.ExecuteAsync(null));
+        yield return Palette("切换深/浅主题", "在深色与浅色之间切换", "外观", "Ctrl+Shift+L",
+            "theme dark light 主题 深色 浅色", () =>
+        {
+            ToggleLightDarkThemeCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        yield return Palette("切换状态条样式", "默认 / 胶囊 / 紧凑循环切换", "外观", "",
+            "status bar 状态条 默认 胶囊 紧凑", () =>
+        {
+            Layout.CycleStatusBarStyleCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        yield return Palette("打开设置", "基础设置 / Agent 能力 / 数据与统计", "设置", "Ctrl+,",
+            "settings 设置 preferences", async () => await OpenSettingsAtAsync("basics"));
+        yield return Palette("打开统计中心", "用量、模型、会话、项目与成本明细", "设置", "",
+            "stats usage 统计 用量 token 费用", async () => await OpenInsightsPageAsync());
+        yield return Palette("开关左侧栏", "显示或隐藏项目与任务列表", "布局", "Ctrl+B",
+            "sidebar 侧栏 项目 任务", () =>
+        {
+            Layout.ToggleSidebarCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        yield return Palette("开关右侧抽屉", "显示或隐藏检查器抽屉", "布局", "Ctrl+Alt+B",
+            "drawer inspector 右抽屉 检查器", () =>
+        {
+            Layout.ToggleRightDrawerCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        yield return Palette("开关底部终端", "显示或隐藏 PTY 终端", "布局", "Ctrl+J",
+            "terminal pty 终端", () =>
+        {
+            Layout.ToggleTerminalCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        yield return Palette("右侧抽屉：文件", "文件树、搜索与预览", "抽屉", "",
+            "files 文件 树 搜索", async () => await OpenFilesCommand.ExecuteAsync(null));
+        yield return Palette("右侧抽屉：Git", "变更、暂存、提交与工作树", "抽屉", "",
+            "git 变更 提交 工作树", async () => await RefreshGitCommand.ExecuteAsync(null));
+        yield return Palette("右侧抽屉：计划", "Todo 与 ExitPlanMode 提议", "抽屉", "",
+            "plans todo 计划", async () => await OpenPlansCommand.ExecuteAsync(null));
+        yield return Palette("右侧抽屉：工作流", "动态工作流列表与运行", "抽屉", "",
+            "workflows 工作流", () =>
+        {
+            Layout.SetRightDrawerTabCommand.Execute("workflows");
+            return Task.CompletedTask;
+        });
+        yield return Palette("右侧抽屉：后台任务", "后台 bash 与捕获输出", "抽屉", "",
+            "background bash 后台", async () => await OpenBackgroundTasksCommand.ExecuteAsync(null));
+        yield return Palette("压缩上下文", "执行 /compact 释放上下文窗口", "Agent", "",
+            "compact context 压缩 上下文", async () => await CompactContextCommand.ExecuteAsync(null));
+        yield return Palette("搜索会话内容", "在转录中查找文本", "会话", "",
+            "search find 搜索 查找", async () => await SearchCommand.ExecuteAsync(null));
+        yield return Palette("打开工作流窗口", "独立工作流编辑器", "窗口", "",
+            "workflow window 工作流 窗口", async () => await OpenWorkflowsCommand.ExecuteAsync(null));
+        yield return Palette("打开自动化", "定时任务与 Off-Peak", "窗口", "",
+            "automation cron 自动化 定时", async () => await OpenAutomationCommand.ExecuteAsync(null));
+        yield return Palette("信任与权限设置", "Hooks / MCP 信任审查", "窗口", "",
+            "trust hooks mcp 信任 权限", async () => await OpenTrustReviewCommand.ExecuteAsync(null));
+        yield return Palette("打开工作区", "选择一个本地文件夹作为工作区", "工作区", "Ctrl+O",
+            "workspace folder 工作区 文件夹 打开", () =>
+        {
+            RequestOpenWorkspaceCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        yield return Palette("切换模型", "打开模型选择窗口", "会话", "",
+            "model provider 模型", async () => await OpenModelPickerCommand.ExecuteAsync(null));
+    }
+
+    private IEnumerable<CommandPaletteEntryViewModel> BuildDynamicPaletteEntries()
+    {
+        foreach (var project in Projects.Projects.Take(8))
+        {
+            var target = project;
+            yield return new CommandPaletteEntryViewModel(
+                "打开项目：" + target.Name,
+                target.PrimaryRoot,
+                "最近项目",
+                string.Empty,
+                target.Name + " project 项目",
+                () =>
+                {
+                    Projects.Select(target);
+                    StatusText = "项目：" + target.Name;
+                    return Task.CompletedTask;
+                });
+        }
+
+        foreach (var task in Tasks.Items.Take(8))
+        {
+            var target = task;
+            yield return new CommandPaletteEntryViewModel(
+                "打开会话：" + target.Title,
+                target.PhaseLabel + " · " + target.UpdatedLabel,
+                "最近会话",
+                string.Empty,
+                target.Title + " session 会话",
+                async () =>
+                {
+                    await ActivateSessionAsync(target.TaskId,
+                        Projects.SelectedProject?.PrimaryRoot);
+                });
+        }
+    }
+
+    private static CommandPaletteEntryViewModel Palette(string title, string subtitle, string group,
+        string shortcut, string keywords, Func<Task> invoke) =>
+        new(title, subtitle, group, shortcut, keywords, invoke);
+
+    /// <summary>Open settings inside the main window (account/model/runtime).</summary>
+    [RelayCommand]
+    private async Task OpenSettingsAsync() => await OpenSettingsAtAsync("basics");
+
+    /// <summary>Show the independent model picker window (never a Flyout).</summary>
+    [RelayCommand]
+    private async Task OpenModelPickerAsync()
+    {
+        IsSessionMenuOpen = false;
+        await LoadComposerModelsAsync();
+        if (!Session.HasSession)
+        {
+            StatusText = "请先创建会话再切换模型（model.select 需要 sessionId）";
+            return;
+        }
+
+        ModelPickerRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private async Task RefreshGitAsync()
+    {
+        Layout.RightDrawerTab = "git";
+        Layout.RightDrawerOpen = true;
+        ApplyRightDrawerTab("git");
+        await Git.RefreshAsync();
+        StatusBar.SetGit(Git.BranchLabel, Git.CountLabel);
+        StatusText = Git.StatusLabel;
+    }
+
+    [RelayCommand]
+    private async Task OpenTerminalAsync()
+    {
+        Layout.TerminalVisible = true;
+        IsTerminalPanelVisible = true;
+        await Terminal.OpenAsync();
+        StatusText = Terminal.StatusText;
+    }
+
+    /// <summary>Show the workspace file browser (fs.list/read/write + fs.watch refresh).</summary>
+    [RelayCommand]
+    private async Task OpenFilesAsync()
+    {
+        Layout.RightDrawerTab = "files";
+        Layout.RightDrawerOpen = true;
+        ApplyRightDrawerTab("files");
+        if (HasFiles) await Files.LoadAsync();
+        StatusText = Files.StatusText;
+    }
+
+    [RelayCommand]
+    private async Task RefreshFilesAsync()
+    {
+        if (!HasFiles) return;
+        await Files.RefreshAsync();
+        StatusText = Files.StatusText;
+    }
+
+    [RelayCommand]
+    private void ToggleRightPanel() => Layout.RightDrawerOpen = !Layout.RightDrawerOpen;
+
+    /// <summary>Open the minimal plan/todo panel (right column, never a Flyout).</summary>
+    [RelayCommand]
+    private async Task OpenPlansAsync()
+    {
+        Layout.RightDrawerTab = "plans";
+        Layout.RightDrawerOpen = true;
+        ApplyRightDrawerTab("plans");
+        await Plans.RefreshAsync();
+        StatusText = Plans.StatusText;
+    }
+
+    /// <summary>Open the background bash/task panel.</summary>
+    [RelayCommand]
+    private async Task OpenBackgroundTasksAsync()
+    {
+        Layout.RightDrawerTab = "background";
+        Layout.RightDrawerOpen = true;
+        ApplyRightDrawerTab("background");
+        await BackgroundTasks.RefreshAsync();
+        StatusText = BackgroundTasks.StatusText;
+    }
+
+    /// <summary>One-click context compaction from the status bar.</summary>
+    [RelayCommand]
+    private async Task CompactContextAsync()
+    {
+        await Context.CompactAsync();
+        StatusText = Context.StatusText;
+    }
+
+    /// <summary>Refresh the context occupancy readout (status bar / header).</summary>
+    [RelayCommand]
+    private async Task RefreshContextAsync()
+    {
+        await Context.RefreshAsync();
+        StatusText = Context.StatusText;
+    }
+
+    /// <summary>Open the standalone hooks/MCP trust review window (never a Flyout).</summary>
+    [RelayCommand]
+    private async Task OpenTrustReviewAsync()
+    {
+        IsSessionMenuOpen = false;
+        TrustRequested?.Invoke();
+        await Trust.LoadAsync();
+        if (!string.IsNullOrEmpty(Trust.StatusText)) StatusText = Trust.StatusText;
+    }
+
+    [RelayCommand]
+    private async Task CloseTerminalAsync()
+    {
+        await Terminal.CloseAsync();
+        Layout.TerminalVisible = false;
+        StatusText = Terminal.StatusText;
+    }
+
+    private void OnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(WorkbenchLayoutViewModel.RightDrawerOpen):
+                IsRightPanelVisible = Layout.RightDrawerOpen;
+                break;
+            case nameof(WorkbenchLayoutViewModel.RightDrawerTab):
+                ApplyRightDrawerTab(Layout.RightDrawerTab);
+                LoadRightDrawerTab(Layout.RightDrawerTab);
+                break;
+            case nameof(WorkbenchLayoutViewModel.TerminalVisible):
+                IsTerminalPanelVisible = Layout.TerminalVisible;
+                break;
+            case nameof(WorkbenchLayoutViewModel.SidebarVisible):
+            case nameof(WorkbenchLayoutViewModel.SidebarWidth):
+                OnPropertyChanged(nameof(IsSidebarShown));
+                OnPropertyChanged(nameof(EffectiveSidebarWidth));
+                OnPropertyChanged(nameof(EffectiveSidebarOpacity));
+                break;
+        }
+    }
+
+    /// <summary>Point every right-column panel at one persisted drawer tab.</summary>
+    private void ApplyRightDrawerTab(string tab)
+    {
+        IsGitPanelVisible = tab == "git";
+        IsFilesPanelVisible = tab == "files";
+        IsPlansPanelVisible = tab == "plans";
+        IsBackgroundPanelVisible = tab == "background";
+        IsWorkflowsPanelVisible = tab == "workflows";
+        IsToolPanelVisible = tab == "tool";
+    }
+
+    /// <summary>Lazily populate a drawer tab the first time it becomes visible.</summary>
+    private void LoadRightDrawerTab(string tab)
+    {
+        switch (tab)
+        {
+            case "files" when HasFiles:
+                _ = Files.LoadAsync();
+                break;
+            case "plans":
+                _ = Plans.RefreshAsync();
+                break;
+            case "background":
+                _ = BackgroundTasks.RefreshAsync();
+                break;
+            case "workflows" when HasWorkflows:
+                _ = Workflows.LoadAsync();
+                break;
+        }
+    }
+
+    partial void OnIsRightPanelVisibleChanged(bool value)
+    {
+        if (Layout is not null && Layout.RightDrawerOpen != value) Layout.RightDrawerOpen = value;
+    }
+
+    partial void OnIsGitPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "git") Layout.RightDrawerTab = "git";
+    }
+
+    partial void OnIsFilesPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "files") Layout.RightDrawerTab = "files";
+    }
+
+    partial void OnIsPlansPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "plans") Layout.RightDrawerTab = "plans";
+    }
+
+    partial void OnIsBackgroundPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "background")
+        {
+            Layout.RightDrawerTab = "background";
+        }
+    }
+
+    partial void OnIsWorkflowsPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "workflows")
+        {
+            Layout.RightDrawerTab = "workflows";
+        }
+    }
+
+    partial void OnIsToolPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "tool")
+        {
+            Layout.RightDrawerTab = "tool";
+        }
+    }
+
+    partial void OnIsTerminalPanelVisibleChanged(bool value)
+    {
+        if (Layout is not null && Layout.TerminalVisible != value) Layout.TerminalVisible = value;
+    }
+
+    /// <summary>Title-bar toggle: show the bottom terminal dock and cold-start the PTY once.</summary>
+    [RelayCommand]
+    private async Task ToggleTerminalDockAsync()
+    {
+        Layout.TerminalVisible = !Layout.TerminalVisible;
+        if (Layout.TerminalVisible && !Terminal.IsOpen)
+        {
+            await Terminal.OpenAsync();
+            StatusText = Terminal.StatusText;
+        }
+    }
+
+    /// <summary>Show the workflows tab in the right drawer (the full editor stays a window).</summary>
+    [RelayCommand]
+    private async Task OpenWorkflowsDrawerAsync()
+    {
+        Layout.RightDrawerTab = "workflows";
+        Layout.RightDrawerOpen = true;
+        ApplyRightDrawerTab("workflows");
+        await Workflows.LoadAsync();
+        await Workflows.LoadSessionRunsAsync(Session.SessionId);
+        StatusText = Workflows.StatusText;
+    }
+}

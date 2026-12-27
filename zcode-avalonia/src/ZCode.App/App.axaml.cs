@@ -19,9 +19,7 @@ public partial class App : Application
 {
     private AppComposition? _composition;
     private MainViewModel? _viewModel;
-    private SettingsWindow? _settingsWindow;
     private ModelPickerWindow? _modelPickerWindow;
-    private AutomationWindow? _automationWindow;
     private TrustWindow? _trustWindow;
     private WorkflowsWindow? _workflowsWindow;
     private INotificationService? _notifications;
@@ -147,27 +145,6 @@ public partial class App : Application
         await _viewModel.HandleDeepLinkAsync(link);
     }
 
-    private void OnSettingsRequested()
-    {
-        if (_viewModel is null) return;
-        if (_settingsWindow is { IsVisible: true } existing)
-        {
-            existing.Activate();
-            return;
-        }
-
-        _settingsWindow = new SettingsWindow(_viewModel.Settings);
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner })
-        {
-            _settingsWindow.Show(owner);
-        }
-        else
-        {
-            _settingsWindow.Show();
-        }
-    }
-
     private void OnModelPickerRequested()
     {
         if (_viewModel is null) return;
@@ -210,27 +187,6 @@ public partial class App : Application
 
             _ = _viewModel.ActivateSessionAsync(notification.SessionId, notification.WorkspacePath);
         });
-    }
-
-    private void OnAutomationRequested()
-    {
-        if (_viewModel is null) return;
-        if (_automationWindow is { IsVisible: true } existing)
-        {
-            existing.Activate();
-            return;
-        }
-
-        _automationWindow = new AutomationWindow(_viewModel.Automation);
-        _automationWindow.Closed += (_, _) => _automationWindow = null;
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner })
-        {
-            _automationWindow.Show(owner);
-        }
-        else
-        {
-            _automationWindow.Show();
-        }
     }
 
     private void OnTrustRequested()
@@ -283,9 +239,7 @@ public partial class App : Application
             _tray = null;
             if (_viewModel is not null) _viewModel.Layout.ThemeModeChanged -= ApplyThemeMode;
             _viewModel?.Dispose();
-            _settingsWindow?.Close();
             _modelPickerWindow?.Close();
-            _automationWindow?.Close();
             _trustWindow?.Close();
             _workflowsWindow?.Close();
             _notifications?.Dispose();

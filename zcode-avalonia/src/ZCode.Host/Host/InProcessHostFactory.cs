@@ -223,26 +223,4 @@ public static class InProcessHostFactory
         logger.Log(RpcLogLevel.Info, "in-process pure .NET host initialized (ZCode.Host)");
         return new InProcessHostTransport(runtime.Dispatcher, runtime.EventBus, ownedRuntime: runtime);
     }
-
-    /// <summary>
-    /// Wraps <paramref name="fallback"/> in a <see cref="HybridHostTransport"/> when
-    /// <c>ZCODE_INPROC_DOMAINS</c> enables one or more domains; returns <paramref name="fallback"/>
-    /// unchanged when disabled.
-    /// </summary>
-    public static IHostTransport WrapIfEnabled(
-        IHostTransport fallback,
-        IRpcLogger logger,
-        Action<InProcessHostDispatcher, HostEventBus>? configure = null)
-    {
-        var filter = InProcessDomainFilter.FromEnvironment();
-        if (filter.IsEmpty)
-            return fallback;
-
-        var runtime = CreateRuntime(filter: filter, enableAutomationScheduler: true);
-        configure?.Invoke(runtime.Dispatcher, runtime.EventBus);
-        logger.Log(
-            RpcLogLevel.Info,
-            $"ZCODE_INPROC_DOMAINS enabled ({(filter.IsAll ? "all" : Environment.GetEnvironmentVariable("ZCODE_INPROC_DOMAINS"))}) → HybridHostTransport");
-        return new HybridHostTransport(runtime.Dispatcher, runtime.EventBus, fallback, logger);
-    }
 }

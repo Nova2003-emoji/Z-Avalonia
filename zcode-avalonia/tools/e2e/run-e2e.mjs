@@ -1417,15 +1417,9 @@ async function phaseApp() {
   const xvfb = isWin ? null : spawn('Xvfb', [display, '-screen', '0', '1400x950x24'], { stdio: 'ignore' });
   if (!isWin) await waitForFile(`/tmp/.X11-unix/X${display.slice(1)}`, 15000);
 
-  const legacyHostdEnv = WITH_HOSTD && HOSTD
-    ? {
-        ZCODE_LEGACY_HOSTD: '1',
-        ZCODE_HOSTD_PATH: HOSTD,
-        ZCODE_HOSTD_ARGS: `--home=${quoteArg(HOME)} --workspace=${quoteArg(WORKSPACE)} --idle-ttl=${IDLE_TTL}`,
-      }
-    : {
-        ZCODE_HOSTD_IDLE_TTL_SECS: String(IDLE_TTL),
-      };
+  const hostEnv = {
+    ZCODE_HOSTD_IDLE_TTL_SECS: String(IDLE_TTL),
+  };
 
   const appEnv = isWin
     ? {
@@ -1436,7 +1430,7 @@ async function phaseApp() {
         ZCODE_E2E_REPORT: reportPath,
         ZCODE_E2E_AUTO_APPROVE: 'allow',
         ZCODE_AGENT_ENTRY: AGENT_ENTRY,
-        ...legacyHostdEnv,
+        ...hostEnv,
       }
     : {
         HOME,
@@ -1446,7 +1440,7 @@ async function phaseApp() {
         ZCODE_E2E_REPORT: reportPath,
         ZCODE_E2E_AUTO_APPROVE: 'allow',
         ZCODE_AGENT_ENTRY: AGENT_ENTRY,
-        ...legacyHostdEnv,
+        ...hostEnv,
       };
 
   const child = spawn(APP, [], {
