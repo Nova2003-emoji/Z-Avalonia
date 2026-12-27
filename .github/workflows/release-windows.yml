@@ -1,14 +1,18 @@
 name: Package Windows Releases
 
-run-name: "Windows Package · v${{ inputs.version }} (${{ inputs.variants }} / ${{ inputs.formats }} / ${{ inputs.publish_mode }})"
+run-name: >-
+  Windows Package · ${{ github.event_name == 'push' && github.ref_name || format('v{0} ({1} / {2} / {3})', inputs.version, inputs.variants, inputs.formats, inputs.publish_mode) }}
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 0.1.4)"
+        description: "Release version (e.g. 0.1.5)"
         required: true
-        default: "0.1.4"
+        default: "0.1.5"
         type: string
       variants:
         description: "Build variants"
@@ -36,18 +40,72 @@ on:
         options:
           - "aot"
           - "self-contained"
+      publish_release:
+        description: "Automatically publish GitHub Release after packaging"
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: "Create GitHub Release as draft (requires publish_release=true)"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: package-windows-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   package-win-x64:
-    name: Windows x64 Package (${{ inputs.variants }} / ${{ inputs.formats }})
+    name: Windows x64 Package
     runs-on: windows-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      artifact_name: ${{ steps.resolve.outputs.artifact_name }}
+      should_publish: ${{ steps.resolve.outputs.should_publish }}
+      is_draft: ${{ steps.resolve.outputs.is_draft }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
     steps:
       - uses: actions/checkout@v6
+
+      - name: Resolve package parameters
+        id: resolve
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "push") {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart("v")
+            $variants = "full,slim"
+            $formats = "installer,portable"
+            $mode = "aot"
+            $publish = "true"
+            $draft = "false"
+          } else {
+            $ver = "${{ inputs.version }}".Trim().TrimStart("v")
+            $tag = "v$ver"
+            $variants = "${{ inputs.variants }}"
+            $formats = "${{ inputs.formats }}"
+            $mode = "${{ inputs.publish_mode }}"
+            $publish = "${{ inputs.publish_release }}".ToLowerInvariant()
+            $draft = "${{ inputs.draft }}".ToLowerInvariant()
+          }
+          $prerelease = if ($ver -match "-") { "true" } else { "false" }
+          $artifact = "zcode-avalonia-$ver-win-x64-packages"
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "variants=$variants" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "formats=$formats" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "publish_mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "artifact_name=$artifact" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "should_publish=$publish" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "is_draft=$draft" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "is_prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -61,17 +119,72 @@ jobs:
         shell: pwsh
         run: |
           .\scripts\package-windows.ps1 `
-            -Version "${{ inputs.version }}" `
-            -PublishMode "${{ inputs.publish_mode }}" `
-            -Variants "${{ inputs.variants }}" `
-            -Formats "${{ inputs.formats }}"
+            -Version "${{ steps.resolve.outputs.version }}" `
+            -PublishMode "${{ steps.resolve.outputs.publish_mode }}" `
+            -Variants "${{ steps.resolve.outputs.variants }}" `
+            -Formats "${{ steps.resolve.outputs.formats }}"
 
       - name: Upload Windows packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: zcode-avalonia-${{ inputs.version }}-win-x64-packages
+          name: ${{ steps.resolve.outputs.artifact_name }}
           path: |
             dist/installers/*.exe
             dist/installers/*.zip
             dist/installers/SHA256SUMS.txt
           retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release (${{ needs.package-win-x64.outputs.tag }})
+    needs: [package-win-x64]
+    if: ${{ needs.package-win-x64.outputs.should_publish == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built packages
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.package-win-x64.outputs.artifact_name }}
+          path: release-assets
+
+      - name: Verify SHA256SUMS
+        working-directory: release-assets
+        run: |
+          ls -lh
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package-win-x64.outputs.tag }}
+          IS_DRAFT: ${{ needs.package-win-x64.outputs.is_draft }}
+          IS_PRERELEASE: ${{ needs.package-win-x64.outputs.is_prerelease }}
+        run: |
+          shopt -s nullglob
+          files=( *.exe *.zip SHA256SUMS.txt )
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No release assets found" >&2
+            exit 1
+          fi
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading/replacing assets..."
+            gh release upload "$TAG" "${files[@]}" --clobber --repo "${{ github.repository }}"
+          else
+            args=(
+              release create "$TAG" "${files[@]}"
+              --repo "${{ github.repository }}"
+              --target "${{ github.sha }}"
+              --title "ZCode Avalonia $TAG"
+              --generate-notes
+            )
+            if [ "$IS_DRAFT" = "true" ]; then
+              args+=( --draft )
+            fi
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              args+=( --prerelease )
+            fi
+            gh "${args[@]}"
+          fi
