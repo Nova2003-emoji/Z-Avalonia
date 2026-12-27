@@ -315,6 +315,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Git = new GitPanelViewModel(workspace.Git, workspace.Worktrees, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         StatusBar = new StatusBarViewModel(workspace.Telemetry, () => Session.SessionId, _dispatcher,
             () => Projects.SelectedProject?.Id);
+        SystemMonitor = new SystemMonitorViewModel(() => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Terminal = new TerminalViewModel(workspace.Pty, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Files = new FileTreeViewModel(workspace.Fs, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Groups = new TaskGroupViewModel(workspace.TaskGroups);
@@ -571,6 +572,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>M7.0b live status bar (tok/s, TTFT, tokens, cost, tools, context, git, memory).</summary>
     public StatusBarViewModel StatusBar { get; }
 
+    public SystemMonitorViewModel SystemMonitor { get; }
+
     /// <summary>M7.1 Ctrl+K command center (same-window overlay, never a Flyout).</summary>
     public CommandPaletteViewModel CommandPalette { get; }
 
@@ -663,6 +666,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsBusy = true;
         LastError = null;
         StatusText = "正在连接 zcode-hostd…";
+        SystemMonitor.Start();
 
         try
         {
@@ -778,6 +782,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings.PropertyChanged -= OnSettingsPropertyChanged;
         _coordinator.Dispose();
         Settings.Dispose();
+        SystemMonitor.Dispose();
         StatusBar.Dispose();
         Terminal.Dispose();
         Files.Dispose();

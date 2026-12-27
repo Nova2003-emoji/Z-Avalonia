@@ -4,6 +4,36 @@
              xmlns:controls="using:ZCode.Controls"
              x:Class="ZCode.App.Views.Shell.TitleBarView"
              x:DataType="vm:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.sysTrigger">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="5,2"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.sysTrigger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Button.scopeOption">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
+    <Style Selector="Button.scopeOption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Button.scopeOption.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+    </Style>
+  </UserControl.Styles>
+
   <Border x:Name="HeaderRoot" Height="40" Padding="8,0,8,0"
           BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1"
           Background="{DynamicResource BgSidebar}">
@@ -18,7 +48,7 @@
 
         <TextBlock Text="{Binding WorkspaceName}" FontSize="{DynamicResource FontSizeSm}"
                    FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
-                   MaxWidth="150" TextTrimming="CharacterEllipsis" MaxLines="1"
+                   MaxWidth="140" TextTrimming="CharacterEllipsis" MaxLines="1"
                    VerticalAlignment="Center" ToolTip.Tip="{Binding WorkspaceRootLabel}"/>
 
         <TextBlock Text="/" FontSize="{DynamicResource FontSizeSm}"
@@ -27,13 +57,13 @@
 
         <TextBlock Text="{Binding SessionHeaderTitle}" FontSize="{DynamicResource FontSizeSm}"
                    Foreground="{DynamicResource TextSecondary}"
-                   MaxWidth="210" TextTrimming="CharacterEllipsis" MaxLines="1"
+                   MaxWidth="170" TextTrimming="CharacterEllipsis" MaxLines="1"
                    VerticalAlignment="Center" ToolTip.Tip="{Binding SessionHeaderTitle}"/>
       </StackPanel>
 
       <!-- Center: sleek Ctrl+K command center pill -->
       <Button Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-              MaxWidth="340" Height="28" Padding="10,0"
+              MaxWidth="290" Height="28" Padding="10,0"
               Background="{DynamicResource BgElevated}"
               BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
               CornerRadius="7"
@@ -57,8 +87,243 @@
         </Grid>
       </Button>
 
-      <!-- Right: New Session | More | divider | PanelRight Terminal Theme Settings -->
+      <!-- Right: System telemetry pill | More | divider | PanelRight Terminal Theme Settings -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+        <!-- Real-time host / app system telemetry pill -->
+        <Panel Margin="0,0,4,0" VerticalAlignment="Center">
+          <Border x:Name="SystemMonitorPill"
+                  AutomationProperties.AutomationId="SystemMonitorPill"
+                  Height="29" Padding="4,0,8,0"
+                  Background="{DynamicResource BgSurface}"
+                  BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                  CornerRadius="9" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+              <Button x:Name="SystemMonitorButton" Classes="sysTrigger"
+                      AutomationProperties.AutomationId="SystemMonitorButton"
+                      Command="{Binding SystemMonitor.ToggleDetailCommand}"
+                      ToolTip.Tip="切换监控范围（整机系统 / ZCode 应用）">
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <controls:LucideIcon Data="{StaticResource IconMonitor}" Width="12" Height="12"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                                       IsVisible="{Binding SystemMonitor.IsSystemScope}"/>
+                  <controls:LucideIcon Data="{StaticResource IconAppWindow}" Width="12" Height="12"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                                       IsVisible="{Binding SystemMonitor.IsAppScope}"/>
+                  <TextBlock Text="{Binding SystemMonitor.ScopeLabel}" FontSize="11.5"
+                             Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                  <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+
+              <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center"
+                          IsVisible="{Binding SystemMonitor.ShowInlineMetrics}">
+                <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="6,0"/>
+
+                <!-- CPU -->
+                <StackPanel Spacing="2" VerticalAlignment="Center" ToolTip.Tip="{Binding SystemMonitor.CpuCoreLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconCpu}" Width="12" Height="12"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="CPU" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <Panel>
+                      <TextBlock Text="{Binding SystemMonitor.CpuLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusSuccess}"
+                                 IsVisible="{Binding SystemMonitor.IsCpuNormal}"/>
+                      <TextBlock Text="{Binding SystemMonitor.CpuLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusWarning}"
+                                 IsVisible="{Binding SystemMonitor.IsCpuWarn}"/>
+                      <TextBlock Text="{Binding SystemMonitor.CpuLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusDanger}"
+                                 IsVisible="{Binding SystemMonitor.IsCpuHigh}"/>
+                    </Panel>
+                  </StackPanel>
+                  <Border Width="44" Height="2" CornerRadius="1" Background="{DynamicResource BorderSubtle}"
+                          HorizontalAlignment="Right">
+                    <Panel HorizontalAlignment="Left">
+                      <Border Width="{Binding SystemMonitor.CpuBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusSuccess}"
+                              IsVisible="{Binding SystemMonitor.IsCpuNormal}"/>
+                      <Border Width="{Binding SystemMonitor.CpuBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusWarning}"
+                              IsVisible="{Binding SystemMonitor.IsCpuWarn}"/>
+                      <Border Width="{Binding SystemMonitor.CpuBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusDanger}"
+                              IsVisible="{Binding SystemMonitor.IsCpuHigh}"/>
+                    </Panel>
+                  </Border>
+                </StackPanel>
+
+                <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="8,0"/>
+
+                <!-- 内存 -->
+                <StackPanel Spacing="2" VerticalAlignment="Center" ToolTip.Tip="{Binding SystemMonitor.MemoryDetail}">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconMemoryStick}" Width="12" Height="12"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="内存" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <Panel>
+                      <TextBlock Text="{Binding SystemMonitor.MemoryLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusSuccess}"
+                                 IsVisible="{Binding SystemMonitor.IsMemoryNormal}"/>
+                      <TextBlock Text="{Binding SystemMonitor.MemoryLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusWarning}"
+                                 IsVisible="{Binding SystemMonitor.IsMemoryWarn}"/>
+                      <TextBlock Text="{Binding SystemMonitor.MemoryLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusDanger}"
+                                 IsVisible="{Binding SystemMonitor.IsMemoryHigh}"/>
+                    </Panel>
+                  </StackPanel>
+                  <Border Width="44" Height="2" CornerRadius="1" Background="{DynamicResource BorderSubtle}"
+                          HorizontalAlignment="Right">
+                    <Panel HorizontalAlignment="Left">
+                      <Border Width="{Binding SystemMonitor.MemoryBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusSuccess}"
+                              IsVisible="{Binding SystemMonitor.IsMemoryNormal}"/>
+                      <Border Width="{Binding SystemMonitor.MemoryBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusWarning}"
+                              IsVisible="{Binding SystemMonitor.IsMemoryWarn}"/>
+                      <Border Width="{Binding SystemMonitor.MemoryBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusDanger}"
+                              IsVisible="{Binding SystemMonitor.IsMemoryHigh}"/>
+                    </Panel>
+                  </Border>
+                </StackPanel>
+
+                <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="8,0"/>
+
+                <!-- 存储 -->
+                <StackPanel Spacing="2" VerticalAlignment="Center" ToolTip.Tip="{Binding SystemMonitor.StorageDetail}">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconHardDrive}" Width="12" Height="12"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="存储" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <Panel>
+                      <TextBlock Text="{Binding SystemMonitor.StorageLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusSuccess}"
+                                 IsVisible="{Binding SystemMonitor.IsStorageNormal}"/>
+                      <TextBlock Text="{Binding SystemMonitor.StorageLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusWarning}"
+                                 IsVisible="{Binding SystemMonitor.IsStorageWarn}"/>
+                      <TextBlock Text="{Binding SystemMonitor.StorageLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource StatusDanger}"
+                                 IsVisible="{Binding SystemMonitor.IsStorageHigh}"/>
+                    </Panel>
+                  </StackPanel>
+                  <Border Width="44" Height="2" CornerRadius="1" Background="{DynamicResource BorderSubtle}"
+                          HorizontalAlignment="Right">
+                    <Panel HorizontalAlignment="Left">
+                      <Border Width="{Binding SystemMonitor.StorageBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusSuccess}"
+                              IsVisible="{Binding SystemMonitor.IsStorageNormal}"/>
+                      <Border Width="{Binding SystemMonitor.StorageBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusWarning}"
+                              IsVisible="{Binding SystemMonitor.IsStorageWarn}"/>
+                      <Border Width="{Binding SystemMonitor.StorageBarWidth}" Height="2" CornerRadius="1"
+                              Background="{DynamicResource StatusDanger}"
+                              IsVisible="{Binding SystemMonitor.IsStorageHigh}"/>
+                    </Panel>
+                  </Border>
+                </StackPanel>
+
+                <!-- 网络 (整机系统) -->
+                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center"
+                            IsVisible="{Binding SystemMonitor.ShowNetworkSegment}">
+                  <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="8,0"/>
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                              ToolTip.Tip="{Binding SystemMonitor.NetworkDetail}">
+                    <controls:LucideIcon Data="{StaticResource IconArrowUpDown}" Width="12" Height="12"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="网络" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="{Binding SystemMonitor.NetworkLabel}" FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <!-- 温度 (整机系统 & 有真实传感器读数) -->
+                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center"
+                            IsVisible="{Binding SystemMonitor.ShowTemperatureSegment}">
+                  <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="8,0"/>
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconThermometer}" Width="12" Height="12"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="温度" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="{Binding SystemMonitor.TemperatureLabel}" FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <!-- 线程 (ZCode 应用范围) -->
+                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center"
+                            IsVisible="{Binding SystemMonitor.ShowAppThreadsSegment}">
+                  <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="8,0"/>
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconActivity}" Width="12" Height="12"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="线程" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="{Binding SystemMonitor.AppThreadLabel}" FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Scope switcher & live details popover aligned under "系统 ⌄" -->
+          <Popup PlacementTarget="{Binding #SystemMonitorButton}"
+                 Placement="BottomEdgeAlignedLeft"
+                 VerticalOffset="6"
+                 IsLightDismissEnabled="True"
+                 IsOpen="{Binding SystemMonitor.IsDetailOpen, Mode=TwoWay}">
+            <Border Classes="popoverCard" Width="210" Padding="6" Margin="4">
+              <StackPanel Spacing="2">
+                <TextBlock Text="监控范围" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                           Margin="10,4,10,4"/>
+
+                <Button Classes="scopeOption" Classes.active="{Binding SystemMonitor.IsSystemScope}"
+                        AutomationProperties.AutomationId="SystemMonitorScope_system"
+                        Command="{Binding SystemMonitor.SelectScopeCommand}" CommandParameter="system">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                    <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconMonitor}"
+                                         Width="14" Height="14"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="整机系统" FontSize="13"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
+                                         Width="13" Height="13"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                                         IsVisible="{Binding SystemMonitor.IsSystemScope}"/>
+                  </Grid>
+                </Button>
+
+                <Button Classes="scopeOption" Classes.active="{Binding SystemMonitor.IsAppScope}"
+                        AutomationProperties.AutomationId="SystemMonitorScope_app"
+                        Command="{Binding SystemMonitor.SelectScopeCommand}" CommandParameter="app">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                    <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAppWindow}"
+                                         Width="14" Height="14"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="ZCode 应用" FontSize="13"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
+                                         Width="13" Height="13"
+                                         Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                                         IsVisible="{Binding SystemMonitor.IsAppScope}"/>
+                  </Grid>
+                </Button>
+
+                <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="6,4"/>
+
+                <Button Classes="scopeOption"
+                        Command="{Binding SystemMonitor.ToggleExpandedCommand}">
+                  <TextBlock Text="{Binding SystemMonitor.ExpandToggleLabel}" FontSize="12"
+                             Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                </Button>
+              </StackPanel>
+            </Border>
+          </Popup>
+        </Panel>
+
         <Button Classes="ghost-icon" Command="{Binding ToggleSessionMenuCommand}"
                 ToolTip.Tip="会话操作">
           <controls:LucideIcon Data="{StaticResource IconMoreHorizontal}" Width="15" Height="15"
