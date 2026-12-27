@@ -88,6 +88,7 @@ public sealed class ComposerDrawerAndTerminalGuiTests
 
         var tabs = new (string key, Func<bool> check)[]
         {
+            ("home", () => h.ViewModel.Layout.IsHomeTab && h.ViewModel.IsHomePanelVisible),
             ("files", () => h.ViewModel.Layout.IsFilesTab),
             ("git", () => h.ViewModel.Layout.IsGitTab),
             ("plans", () => h.ViewModel.Layout.IsPlansTab),
@@ -101,6 +102,24 @@ public sealed class ComposerDrawerAndTerminalGuiTests
             GuiTestHarness.PumpUi();
             Assert.True(check(), $"Expected RightDrawer tab '{key}' to be active.");
         }
+
+        // Clicking '+' returns to New Tab ("新标签页") and closing tabs falls back cleanly.
+        var newTabBtn = GuiTestHarness.FindById<Button>(h.Window, "DrawerNewTabButton");
+        GuiTestHarness.ClickButton(newTabBtn);
+        Assert.True(h.ViewModel.IsHomePanelVisible);
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "home" && t.IsActive);
+
+        // Launcher "打开" button for 审查 opens the git tab.
+        var openGitBtn = GuiTestHarness.FindById<Button>(h.Window, "DrawerHomeOpenGit");
+        GuiTestHarness.ClickButton(openGitBtn);
+        Assert.True(h.ViewModel.IsGitPanelVisible);
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "git" && t.IsActive);
+
+        // Closing the active git tab switches back cleanly without leaving an empty tab bar.
+        h.ViewModel.CloseRightDrawerTabCommand.Execute("git");
+        GuiTestHarness.PumpUi();
+        Assert.DoesNotContain(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "git");
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.IsActive);
     }
 
     [AvaloniaFact]

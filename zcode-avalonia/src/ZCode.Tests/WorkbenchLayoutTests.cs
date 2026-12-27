@@ -36,7 +36,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
         Assert.Equal(264, layout.SidebarWidth);
         Assert.Equal("project", layout.SidebarMode);
         Assert.True(layout.RightDrawerOpen);
-        Assert.Equal("git", layout.RightDrawerTab);
+        Assert.Equal("home", layout.RightDrawerTab);
         Assert.Equal(420, layout.RightDrawerWidth);
         Assert.False(layout.TerminalVisible);
         Assert.Equal(220, layout.TerminalHeight);
@@ -81,7 +81,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
 
         Assert.Equal("system", layout.ThemeMode);
         Assert.Equal("project", layout.SidebarMode);
-        Assert.Equal("git", layout.RightDrawerTab);
+        Assert.Equal("home", layout.RightDrawerTab);
         Assert.Equal("default", layout.StatusBarStyle);
     }
 
@@ -152,7 +152,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
 
         Assert.Equal("system", layout.ThemeMode);
         Assert.Equal(WorkbenchLayoutViewModel.MaxSidebarWidth, layout.SidebarWidth);
-        Assert.Equal("git", layout.RightDrawerTab);
+        Assert.Equal("home", layout.RightDrawerTab);
         Assert.Equal(WorkbenchLayoutViewModel.MinTerminalHeight, layout.TerminalHeight);
     }
 

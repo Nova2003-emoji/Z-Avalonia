@@ -25,7 +25,7 @@ public sealed record WorkbenchLayoutState
     [JsonPropertyName("rightDrawerOpen")] public bool RightDrawerOpen { get; init; } = true;
 
     /// <summary><c>files</c> | <c>git</c> | <c>plans</c> | <c>background</c> | <c>workflows</c>.</summary>
-    [JsonPropertyName("rightDrawerTab")] public string RightDrawerTab { get; init; } = "git";
+    [JsonPropertyName("rightDrawerTab")] public string RightDrawerTab { get; init; } = "home";
 
     [JsonPropertyName("rightDrawerWidth")] public double RightDrawerWidth { get; init; } = 420;
 

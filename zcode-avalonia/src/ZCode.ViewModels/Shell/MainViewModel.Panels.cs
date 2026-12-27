@@ -498,12 +498,139 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Point every right-column panel at one persisted drawer tab.</summary>
     private void ApplyRightDrawerTab(string tab)
     {
+        IsHomePanelVisible = tab == "home";
         IsGitPanelVisible = tab == "git";
         IsFilesPanelVisible = tab == "files";
         IsPlansPanelVisible = tab == "plans";
         IsBackgroundPanelVisible = tab == "background";
         IsWorkflowsPanelVisible = tab == "workflows";
         IsToolPanelVisible = tab == "tool";
+        EnsureRightDrawerTabOpen(tab);
+    }
+
+    private void EnsureRightDrawerTabOpen(string tab)
+    {
+        var key = string.IsNullOrWhiteSpace(tab) ? "home" : tab;
+        RightDrawerTabItem? existing = null;
+        foreach (var item in OpenRightDrawerTabs)
+        {
+            if (string.Equals(item.Key, key, StringComparison.Ordinal))
+            {
+                existing = item;
+                break;
+            }
+        }
+
+        if (existing is null)
+        {
+            existing = new RightDrawerTabItem(key, RightDrawerTabItem.TitleFor(key), isActive: true);
+            OpenRightDrawerTabs.Add(existing);
+        }
+
+        foreach (var item in OpenRightDrawerTabs)
+        {
+            item.IsActive = ReferenceEquals(item, existing);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenNewDrawerTab()
+    {
+        Layout.RightDrawerOpen = true;
+        Layout.RightDrawerTab = "home";
+        ApplyRightDrawerTab("home");
+    }
+
+    [RelayCommand]
+    private void SelectRightDrawerTab(string? key)
+    {
+        var target = string.IsNullOrWhiteSpace(key) ? "home" : key;
+        Layout.RightDrawerOpen = true;
+        Layout.RightDrawerTab = target;
+        ApplyRightDrawerTab(target);
+    }
+
+    [RelayCommand]
+    private void CloseRightDrawerTab(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        var index = -1;
+        for (var i = 0; i < OpenRightDrawerTabs.Count; i++)
+        {
+            if (string.Equals(OpenRightDrawerTabs[i].Key, key, StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0) return;
+        var wasActive = OpenRightDrawerTabs[index].IsActive;
+        OpenRightDrawerTabs.RemoveAt(index);
+
+        if (OpenRightDrawerTabs.Count == 0)
+        {
+            if (string.Equals(key, "home", StringComparison.Ordinal))
+            {
+                Layout.RightDrawerOpen = false;
+                EnsureRightDrawerTabOpen("home");
+            }
+            else
+            {
+                Layout.RightDrawerTab = "home";
+                ApplyRightDrawerTab("home");
+            }
+
+            return;
+        }
+
+        if (wasActive)
+        {
+            var next = OpenRightDrawerTabs[Math.Clamp(index - 1, 0, OpenRightDrawerTabs.Count - 1)];
+            Layout.RightDrawerTab = next.Key;
+            ApplyRightDrawerTab(next.Key);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SearchFilesFromDrawerHomeAsync()
+    {
+        Layout.RightDrawerOpen = true;
+        Layout.RightDrawerTab = "files";
+        ApplyRightDrawerTab("files");
+        if (HasFiles)
+        {
+            if (Files.Entries.Count == 0)
+            {
+                await Files.LoadAsync();
+            }
+
+            if (!string.IsNullOrWhiteSpace(Files.SearchQuery))
+            {
+                await Files.SearchCommand.ExecuteAsync(null);
+            }
+
+            StatusText = Files.StatusText;
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenRecentFileFromHomeAsync(RecentFileItem? item)
+    {
+        if (item is null) return;
+        Layout.RightDrawerOpen = true;
+        Layout.RightDrawerTab = "files";
+        ApplyRightDrawerTab("files");
+        if (HasFiles)
+        {
+            if (Files.Entries.Count == 0)
+            {
+                await Files.LoadAsync();
+            }
+
+            await Files.OpenFileAsync(item.RelativePath);
+            StatusText = Files.StatusText;
+        }
     }
 
     /// <summary>Lazily populate a drawer tab the first time it becomes visible.</summary>
@@ -529,6 +656,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsRightPanelVisibleChanged(bool value)
     {
         if (Layout is not null && Layout.RightDrawerOpen != value) Layout.RightDrawerOpen = value;
+    }
+
+    partial void OnIsHomePanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "home") Layout.RightDrawerTab = "home";
     }
 
     partial void OnIsGitPanelVisibleChanged(bool value)

@@ -74,6 +74,21 @@ public static class SnapshotRunner
             await SettleAsync(900);
             Save(mainWindow, Path.Combine(directory, "main-dark-drawer-1600x960.png"));
 
+            // 3b) drawer-home-light-1600x960.png (wide 2-column New Tab launcher with recent file)
+            await viewModel.Files.OpenFileAsync("README.md");
+            layout.ThemeMode = "light";
+            layout.RightDrawerWidth = 600;
+            layout.RightDrawerTab = "home";
+            await SettleAsync(700);
+            Save(mainWindow, Path.Combine(directory, "drawer-home-light-1600x960.png"));
+
+            // 3c) drawer-home-dark-1280x800.png (compact 1-column New Tab launcher)
+            layout.ThemeMode = "dark";
+            layout.RightDrawerWidth = 420;
+            await SetWindowSizeAsync(mainWindow, 1280, 800);
+            await SettleAsync(700);
+            Save(mainWindow, Path.Combine(directory, "drawer-home-dark-1280x800.png"));
+
             // 4) command-palette-dark-1280x800.png (Ctrl+K command center overlay).
             await SetWindowSizeAsync(mainWindow, 1280, 800);
             layout.RightDrawerTab = "git";

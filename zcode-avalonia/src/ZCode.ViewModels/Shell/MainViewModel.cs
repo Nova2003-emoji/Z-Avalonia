@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Models;
@@ -209,7 +210,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void DismissError() => LastError = null;
 
     [ObservableProperty]
+    private bool _isHomePanelVisible;
+
+    [ObservableProperty]
     private bool _isGitPanelVisible;
+
+    public ObservableCollection<RightDrawerTabItem> OpenRightDrawerTabs { get; } = [];
 
     [ObservableProperty]
     private bool _isTerminalPanelVisible;
@@ -696,8 +702,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             if (HasGit)
             {
-                if (!IsFilesPanelVisible && !IsPlansPanelVisible && !IsBackgroundPanelVisible &&
-                    !IsWorkflowsPanelVisible)
+                if (!IsHomePanelVisible && !IsFilesPanelVisible && !IsPlansPanelVisible &&
+                    !IsBackgroundPanelVisible && !IsWorkflowsPanelVisible && !IsToolPanelVisible)
                 {
                     IsGitPanelVisible = true;
                 }

@@ -71,6 +71,10 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<FileSearchResultViewModel> SearchResults { get; } = [];
 
+    public ObservableCollection<RecentFileItem> RecentFiles { get; } = [];
+
+    public bool HasRecentFiles => RecentFiles.Count > 0;
+
     public bool HasWorkspace => !string.IsNullOrEmpty(_root());
 
     public bool HasSelection => SelectedFilePath is { Length: > 0 };
@@ -215,6 +219,7 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
                   + (read.Truncated ? "（预览已截断）" : string.Empty);
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(PreviewLabel));
+            RecordRecentFile(SelectedFilePath);
         }
         catch (Exception ex)
         {
@@ -225,6 +230,42 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    public void RemoveRecentFile(RecentFileItem? item)
+    {
+        if (item is null) return;
+        if (RecentFiles.Remove(item))
+        {
+            OnPropertyChanged(nameof(HasRecentFiles));
+        }
+    }
+
+    private void RecordRecentFile(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return;
+        var normalized = NormalizeRelative(relativePath);
+        if (normalized.Length == 0) return;
+
+        for (var i = RecentFiles.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(RecentFiles[i].RelativePath, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                RecentFiles.RemoveAt(i);
+            }
+        }
+
+        var slash = normalized.LastIndexOf('/');
+        var fileName = slash >= 0 ? normalized[(slash + 1)..] : normalized;
+        var dirHint = slash > 0 ? normalized[..slash] : "/";
+        RecentFiles.Insert(0, new RecentFileItem(normalized, fileName, dirHint));
+        while (RecentFiles.Count > 8)
+        {
+            RecentFiles.RemoveAt(RecentFiles.Count - 1);
+        }
+
+        OnPropertyChanged(nameof(HasRecentFiles));
     }
 
     /// <summary>
@@ -450,3 +491,5 @@ public sealed class FileSearchResultViewModel
 
     public string LocationLabel => Line is { } line ? $"{RelativePath}:{line}" : RelativePath;
 }
+
+public sealed record RecentFileItem(string RelativePath, string FileName, string DirectoryHint);

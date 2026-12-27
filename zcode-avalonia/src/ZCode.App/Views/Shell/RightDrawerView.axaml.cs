@@ -1,15 +1,74 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using ZCode.ViewModels.Shell;
 
 namespace ZCode.App.Views.Shell;
 
-/// <summary>Right drawer: Git (Changes/Worktrees) / files / plans / background / workflows.</summary>
+/// <summary>Right workbench panel: browser-style tab strip, New Tab launcher, and Git/Files/Plans/Workflows/Background/Tool views.</summary>
 public partial class RightDrawerView : UserControl
 {
-    public RightDrawerView() => InitializeComponent();
+    public RightDrawerView()
+    {
+        InitializeComponent();
+        SizeChanged += OnDrawerSizeChanged;
+    }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+    private void OnDrawerSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (HomeLauncherGrid is not null)
+        {
+            HomeLauncherGrid.Columns = e.NewSize.Width >= 460 ? 2 : 1;
+        }
+    }
+
+    private void OnTabPillClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        if (sender is Button { Tag: string key })
+        {
+            vm.SelectRightDrawerTabCommand.Execute(key);
+        }
+    }
+
+    private void OnTabCloseClick(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (ViewModel is not { } vm) return;
+        if (sender is Button { Tag: string key })
+        {
+            vm.CloseRightDrawerTabCommand.Execute(key);
+        }
+    }
+
+    private void OnHomeSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (ViewModel is not { } vm) return;
+        e.Handled = true;
+        vm.SearchFilesFromDrawerHomeCommand.Execute(null);
+    }
+
+    private void OnRecentFileOpenClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        if (sender is Button { Tag: RecentFileItem item })
+        {
+            vm.OpenRecentFileFromHomeCommand.Execute(item);
+        }
+    }
+
+    private void OnRecentFileRemoveClick(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (ViewModel is not { } vm) return;
+        if (sender is Button { Tag: RecentFileItem item })
+        {
+            vm.Files.RemoveRecentFileCommand.Execute(item);
+        }
+    }
 
     private void OnGitChangesTabClick(object? sender, RoutedEventArgs e) => SetGitSubTab(changes: true);
 

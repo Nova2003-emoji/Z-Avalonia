@@ -22,7 +22,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     public const double MaxSidebarWidth = 480;
     public const double DefaultSidebarWidth = 264;
     public const double MinRightDrawerWidth = 280;
-    public const double MaxRightDrawerWidth = 720;
+    public const double MaxRightDrawerWidth = 960;
     public const double DefaultRightDrawerWidth = 420;
     public const double MinTerminalHeight = 120;
     public const double MaxTerminalHeight = 600;
@@ -36,7 +36,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     private double _sidebarWidth = DefaultSidebarWidth;
     private string _sidebarMode = "project";
     private bool _rightDrawerOpen = true;
-    private string _rightDrawerTab = "git";
+    private string _rightDrawerTab = "home";
     private double _rightDrawerWidth = DefaultRightDrawerWidth;
     private bool _terminalVisible;
     private double _terminalHeight = DefaultTerminalHeight;
@@ -184,14 +184,15 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public double RightDrawerOpacity => RightDrawerOpen ? 1.0 : 0.0;
 
-    /// <summary><c>files</c> | <c>git</c> | <c>plans</c> | <c>background</c> | <c>workflows</c>.</summary>
+    /// <summary><c>home</c> | <c>files</c> | <c>git</c> | <c>plans</c> | <c>background</c> | <c>workflows</c> | <c>tool</c>.</summary>
     public string RightDrawerTab
     {
         get => _rightDrawerTab;
         set
         {
-            var normalized = Normalize(value, "git", "files", "plans", "background", "workflows", "tool");
+            var normalized = Normalize(value, "home", "git", "files", "plans", "background", "workflows", "tool");
             if (!SetAndSave(ref _rightDrawerTab, normalized, nameof(RightDrawerTab))) return;
+            OnPropertyChanged(nameof(IsHomeTab));
             OnPropertyChanged(nameof(IsFilesTab));
             OnPropertyChanged(nameof(IsGitTab));
             OnPropertyChanged(nameof(IsPlansTab));
@@ -201,6 +202,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         }
     }
 
+    public bool IsHomeTab => RightDrawerTab == "home";
     public bool IsFilesTab => RightDrawerTab == "files";
     public bool IsGitTab => RightDrawerTab == "git";
     public bool IsPlansTab => RightDrawerTab == "plans";
@@ -317,7 +319,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     [RelayCommand]
     private void SetRightDrawerTab(string? tab)
     {
-        RightDrawerTab = tab ?? "git";
+        RightDrawerTab = tab ?? "home";
         RightDrawerOpen = true;
     }
 
@@ -434,7 +436,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             _sidebarWidth = Clamp(state.SidebarWidth, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth);
             _sidebarMode = Normalize(state.SidebarMode, "project", "pinned", "timeline", "unread");
             _rightDrawerOpen = state.RightDrawerOpen;
-            _rightDrawerTab = Normalize(state.RightDrawerTab, "git", "files", "plans", "background", "workflows", "tool");
+            _rightDrawerTab = Normalize(state.RightDrawerTab, "home", "git", "files", "plans", "background", "workflows", "tool");
             _rightDrawerWidth = Clamp(state.RightDrawerWidth, MinRightDrawerWidth, MaxRightDrawerWidth,
                 DefaultRightDrawerWidth);
             _terminalVisible = state.TerminalVisible;
