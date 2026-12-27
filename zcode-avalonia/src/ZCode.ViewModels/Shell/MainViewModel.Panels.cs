@@ -4,6 +4,7 @@ using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 using ZCode.Services.DeepLinks;
 using ZCode.ViewModels.Git;
 using ZCode.ViewModels.Interaction;
@@ -163,6 +164,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task OpenInsightsPageAsync()
     {
+        if (!IsContextInsightsActive)
+        {
+            StatusText = "「上下文洞察」插件未安装或已停用，可在扩展中心启用。";
+            return;
+        }
         IsSessionMenuOpen = false;
         if (ActiveWorkspacePage == "settings") Settings.StopMetricsPolling();
         ActiveWorkspacePage = "insights";
@@ -174,6 +180,71 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             StatusText = "读取上下文洞察失败：" + ex.Message;
         }
+    }
+
+    private void OnClientPluginStateChanged(string pluginId)
+    {
+        _dispatcher.Post(() =>
+        {
+            OnPropertyChanged(nameof(IsSystemMonitorActive));
+            OnPropertyChanged(nameof(IsContextInsightsActive));
+            OnPropertyChanged(nameof(IsAutonomousDecisionActive));
+
+            if (string.Equals(pluginId, ClientPluginIds.SystemMonitor, StringComparison.Ordinal))
+            {
+                if (IsSystemMonitorActive) SystemMonitor.Start();
+                else SystemMonitor.Stop();
+            }
+            else if (string.Equals(pluginId, ClientPluginIds.ContextInsights, StringComparison.Ordinal))
+            {
+                if (!IsContextInsightsActive && ActiveWorkspacePage == "insights")
+                {
+                    ActiveWorkspacePage = "chat";
+                }
+            }
+        });
+    }
+
+    private PermissionGateContext BuildPermissionGateContext(string sessionId)
+    {
+        var key = string.IsNullOrWhiteSpace(sessionId) ? (Session.SessionId ?? string.Empty) : sessionId;
+        string? latestUser = null;
+        if (!string.IsNullOrEmpty(key) && _latestUserPromptBySession.TryGetValue(key, out var cached))
+        {
+            latestUser = cached;
+        }
+        else
+        {
+            // Fallback to the latest raw user card in the active session (strictly excluding assistant text/reasoning).
+            for (var i = Session.Cards.Cards.Count - 1; i >= 0; i--)
+            {
+                var card = Session.Cards.Cards[i];
+                if (card.IsUser && !string.IsNullOrWhiteSpace(card.Text))
+                {
+                    latestUser = card.Text;
+                    break;
+                }
+            }
+        }
+
+        var mode = !string.IsNullOrWhiteSpace(Composer.Mode)
+            ? Composer.Mode
+            : Session.Mode;
+        var root = !string.IsNullOrWhiteSpace(Session.WorkspacePath)
+            ? Session.WorkspacePath
+            : Projects.SelectedProject?.PrimaryRoot;
+        return new PermissionGateContext(mode, root, latestUser);
+    }
+
+    private void OnPermissionAutoResolved(PermissionRequest request, PermissionGateResult result)
+    {
+        _dispatcher.Post(() =>
+        {
+            var action = result.Outcome == PermissionGateOutcome.AutoApprove ? "已自动放行" : "已自动拦截";
+            var tool = string.IsNullOrWhiteSpace(request.ToolName) ? "操作" : request.ToolName;
+            var ms = result.LatencyMs.HasValue ? $" ({result.LatencyMs.Value}ms)" : string.Empty;
+            StatusText = $"[决策门控] {action} {tool}{ms}：{result.Reason}";
+        });
     }
 
     /// <summary>Open the workflow window: refresh saved workflows and this session's runs.</summary>
@@ -261,8 +332,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
         yield return Palette("打开设置", "基础设置 / Agent 能力 / 数据与统计", "设置", "Ctrl+,",
             "settings 设置 preferences", async () => await OpenSettingsAtAsync("basics"));
-        yield return Palette("打开统计中心", "用量、模型、会话、项目与成本明细", "设置", "",
-            "stats usage 统计 用量 token 费用", async () => await OpenInsightsPageAsync());
+        if (IsContextInsightsActive)
+        {
+            yield return Palette("打开上下文洞察", "用量、模型、会话、项目与成本明细", "设置", "",
+                "stats usage insights 统计 洞察 用量 token 费用", async () => await OpenInsightsPageAsync());
+        }
         yield return Palette("开关左侧栏", "显示或隐藏项目与任务列表", "布局", "Ctrl+B",
             "sidebar 侧栏 项目 任务", () =>
         {

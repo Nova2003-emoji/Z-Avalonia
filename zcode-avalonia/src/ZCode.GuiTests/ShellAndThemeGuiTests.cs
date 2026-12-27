@@ -327,4 +327,78 @@ public sealed class ShellAndThemeGuiTests
         var settingsMcp = settingsView.GetVisualDescendants().OfType<McpSectionView>().Single();
         Assert.True(settingsMcp.ShowTopToolbar);
     }
+
+    [AvaloniaFact]
+    public async Task T47_Client_plugins_uninstall_reinstall_and_decision_config_ui()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var monitorPill = h.Window.GetVisualDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "SystemMonitorPill");
+        var insightsBtn = h.Window.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "SidebarInsightsButton");
+        Assert.NotNull(monitorPill);
+        Assert.NotNull(insightsBtn);
+
+        // Default: System Monitor & Context Insights are installed and visible; Decision Gate is uninstalled.
+        Assert.True(h.ViewModel.IsSystemMonitorActive);
+        Assert.True(h.ViewModel.IsContextInsightsActive);
+        Assert.False(h.ViewModel.IsAutonomousDecisionActive);
+        Assert.True(monitorPill!.IsEffectivelyVisible);
+        Assert.True(insightsBtn!.IsEffectivelyVisible);
+
+        // Open Extensions Center and uninstall System Monitor → hides topbar pill and stops polling.
+        await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+
+        var sysRow = h.ViewModel.Settings.Plugins.InstalledUserPlugins
+            .Single(p => p.Id == ZCode.Domain.Models.ClientPluginIds.SystemMonitor);
+        await h.ViewModel.Settings.Plugins.UninstallPluginCommand.ExecuteAsync(sysRow);
+        GuiTestHarness.PumpUi();
+
+        Assert.False(h.ViewModel.IsSystemMonitorActive);
+        Assert.False(h.ViewModel.SystemMonitor.IsRunning);
+        Assert.False(monitorPill.IsEffectivelyVisible);
+
+        // Uninstall Context Insights while on Insights page → exits back to chat and hides sidebar nav.
+        await h.ViewModel.OpenInsightsPageCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsInsightsPageOpen);
+
+        var insightsRow = h.ViewModel.Settings.Plugins.InstalledUserPlugins
+            .Single(p => p.Id == ZCode.Domain.Models.ClientPluginIds.ContextInsights);
+        await h.ViewModel.Settings.Plugins.UninstallPluginCommand.ExecuteAsync(insightsRow);
+        GuiTestHarness.PumpUi();
+
+        Assert.False(h.ViewModel.IsContextInsightsActive);
+        Assert.False(h.ViewModel.IsInsightsPageOpen);
+        Assert.False(insightsBtn.IsEffectivelyVisible);
+
+        // Install Autonomous Decision Gate from Marketplace → activates plugin & opens inline config panel.
+        await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+        GuiTestHarness.PumpUi();
+
+        var decisionEntry = h.ViewModel.Settings.Plugins.Available
+            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.AutonomousDecision);
+        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(decisionEntry);
+        GuiTestHarness.PumpUi();
+
+        Assert.True(h.ViewModel.IsAutonomousDecisionActive);
+        Assert.True(h.ViewModel.Settings.Plugins.IsDecisionConfigOpen);
+        var configPanel = h.Window.GetVisualDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "DecisionGateConfigPanel");
+        Assert.NotNull(configPanel);
+        Assert.True(configPanel!.IsEffectivelyVisible);
+
+        // Reinstall System Monitor → restores live titlebar telemetry pill immediately.
+        var sysEntry = h.ViewModel.Settings.Plugins.Available
+            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.SystemMonitor);
+        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(sysEntry);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsSystemMonitorActive);
+        Assert.True(monitorPill.IsEffectivelyVisible);
+    }
 }

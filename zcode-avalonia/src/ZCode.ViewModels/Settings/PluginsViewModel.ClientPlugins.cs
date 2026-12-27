@@ -1,0 +1,260 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
+using ZCode.Services.ClientPlugins;
+
+namespace ZCode.ViewModels.Settings;
+
+/// <summary>
+/// Native client extension plugin management and inline configuration for
+/// <c>zcode.client.autonomous-decision</c> (<c>POST /v1/decisions</c>).
+/// </summary>
+public sealed partial class PluginsViewModel
+{
+    private readonly List<PluginRowViewModel> _cliPlugins = [];
+    private readonly List<PluginStoreRowViewModel> _cliAvailable = [];
+
+    public ObservableCollection<string> RecentDecisionAudits { get; } = [];
+
+    [ObservableProperty]
+    private bool _isDecisionConfigOpen;
+
+    [ObservableProperty]
+    private string _decisionBaseUrl = string.Empty;
+
+    [ObservableProperty]
+    private string _decisionModel = string.Empty;
+
+    [ObservableProperty]
+    private string _decisionApiKeyInput = string.Empty;
+
+    [ObservableProperty]
+    private string _decisionApiKeyEnvVar = "ZCODE_DECISION_API_KEY";
+
+    [ObservableProperty]
+    private string _decisionAutoApproveThreshold = "0.85";
+
+    [ObservableProperty]
+    private string _decisionMaxRiskScore = "0.60";
+
+    [ObservableProperty]
+    private string _decisionDenyThreshold = "0.85";
+
+    [ObservableProperty]
+    private string _decisionTimeoutMs = "3000";
+
+    [ObservableProperty]
+    private string _decisionMaxConsecutiveDenies = "3";
+
+    [ObservableProperty]
+    private bool _decisionOnlyInAutonomousMode = true;
+
+    [ObservableProperty]
+    private string _decisionTrustedPrefixes = AutonomousDecisionConfig.Default.TrustedCommandPrefixes;
+
+    [ObservableProperty]
+    private string _decisionBlockedPatterns = string.Empty;
+
+    [ObservableProperty]
+    private string _decisionTestStatus = "尚未测试（填写 Base URL 与模型 ID 后点击「测试决策模型」）";
+
+    [ObservableProperty]
+    private bool _isTestingDecisionModel;
+
+    public string DecisionApiKeyHint =>
+        _clientPlugins?.HasStoredDecisionApiKey == true
+            ? "已保存本地 API Key（留空保持不变，输入新值可覆盖）"
+            : $"未保存本地 Key（可在此填写，或通过环境变量 {DecisionApiKeyEnvVar} 提供）";
+
+    public bool HasRecentDecisionAudits => RecentDecisionAudits.Count > 0;
+
+    partial void OnDecisionApiKeyEnvVarChanged(string value) =>
+        OnPropertyChanged(nameof(DecisionApiKeyHint));
+
+    private void InitializeClientPlugins()
+    {
+        if (_clientPlugins is null) return;
+        LoadDecisionConfigFields();
+        RefreshDecisionAudits();
+        RebuildAllPluginLists();
+        if (_plugins is null)
+        {
+            StatusText = $"{CountLabel}（客户端内置扩展已就绪）";
+        }
+    }
+
+    private void RebuildAllPluginLists()
+    {
+        var selectedId = SelectedPlugin?.Id;
+        Plugins.Clear();
+
+        if (_clientPlugins is not null)
+        {
+            foreach (var desc in _clientPlugins.Catalog)
+            {
+                var state = _clientPlugins.GetState(desc.Id);
+                if (!state.Installed) continue;
+                Plugins.Add(PluginRowViewModel.FromClientPlugin(desc, state.Enabled));
+            }
+        }
+
+        foreach (var cli in _cliPlugins)
+        {
+            Plugins.Add(cli);
+        }
+
+        SelectedPlugin = Plugins.FirstOrDefault(p => p.Id == selectedId) ?? Plugins.FirstOrDefault();
+
+        Available.Clear();
+        if (_clientPlugins is not null)
+        {
+            foreach (var desc in _clientPlugins.Catalog)
+            {
+                if (_clientPlugins.IsInstalled(desc.Id)) continue;
+                Available.Add(PluginStoreRowViewModel.FromClientPlugin(desc));
+            }
+        }
+
+        foreach (var cli in _cliAvailable)
+        {
+            Available.Add(cli);
+        }
+
+        SelectedAvailable = Available.FirstOrDefault();
+        RebuildPluginGroups();
+        OnPropertyChanged(nameof(CountLabel));
+    }
+
+    [RelayCommand]
+    public void OpenConfigurePlugin(PluginRowViewModel? plugin)
+    {
+        if (plugin is null || !plugin.IsClientPlugin || !plugin.HasConfiguration) return;
+        if (string.Equals(plugin.Id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
+        {
+            LoadDecisionConfigFields();
+            RefreshDecisionAudits();
+            IsDecisionConfigOpen = !IsDecisionConfigOpen;
+        }
+    }
+
+    [RelayCommand]
+    public void CloseDecisionConfig() => IsDecisionConfigOpen = false;
+
+    [RelayCommand]
+    public void SaveDecisionConfig()
+    {
+        if (_clientPlugins is null) return;
+        var config = BuildDecisionConfigFromFields();
+        var keyUpdate = string.IsNullOrWhiteSpace(DecisionApiKeyInput) ? null : DecisionApiKeyInput.Trim();
+        _clientPlugins.SaveDecisionConfig(config, apiKeyUpdate: keyUpdate);
+        DecisionApiKeyInput = string.Empty;
+        LoadDecisionConfigFields();
+        OnPropertyChanged(nameof(DecisionApiKeyHint));
+        StatusText = "已保存「自主模式决策门控」配置";
+        DecisionTestStatus = "配置已保存，可点击「测试决策模型」验证真实返回。";
+    }
+
+    [RelayCommand]
+    public void ClearDecisionApiKey()
+    {
+        if (_clientPlugins is null) return;
+        _clientPlugins.SaveDecisionConfig(BuildDecisionConfigFromFields(), clearStoredApiKey: true);
+        DecisionApiKeyInput = string.Empty;
+        OnPropertyChanged(nameof(DecisionApiKeyHint));
+        DecisionTestStatus = "已清除本地保存的 API Key。";
+    }
+
+    [RelayCommand]
+    public async Task TestDecisionModelAsync(CancellationToken ct = default)
+    {
+        if (_decisionGate is null || IsTestingDecisionModel) return;
+        IsTestingDecisionModel = true;
+        DecisionTestStatus = "正在向 /v1/decisions 发送安全演练请求…";
+        try
+        {
+            var cfg = BuildDecisionConfigFromFields();
+            var keyOverride = string.IsNullOrWhiteSpace(DecisionApiKeyInput) ? null : DecisionApiKeyInput.Trim();
+            var result = await _decisionGate.TestConnectionAsync(cfg, keyOverride, ct).ConfigureAwait(true);
+            if (result.Succeeded)
+            {
+                var risk = result.RiskScore.HasValue ? $"{result.RiskScore.Value:0.00}/3" : "—";
+                var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? cfg.Model : result.ResolvedModel;
+                DecisionTestStatus =
+                    $"连通成功 ({result.LatencyMs}ms · {model}) → verdict={result.Verdict} (prob={result.VerdictProbability:0.00}, risk={risk})";
+            }
+            else
+            {
+                DecisionTestStatus = $"测试失败 ({result.LatencyMs}ms)：{result.ErrorMessage}";
+            }
+        }
+        catch (Exception ex)
+        {
+            DecisionTestStatus = "测试异常：" + ex.Message;
+        }
+        finally
+        {
+            IsTestingDecisionModel = false;
+        }
+    }
+
+    public void RefreshDecisionAudits()
+    {
+        RecentDecisionAudits.Clear();
+        if (_decisionGate is not null)
+        {
+            foreach (var entry in _decisionGate.GetRecentAudits())
+            {
+                RecentDecisionAudits.Add(entry.SummaryLine);
+            }
+        }
+        OnPropertyChanged(nameof(HasRecentDecisionAudits));
+    }
+
+    private void LoadDecisionConfigFields()
+    {
+        if (_clientPlugins is null) return;
+        var cfg = _clientPlugins.GetDecisionConfig();
+        DecisionBaseUrl = cfg.BaseUrl;
+        DecisionModel = cfg.Model;
+        DecisionApiKeyEnvVar = cfg.ApiKeyEnvVar;
+        DecisionAutoApproveThreshold = cfg.AutoApproveMinProbability.ToString("0.00", CultureInfo.InvariantCulture);
+        DecisionMaxRiskScore = cfg.MaxAutoApproveRiskScore.ToString("0.00", CultureInfo.InvariantCulture);
+        DecisionDenyThreshold = cfg.DenyMinProbability.ToString("0.00", CultureInfo.InvariantCulture);
+        DecisionTimeoutMs = cfg.TimeoutMs.ToString(CultureInfo.InvariantCulture);
+        DecisionMaxConsecutiveDenies = cfg.MaxConsecutiveDenies.ToString(CultureInfo.InvariantCulture);
+        DecisionOnlyInAutonomousMode = cfg.ApplyOnlyInAutonomousMode;
+        DecisionTrustedPrefixes = cfg.TrustedCommandPrefixes;
+        DecisionBlockedPatterns = cfg.BlockedPatterns;
+        OnPropertyChanged(nameof(DecisionApiKeyHint));
+    }
+
+    private AutonomousDecisionConfig BuildDecisionConfigFromFields() => new()
+    {
+        BaseUrl = (DecisionBaseUrl ?? string.Empty).Trim(),
+        Model = (DecisionModel ?? string.Empty).Trim(),
+        ApiKeyEnvVar = string.IsNullOrWhiteSpace(DecisionApiKeyEnvVar)
+            ? AutonomousDecisionConfig.Default.ApiKeyEnvVar
+            : DecisionApiKeyEnvVar.Trim(),
+        AutoApproveMinProbability = ParseDoubleOr(DecisionAutoApproveThreshold, 0.85, 0.5, 0.99),
+        MaxAutoApproveRiskScore = ParseDoubleOr(DecisionMaxRiskScore, 0.60, 0.0, 3.0),
+        DenyMinProbability = ParseDoubleOr(DecisionDenyThreshold, 0.85, 0.5, 0.99),
+        TimeoutMs = ParseIntOr(DecisionTimeoutMs, 3000, 500, 15000),
+        MaxConsecutiveDenies = ParseIntOr(DecisionMaxConsecutiveDenies, 3, 1, 10),
+        ApplyOnlyInAutonomousMode = DecisionOnlyInAutonomousMode,
+        TrustedCommandPrefixes = DecisionTrustedPrefixes ?? string.Empty,
+        BlockedPatterns = DecisionBlockedPatterns ?? string.Empty,
+    };
+
+    private static double ParseDoubleOr(string? text, double fallback, double min, double max) =>
+        double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+            && !double.IsNaN(v) && !double.IsInfinity(v)
+            ? Math.Clamp(v, min, max)
+            : fallback;
+
+    private static int ParseIntOr(string? text, int fallback, int min, int max) =>
+        int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
+            ? Math.Clamp(v, min, max)
+            : fallback;
+}

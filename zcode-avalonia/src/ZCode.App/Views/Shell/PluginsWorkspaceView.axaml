@@ -211,12 +211,16 @@
                       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center" IsVisible="{Binding HasBadge}">
+                            <TextBlock Text="{Binding BadgeLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                          </Border>
                           <TextBlock Text="{Binding Version}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Button Classes="subtleAction" Content="更新" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UpdatePluginCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="subtleAction" Content="配置" IsVisible="{Binding HasConfiguration}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenConfigurePluginCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="subtleAction" Content="更新" IsVisible="{Binding SupportsUpdate}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UpdatePluginCommand}" CommandParameter="{Binding}"/>
                         <Button Classes="dangerAction" Content="卸载" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UninstallPluginCommand}" CommandParameter="{Binding}"/>
                         <ToggleSwitch Classes="sm" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ToggleEnabledCommand}" CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center" Margin="4,0,0,0"/>
                       </StackPanel>
@@ -228,6 +232,111 @@
             <Border Padding="24,22" IsVisible="{Binding !Settings.Plugins.InstalledUserCount}">
               <TextBlock Text="尚未安装用户插件，点击「浏览插件市场」发现并安装。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
             </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Inline configuration panel for the Autonomous Decision Gate plugin -->
+        <Border Classes="resourceCard" Padding="18,16"
+                AutomationProperties.AutomationId="DecisionGateConfigPanel"
+                IsVisible="{Binding Settings.Plugins.IsDecisionConfigOpen}">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Text="自主模式决策门控配置" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="对接标准 POST /v1/decisions 接口（兼容 Jev / System One / OpenAI Decisions 网关），异常或低置信度时默认 fail-closed 回退人工审批。"
+                           FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghostIcon" Command="{Binding Settings.Plugins.CloseDecisionConfigCommand}" ToolTip.Tip="收起配置">
+                <controls:LucideIcon Data="{StaticResource IconClose}" Width="14" Height="14"/>
+              </Button>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                <TextBlock Text="API Base URL" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionBaseUrl, Mode=TwoWay}"
+                         PlaceholderText="例如 https://api.openai.com/v1 或 http://localhost:8080/v1" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
+                <TextBlock Text="决策模型 ID" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionModel, Mode=TwoWay}"
+                         PlaceholderText="例如 group/decision 或 jev-1.13-free" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                <TextBlock Text="API Key（本地加密权限文件保存，留空不覆盖）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyInput, Mode=TwoWay}"
+                         PasswordChar="•" PlaceholderText="输入 Bearer Key（可选）" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
+                <TextBlock Text="备用环境变量名" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyEnvVar, Mode=TwoWay}"
+                         PlaceholderText="ZCODE_DECISION_API_KEY" FontSize="12"/>
+              </StackPanel>
+            </Grid>
+            <TextBlock Text="{Binding Settings.Plugins.DecisionApiKeyHint}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+
+            <Grid ColumnDefinitions="*,10,*,10,*,10,*,10,*">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="放行置信度 ≥" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionAutoApproveThreshold, Mode=TwoWay}" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Text="最大放行风险 ≤" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionMaxRiskScore, Mode=TwoWay}" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Column="4" Spacing="4">
+                <TextBlock Text="拦截置信度 ≥" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionDenyThreshold, Mode=TwoWay}" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Column="6" Spacing="4">
+                <TextBlock Text="超时 (ms)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionTimeoutMs, Mode=TwoWay}" FontSize="12"/>
+              </StackPanel>
+              <StackPanel Grid.Column="8" Spacing="4">
+                <TextBlock Text="连续拦截熔断" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionMaxConsecutiveDenies, Mode=TwoWay}" FontSize="12"/>
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,12,*">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="可信命令前缀（每行一个，仅单命令生效）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionTrustedPrefixes, Mode=TwoWay}"
+                         AcceptsReturn="True" Height="64" FontSize="11.5" TextWrapping="Wrap"/>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Text="自定义禁止关键词（每行一个，直接拦截）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionBlockedPatterns, Mode=TwoWay}"
+                         AcceptsReturn="True" Height="64" FontSize="11.5" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <CheckBox Grid.Column="0" IsChecked="{Binding Settings.Plugins.DecisionOnlyInAutonomousMode, Mode=TwoWay}"
+                        Content="仅在自主模式 (build) 生效（计划/确认/完全访问模式保持原版行为）"
+                        FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Classes="dangerAction" Content="清除本地 Key" Command="{Binding Settings.Plugins.ClearDecisionApiKeyCommand}"/>
+                <Button Classes="pill" Content="测试决策模型"
+                        IsEnabled="{Binding !Settings.Plugins.IsTestingDecisionModel}"
+                        Command="{Binding Settings.Plugins.TestDecisionModelCommand}"/>
+                <Button Classes="primaryAction" Content="保存配置" Command="{Binding Settings.Plugins.SaveDecisionConfigCommand}"/>
+              </StackPanel>
+            </Grid>
+
+            <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="1" CornerRadius="8" Padding="10,8">
+              <TextBlock Text="{Binding Settings.Plugins.DecisionTestStatus}" FontSize="11.5"
+                         Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+            </Border>
+
+            <StackPanel Spacing="4" IsVisible="{Binding Settings.Plugins.HasRecentDecisionAudits}">
+              <TextBlock Text="最近决策审计日志" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+              <ListBox ItemsSource="{Binding Settings.Plugins.RecentDecisionAudits}"
+                       MaxHeight="140" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                       BorderThickness="1" CornerRadius="8" FontSize="11"/>
+            </StackPanel>
           </StackPanel>
         </Border>
 
@@ -284,6 +393,9 @@
                       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center" IsVisible="{Binding HasBadge}">
+                            <TextBlock Text="{Binding BadgeLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                          </Border>
                           <TextBlock Text="{Binding Version}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>

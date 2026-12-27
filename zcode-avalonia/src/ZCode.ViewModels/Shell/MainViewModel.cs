@@ -5,6 +5,7 @@ using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 using ZCode.Services.DeepLinks;
 using ZCode.ViewModels.Git;
 using ZCode.ViewModels.Interaction;
@@ -58,6 +59,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IRpcLogger _log;
 
     private readonly InteractionCoordinator _coordinator;
+
+    private readonly ClientPluginRegistry _clientPlugins;
+
+    private readonly AutonomousPermissionGate _decisionGate;
+
+    private readonly Dictionary<string, string> _latestUserPromptBySession = new(StringComparer.Ordinal);
 
     private readonly Action<TranscriptDelta> _onDelta;
 
@@ -310,7 +317,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Session = new SessionViewModel(_sessions, _dispatcher);
         Composer = new ComposerViewModel(() => Session.SessionId,
             () => Projects.SelectedProject?.PrimaryRoot, workspace.Goals);
-        _coordinator = new InteractionCoordinator(_interactions, _presenter, _dispatcher, _log);
+        _clientPlugins = settings.ClientPlugins ?? new ClientPluginRegistry();
+        _decisionGate = new AutonomousPermissionGate(
+            _clientPlugins,
+            BuildPermissionGateContext,
+            settings.DecisionModelClient);
+        _coordinator = new InteractionCoordinator(_interactions, _presenter, _dispatcher, _log, _decisionGate);
 
         Git = new GitPanelViewModel(workspace.Git, workspace.Worktrees, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         StatusBar = new StatusBarViewModel(workspace.Telemetry, () => Session.SessionId, _dispatcher,
@@ -330,10 +342,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             () => Projects.SelectedProject?.PrimaryRoot);
         Workflows = new WorkflowsViewModel(workspace.Workflows,
             () => Projects.SelectedProject?.PrimaryRoot);
-        Settings = new SettingsViewModel(_host, _authModels, () => Session.SessionId, settings, _dispatcher)
+        Settings = new SettingsViewModel(_host, _authModels, () => Session.SessionId,
+            settings with { ClientPlugins = _clientPlugins }, _dispatcher, decisionGate: _decisionGate)
         {
             ActiveWorkspacePath = () => Projects.SelectedProject?.PrimaryRoot,
         };
+        _clientPlugins.PluginStateChanged += OnClientPluginStateChanged;
         ToolDetail = new ToolDetailViewModel();
         Layout = new WorkbenchLayoutViewModel();
         Layout.PropertyChanged += OnLayoutPropertyChanged;
@@ -441,6 +455,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Composer.CompletionRequested += OnComposerCompletionRequested;
         _coordinator.PromptShown += _onPromptShown;
         _coordinator.PromptResolved += _onPromptResolved;
+        _coordinator.PromptAutoResolved += OnPermissionAutoResolved;
 
         // M7.2: the transcript footer mirrors the same turn metrics the status bar folds.
         if (_telemetry is not null)
@@ -574,6 +589,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public SystemMonitorViewModel SystemMonitor { get; }
 
+    public ClientPluginRegistry ClientPlugins => _clientPlugins;
+
+    public AutonomousPermissionGate DecisionGate => _decisionGate;
+
+    /// <summary>True when the System Monitor client plugin is installed and enabled.</summary>
+    public bool IsSystemMonitorActive => _clientPlugins.IsActive(ClientPluginIds.SystemMonitor);
+
+    /// <summary>True when the Context Insights client plugin is installed and enabled.</summary>
+    public bool IsContextInsightsActive => _clientPlugins.IsActive(ClientPluginIds.ContextInsights);
+
+    /// <summary>True when the Autonomous Decision Gate client plugin is installed and enabled.</summary>
+    public bool IsAutonomousDecisionActive => _clientPlugins.IsActive(ClientPluginIds.AutonomousDecision);
+
     /// <summary>M7.1 Ctrl+K command center (same-window overlay, never a Flyout).</summary>
     public CommandPaletteViewModel CommandPalette { get; }
 
@@ -666,7 +694,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsBusy = true;
         LastError = null;
         StatusText = "正在连接 zcode-hostd…";
-        SystemMonitor.Start();
+        if (IsSystemMonitorActive) SystemMonitor.Start();
 
         try
         {
@@ -767,6 +795,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Composer.CompletionRequested -= OnComposerCompletionRequested;
         _coordinator.PromptShown -= _onPromptShown;
         _coordinator.PromptResolved -= _onPromptResolved;
+        _coordinator.PromptAutoResolved -= OnPermissionAutoResolved;
+        _clientPlugins.PluginStateChanged -= OnClientPluginStateChanged;
         if (_telemetry is not null && _onTurnMetrics is not null)
         {
             _telemetry.TurnMetricsReceived -= _onTurnMetrics;
@@ -781,6 +811,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings.ModelsChanged -= OnSettingsModelsChanged;
         Settings.PropertyChanged -= OnSettingsPropertyChanged;
         _coordinator.Dispose();
+        _decisionGate.Dispose();
         Settings.Dispose();
         SystemMonitor.Dispose();
         StatusBar.Dispose();

@@ -543,6 +543,8 @@ public sealed partial class SystemMonitorViewModel : ObservableObject, IDisposab
     [RelayCommand]
     private void RefreshNow() => SampleOnce();
 
+    public bool IsRunning => _cts is not null;
+
     public void Start()
     {
         if (Volatile.Read(ref _disposed) != 0) return;
@@ -553,6 +555,16 @@ public sealed partial class SystemMonitorViewModel : ObservableObject, IDisposab
         var cts = new CancellationTokenSource();
         _cts = cts;
         _ = RunLoopAsync(cts.Token);
+    }
+
+    public void Stop()
+    {
+        var cts = Interlocked.Exchange(ref _cts, null);
+        if (cts is null) return;
+        try { cts.Cancel(); }
+        catch { /* already cancelled */ }
+        cts.Dispose();
+        IsDetailOpen = false;
     }
 
     public void SampleOnce()

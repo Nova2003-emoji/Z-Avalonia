@@ -1,4 +1,5 @@
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 
 namespace ZCode.ViewModels.Shell;
 
@@ -51,7 +52,9 @@ public sealed record SettingsFeatureServices(
     IDiagnosticsService? Diagnostics = null,
     ISystemEditorsService? SystemEditors = null,
     IWorkspacePreferencesService? WorkspacePreferences = null,
-    ITelemetryService? Telemetry = null)
+    ITelemetryService? Telemetry = null,
+    ClientPluginRegistry? ClientPlugins = null,
+    IDecisionModelClient? DecisionModelClient = null)
 {
     public static SettingsFeatureServices Empty { get; } = new();
 }

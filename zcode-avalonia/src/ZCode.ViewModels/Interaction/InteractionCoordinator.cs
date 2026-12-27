@@ -1,6 +1,7 @@
 using ZCode.Domain.Models;
 using ZCode.Rpc;
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 
 namespace ZCode.ViewModels.Interaction;
 
@@ -19,6 +20,7 @@ public sealed class InteractionCoordinator : IDisposable
     private readonly IInteractionPresenter _presenter;
     private readonly IUiDispatcher _dispatcher;
     private readonly IRpcLogger _log;
+    private readonly IPermissionAutoGate? _autoGate;
     private readonly Queue<PermissionRequest> _queue = new();
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Action<PermissionRequest> _onRequested;
@@ -33,12 +35,14 @@ public sealed class InteractionCoordinator : IDisposable
         IInteractionService interactions,
         IInteractionPresenter presenter,
         IUiDispatcher? dispatcher = null,
-        IRpcLogger? logger = null)
+        IRpcLogger? logger = null,
+        IPermissionAutoGate? autoGate = null)
     {
         _interactions = interactions ?? throw new ArgumentNullException(nameof(interactions));
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _dispatcher = dispatcher ?? InlineUiDispatcher.Instance;
         _log = logger ?? NullRpcLogger.Instance;
+        _autoGate = autoGate;
 
         _onRequested = request => _dispatcher.Post(() => Enqueue(request));
         _interactions.Requested += _onRequested;
@@ -49,6 +53,9 @@ public sealed class InteractionCoordinator : IDisposable
 
     /// <summary>Raised with (requestId, decision) after the host acknowledged the resolution.</summary>
     public event Action<string, string?>? PromptResolved;
+
+    /// <summary>Raised when the optional autonomous decision gate plugin handled a permission request automatically.</summary>
+    public event Action<PermissionRequest, PermissionGateResult>? PromptAutoResolved;
 
     public int QueuedCount
     {
@@ -110,6 +117,53 @@ public sealed class InteractionCoordinator : IDisposable
 
     private async Task HandleAsync(PermissionRequest request)
     {
+        // Optional autonomous decision gate plugin: when uninstalled/disabled or returning
+        // PassThroughToUser, falls through immediately to the vanilla prompt path below.
+        if (_autoGate is not null && request.Kind == PermissionKind.Permission)
+        {
+            PermissionGateResult gateResult;
+            try
+            {
+                gateResult = await _autoGate.EvaluateAsync(request).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _log.Log(RpcLogLevel.Warning, $"permission gate failed for {request.Id}; falling back to user prompt", ex);
+                gateResult = new PermissionGateResult(
+                    PermissionGateOutcome.PassThroughToUser, null, ex.Message, "fallback");
+            }
+
+            if (Volatile.Read(ref _disposed) != 0) return;
+
+            if (gateResult.Outcome == PermissionGateOutcome.AutoApprove &&
+                !string.IsNullOrEmpty(gateResult.OptionId))
+            {
+                await _interactions.ResolveAsync(
+                    new InteractionDecision(request.Id, request.Kind, gateResult.OptionId)).ConfigureAwait(false);
+                PromptAutoResolved?.Invoke(request, gateResult);
+                PromptResolved?.Invoke(request.Id, gateResult.OptionId);
+                return;
+            }
+
+            if (gateResult.Outcome == PermissionGateOutcome.AutoDeny)
+            {
+                if (!string.IsNullOrEmpty(gateResult.OptionId))
+                {
+                    await _interactions.ResolveAsync(
+                        new InteractionDecision(request.Id, request.Kind, gateResult.OptionId)).ConfigureAwait(false);
+                    PromptAutoResolved?.Invoke(request, gateResult);
+                    PromptResolved?.Invoke(request.Id, gateResult.OptionId);
+                }
+                else
+                {
+                    await _interactions.CancelAsync(request.Id, $"decision-gate-deny: {gateResult.Reason}").ConfigureAwait(false);
+                    PromptAutoResolved?.Invoke(request, gateResult);
+                    PromptResolved?.Invoke(request.Id, null);
+                }
+                return;
+            }
+        }
+
         PromptShown?.Invoke(request);
 
         var decisionSource = new TaskCompletionSource<InteractionDecision?>(

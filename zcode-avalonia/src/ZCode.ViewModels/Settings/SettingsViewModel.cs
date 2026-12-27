@@ -6,6 +6,7 @@ using ZCode.Domain.Json;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 using ZCode.ViewModels.Shell;
 
 namespace ZCode.ViewModels.Settings;
@@ -700,7 +701,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Func<string?> sessionId,
         SettingsFeatureServices? features = null,
         IUiDispatcher? dispatcher = null,
-        int metricsIntervalMs = 2000)
+        int metricsIntervalMs = 2000,
+        AutonomousPermissionGate? decisionGate = null)
     {
         features ??= SettingsFeatureServices.Empty;
         _host = host ?? throw new ArgumentNullException(nameof(host));
@@ -719,7 +721,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         UsageDetail = new UsageDetailViewModel(features.Telemetry, _sessionId,
             () => ActiveWorkspacePath?.Invoke());
         Remote = new RemoteDevicesViewModel(features.Remote, _dispatcher);
-        Plugins = new PluginsViewModel(features.Plugins, () => ActiveWorkspacePath?.Invoke());
+        Plugins = new PluginsViewModel(features.Plugins, () => ActiveWorkspacePath?.Invoke(),
+            features.ClientPlugins, decisionGate);
         Memory = new MemoryViewModel(features.Memory, () => ActiveWorkspacePath?.Invoke());
         Diagnostics = new DiagnosticsViewModel(features.Diagnostics);
         SystemEditors = new SystemEditorsViewModel(features.SystemEditors);

@@ -329,6 +329,7 @@
         </Button>
         <Button Classes="navRow"
                 Classes.active="{Binding IsInsightsPageOpen}"
+                IsVisible="{Binding IsContextInsightsActive}"
                 AutomationProperties.AutomationId="SidebarInsightsButton"
                 Command="{Binding OpenInsightsPageCommand}"
                 ToolTip.Tip="上下文洞察">

@@ -155,7 +155,8 @@ public sealed record PermissionRequest(
     string? Question,
     IReadOnlyList<PermissionOption> Options,
     DateTimeOffset? ExpiresAt,
-    IReadOnlyList<PermissionQuestion>? Questions = null)
+    IReadOnlyList<PermissionQuestion>? Questions = null,
+    string? RawPayloadJson = null)
 {
     /// <summary>Stable id used by <c>interaction.resolve</c>.</summary>
     public string Id => string.IsNullOrEmpty(InteractionId) ? RequestId : InteractionId;

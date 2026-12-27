@@ -334,6 +334,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var attachments = Composer.PendingAttachments.ToArray();
+        if (!string.IsNullOrWhiteSpace(Session.SessionId))
+        {
+            _latestUserPromptBySession[Session.SessionId] = text;
+            _decisionGate.ResetCircuitBreaker(Session.SessionId);
+        }
         try
         {
             var receipt = await Session.SendAsync(text, attachments);

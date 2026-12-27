@@ -196,6 +196,13 @@ public static class DtoMapping
         // mock payloads put them at the top level. Accept both, prefer the typed field.
         var source = dto.Options is { Length: > 0 } ? dto.Options : ExtractOptions(dto.Payload);
 
+        string? rawPayload = null;
+        if (dto.Payload is { ValueKind: not System.Text.Json.JsonValueKind.Undefined and not System.Text.Json.JsonValueKind.Null } payloadEl)
+        {
+            var raw = payloadEl.GetRawText();
+            rawPayload = raw.Length > 6144 ? raw[..6144] + "…" : raw;
+        }
+
         return new PermissionRequest(
             string.IsNullOrEmpty(dto.InteractionId) ? dto.RequestId : dto.InteractionId,
             dto.RequestId,
@@ -206,7 +213,8 @@ public static class DtoMapping
             dto.Question ?? FindString(dto.Payload, "question"),
             source.Select(ToOption).ToArray(),
             dto.ExpiresAt,
-            questions);
+            questions,
+            rawPayload);
     }
 
     private static InteractionOptionDto[] ExtractOptions(System.Text.Json.JsonElement? payload)

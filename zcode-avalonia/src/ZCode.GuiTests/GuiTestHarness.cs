@@ -16,6 +16,7 @@ using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 using ZCode.Services.Mock;
 using ZCode.ViewModels.Interaction;
 using ZCode.ViewModels.Shell;
@@ -30,8 +31,10 @@ namespace ZCode.GuiTests;
 public sealed class GuiTestHarness : IAsyncDisposable
 {
     private readonly List<Window> _extraWindows = [];
+    private readonly string _tempPluginDir;
 
     private GuiTestHarness(
+        string tempPluginDir,
         MockHostTransport transport,
         RpcClient rpc,
         HostConnection host,
@@ -48,6 +51,7 @@ public sealed class GuiTestHarness : IAsyncDisposable
         MainViewModel viewModel,
         MainWindow window)
     {
+        _tempPluginDir = tempPluginDir;
         Transport = transport;
         Rpc = rpc;
         Host = host;
@@ -138,6 +142,12 @@ public sealed class GuiTestHarness : IAsyncDisposable
         var editors = new RpcSystemEditorsService(rpc);
         var workspacePrefs = new RpcWorkspacePreferencesService(rpc);
 
+        var tempPluginDir = Path.Combine(Path.GetTempPath(), "zcode-gui-plugins-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPluginDir);
+        var clientPlugins = new ClientPluginRegistry(
+            Path.Combine(tempPluginDir, "avalonia-plugins.json"),
+            Path.Combine(tempPluginDir, "avalonia-plugins.secrets.json"));
+
         var presenter = new GuiFakePresenter();
         var vm = new MainViewModel(
             new CoreHostServices(host, projects, tasks, sessions, interactions, authModels),
@@ -170,7 +180,8 @@ public sealed class GuiTestHarness : IAsyncDisposable
                 Diagnostics: diagnostics,
                 SystemEditors: editors,
                 WorkspacePreferences: workspacePrefs,
-                Telemetry: telemetry),
+                Telemetry: telemetry,
+                ClientPlugins: clientPlugins),
             new AvaloniaUiDispatcher());
 
         vm.Layout.ThemeModeChanged += ApplyThemeMode;
@@ -196,7 +207,7 @@ public sealed class GuiTestHarness : IAsyncDisposable
         }
 
         return new GuiTestHarness(
-            transport, rpc, host, sessions, interactions, tasks, pty, fs,
+            tempPluginDir, transport, rpc, host, sessions, interactions, tasks, pty, fs,
             notifications, telemetry, remote, sessionContext, presenter, vm, window);
     }
 
@@ -347,6 +358,7 @@ public sealed class GuiTestHarness : IAsyncDisposable
         SessionContext.Dispose();
         Telemetry.Dispose();
         await Host.DisposeAsync();
+        try { Directory.Delete(_tempPluginDir, recursive: true); } catch { /* best-effort */ }
         PumpUi(1);
     }
 }

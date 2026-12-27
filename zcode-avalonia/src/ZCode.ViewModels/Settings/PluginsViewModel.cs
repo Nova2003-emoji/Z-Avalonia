@@ -3,8 +3,10 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Json;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
+using ZCode.Services.ClientPlugins;
 
 namespace ZCode.ViewModels.Settings;
 
@@ -23,13 +25,22 @@ public sealed partial class PluginsViewModel : ObservableObject
 {
     private readonly IPluginsService? _plugins;
     private readonly Func<string?>? _workspace;
+    private readonly ClientPluginRegistry? _clientPlugins;
+    private readonly AutonomousPermissionGate? _decisionGate;
 
-    public PluginsViewModel(IPluginsService? plugins = null, Func<string?>? workspace = null)
+    public PluginsViewModel(
+        IPluginsService? plugins = null,
+        Func<string?>? workspace = null,
+        ClientPluginRegistry? clientPlugins = null,
+        AutonomousPermissionGate? decisionGate = null)
     {
         _plugins = plugins;
         _workspace = workspace;
+        _clientPlugins = clientPlugins;
+        _decisionGate = decisionGate;
         StatusText = plugins is null ? "未连接 hostd（插件管理不可用）" : "插件未加载";
         CapabilityText = "插件能力未读取";
+        InitializeClientPlugins();
     }
 
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
@@ -108,7 +119,16 @@ public sealed partial class PluginsViewModel : ObservableObject
     [RelayCommand]
     public async Task ToggleEnabledAsync(PluginRowViewModel? plugin, CancellationToken ct = default)
     {
-        if (_plugins is null || plugin is null) return;
+        if (plugin is null) return;
+        if (plugin.IsClientPlugin && _clientPlugins is not null)
+        {
+            var next = !plugin.Enabled;
+            _clientPlugins.SetEnabled(plugin.Id, next);
+            RebuildAllPluginLists();
+            StatusText = $"{plugin.Name} → {(next ? "已启用" : "已停用")}";
+            return;
+        }
+        if (_plugins is null) return;
         await RunAsync(async () =>
         {
             var result = await _plugins.SetEnabledAsync(plugin.Id, !plugin.Enabled, _workspace?.Invoke(), ct);
@@ -120,7 +140,7 @@ public sealed partial class PluginsViewModel : ObservableObject
     [RelayCommand]
     public async Task UpdatePluginAsync(PluginRowViewModel? plugin, CancellationToken ct = default)
     {
-        if (_plugins is null || plugin is null) return;
+        if (_plugins is null || plugin is null || plugin.IsClientPlugin) return;
         SelectedPlugin = plugin;
         await UpdateAsync(ct);
     }
@@ -128,7 +148,19 @@ public sealed partial class PluginsViewModel : ObservableObject
     [RelayCommand]
     public async Task UninstallPluginAsync(PluginRowViewModel? plugin, CancellationToken ct = default)
     {
-        if (_plugins is null || plugin is null) return;
+        if (plugin is null) return;
+        if (plugin.IsClientPlugin && _clientPlugins is not null)
+        {
+            _clientPlugins.Uninstall(plugin.Id);
+            if (string.Equals(plugin.Id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
+            {
+                IsDecisionConfigOpen = false;
+            }
+            RebuildAllPluginLists();
+            StatusText = $"已卸载 {plugin.Name}（已恢复原版逻辑，可在插件市场重新安装）";
+            return;
+        }
+        if (_plugins is null) return;
         SelectedPlugin = plugin;
         await UninstallAsync(ct);
     }
@@ -136,7 +168,22 @@ public sealed partial class PluginsViewModel : ObservableObject
     [RelayCommand]
     public async Task InstallEntryAsync(PluginStoreRowViewModel? entry, CancellationToken ct = default)
     {
-        if (_plugins is null || entry is null) return;
+        if (entry is null) return;
+        if (entry.IsClientPlugin && _clientPlugins is not null && !string.IsNullOrWhiteSpace(entry.ClientPluginId))
+        {
+            _clientPlugins.Install(entry.ClientPluginId);
+            RebuildAllPluginLists();
+            StatusText = $"已安装并启用 {entry.Label}";
+            if (string.Equals(entry.ClientPluginId, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
+            {
+                IsMarketplaceOpen = false;
+                LoadDecisionConfigFields();
+                RefreshDecisionAudits();
+                IsDecisionConfigOpen = true;
+            }
+            return;
+        }
+        if (_plugins is null) return;
         SelectedAvailable = entry;
         InstallPluginName = entry.Name;
         InstallMarketplace = entry.Marketplace;
@@ -203,16 +250,18 @@ public sealed partial class PluginsViewModel : ObservableObject
     [RelayCommand]
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        if (_plugins is null) return;
+        RefreshDecisionAudits();
+        if (_plugins is null)
+        {
+            RebuildAllPluginLists();
+            return;
+        }
         IsBusy = true;
         try
         {
             var list = await _plugins.ListAsync(_workspace?.Invoke(), ct).ConfigureAwait(true);
-            var selectedId = SelectedPlugin?.Id;
-            Plugins.Clear();
-            foreach (var plugin in list.Plugins) Plugins.Add(new PluginRowViewModel(plugin));
-            SelectedPlugin = Plugins.FirstOrDefault(plugin => plugin.Id == selectedId)
-                             ?? Plugins.FirstOrDefault();
+            _cliPlugins.Clear();
+            foreach (var plugin in list.Plugins) _cliPlugins.Add(new PluginRowViewModel(plugin));
 
             var overview = await _plugins.GetOverviewAsync(_workspace?.Invoke(), ct)
                 .ConfigureAwait(true);
@@ -222,27 +271,26 @@ public sealed partial class PluginsViewModel : ObservableObject
                 Marketplaces.Add(new MarketplaceRowViewModel(marketplace));
             }
 
-            Available.Clear();
+            _cliAvailable.Clear();
             foreach (var entry in overview.AvailablePlugins)
             {
-                Available.Add(new PluginStoreRowViewModel(entry));
+                _cliAvailable.Add(new PluginStoreRowViewModel(entry));
             }
-            SelectedAvailable = Available.FirstOrDefault();
+
+            RebuildAllPluginLists();
 
             CapabilityText = overview.Capability.Supported
-                ? "市场能力：可用（插件 UI 页面需 Chromium 沙箱，本客户端不提供）"
-                : $"市场能力：不可用（{overview.Capability.Reason ?? "unknown"}）；插件 UI 页面不提供";
+                ? "市场能力：可用（支持原生客户端插件；第三方插件 UI 页面需 Chromium 沙箱，本客户端不提供）"
+                : $"市场能力：CLI 市场不可用（{overview.Capability.Reason ?? "unknown"}）；原生客户端插件可用，第三方插件 UI 页面不提供";
             StatusText = $"{CountLabel} · {Marketplaces.Count} 个市场";
             if (list.Diagnostics.Length > 0)
             {
                 StatusText += $" · {list.Diagnostics.Length} 条诊断";
             }
-
-            RebuildPluginGroups();
-            OnPropertyChanged(nameof(CountLabel));
         }
         catch (Exception ex)
         {
+            RebuildAllPluginLists();
             StatusText = "插件加载失败：" + ex.Message;
         }
         finally
@@ -560,6 +608,34 @@ public sealed partial class PluginRowViewModel : ObservableObject
         Trust = plugin.WorkspaceTrust;
     }
 
+    private PluginRowViewModel(ClientPluginDescriptor descriptor, bool enabled)
+    {
+        Id = descriptor.Id;
+        Name = descriptor.Name;
+        Description = descriptor.Description;
+        Version = $"v{descriptor.Version}";
+        Enabled = enabled;
+        Source = "client";
+        Marketplace = "zcode-client";
+        McpServerNames = [];
+        RootPath = string.Empty;
+        IsClientPlugin = true;
+        HasConfiguration = descriptor.HasConfiguration;
+    }
+
+    public static PluginRowViewModel FromClientPlugin(ClientPluginDescriptor descriptor, bool enabled) =>
+        new(descriptor, enabled);
+
+    public bool IsClientPlugin { get; }
+
+    public bool HasConfiguration { get; }
+
+    public bool SupportsUpdate => !IsClientPlugin;
+
+    public string BadgeLabel => IsClientPlugin ? "客户端插件" : string.Empty;
+
+    public bool HasBadge => IsClientPlugin;
+
     public string Id { get; }
 
     public string Name { get; }
@@ -642,6 +718,29 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
         Category = entry.Category ?? string.Empty;
         Version = entry.Version ?? string.Empty;
     }
+
+    private PluginStoreRowViewModel(ClientPluginDescriptor descriptor)
+    {
+        Name = descriptor.Id;
+        Label = descriptor.Name;
+        Marketplace = "zcode-client";
+        Description = descriptor.Description;
+        Category = descriptor.Category;
+        Version = $"v{descriptor.Version}";
+        IsClientPlugin = true;
+        ClientPluginId = descriptor.Id;
+    }
+
+    public static PluginStoreRowViewModel FromClientPlugin(ClientPluginDescriptor descriptor) =>
+        new(descriptor);
+
+    public bool IsClientPlugin { get; }
+
+    public string? ClientPluginId { get; }
+
+    public string BadgeLabel => IsClientPlugin ? "客户端插件" : string.Empty;
+
+    public bool HasBadge => IsClientPlugin;
 
     public string Name { get; }
 
