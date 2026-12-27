@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using ZCode.Domain.Platform;
 
 namespace ZCode.Host.Host;
 
@@ -52,6 +53,9 @@ public sealed class ZCodePaths
 
     public static string ResolveHomeDir()
     {
+        var portableDir = PortableRuntime.GetActivePortableDir();
+        if (portableDir is not null) return portableDir;
+
         if (OperatingSystem.IsWindows())
         {
             var profile = NonEmptyEnv("USERPROFILE");
@@ -209,12 +213,19 @@ public sealed class ZCodePaths
             return installed;
         }
 
-        // 4. Latest <home>/.zcode/server/releases/*/runtime/zcode.cjs
-        var releasesDir = Path.Combine(HomeDir, ".zcode", "server", "releases");
-        if (Directory.Exists(releasesDir))
+        // 4. Latest <home>/.zcode/server/releases/*/runtime/zcode.cjs (also check host OS profile read-only in portable slim mode)
+        var releaseRoots = new List<string> { Path.Combine(HomeDir, ".zcode", "server", "releases") };
+        var osProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(osProfile) && !SamePath(osProfile, HomeDir))
         {
-            string? newestPath = null;
-            DateTime newestWrite = DateTime.MinValue;
+            releaseRoots.Add(Path.Combine(osProfile, ".zcode", "server", "releases"));
+        }
+
+        string? newestPath = null;
+        DateTime newestWrite = DateTime.MinValue;
+        foreach (var releasesDir in releaseRoots)
+        {
+            if (!Directory.Exists(releasesDir)) continue;
             try
             {
                 foreach (var dir in Directory.EnumerateDirectories(releasesDir))
@@ -233,11 +244,11 @@ public sealed class ZCodePaths
             {
                 // Ignore inaccessible release directories.
             }
+        }
 
-            if (newestPath is not null)
-            {
-                return BuildDiscoveredAgent(Path.GetFullPath(newestPath), appExe: null, builtinConfig: null);
-            }
+        if (newestPath is not null)
+        {
+            return BuildDiscoveredAgent(Path.GetFullPath(newestPath), appExe: null, builtinConfig: null);
         }
 
         return null;

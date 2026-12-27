@@ -1,17 +1,17 @@
-name: Package Windows Installers
+name: Package Windows Releases
 
-run-name: "Windows Package · v${{ inputs.version }} (${{ inputs.variants }} / ${{ inputs.publish_mode }})"
+run-name: "Windows Package · v${{ inputs.version }} (${{ inputs.variants }} / ${{ inputs.formats }} / ${{ inputs.publish_mode }})"
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 0.1.0)"
+        description: "Release version (e.g. 0.1.4)"
         required: true
-        default: "0.1.0"
+        default: "0.1.4"
         type: string
       variants:
-        description: "Installer variants to build"
+        description: "Build variants"
         required: true
         default: "full,slim"
         type: choice
@@ -19,6 +19,15 @@ on:
           - "full,slim"
           - "full"
           - "slim"
+      formats:
+        description: "Package formats (Inno Setup installer and/or Portable ZIP)"
+        required: true
+        default: "installer,portable"
+        type: choice
+        options:
+          - "installer,portable"
+          - "installer"
+          - "portable"
       publish_mode:
         description: ".NET publish mode"
         required: true
@@ -34,7 +43,7 @@ concurrency:
 
 jobs:
   package-win-x64:
-    name: Windows x64 Inno Setup (${{ inputs.variants }})
+    name: Windows x64 Package (${{ inputs.variants }} / ${{ inputs.formats }})
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -48,19 +57,21 @@ jobs:
         shell: pwsh
         run: ./scripts/audit-nuget.ps1
 
-      - name: Build Windows installers (Inno Setup)
+      - name: Build Windows packages (Inno Setup & Portable ZIP)
         shell: pwsh
         run: |
           .\scripts\package-windows.ps1 `
             -Version "${{ inputs.version }}" `
             -PublishMode "${{ inputs.publish_mode }}" `
-            -Variants "${{ inputs.variants }}"
+            -Variants "${{ inputs.variants }}" `
+            -Formats "${{ inputs.formats }}"
 
-      - name: Upload Windows installers
+      - name: Upload Windows packages
         uses: actions/upload-artifact@v6
         with:
-          name: zcode-avalonia-${{ inputs.version }}-win-x64-installers
+          name: zcode-avalonia-${{ inputs.version }}-win-x64-packages
           path: |
             dist/installers/*.exe
+            dist/installers/*.zip
             dist/installers/SHA256SUMS.txt
           retention-days: 14

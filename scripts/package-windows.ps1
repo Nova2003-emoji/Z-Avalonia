@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Build Windows x64 Inno Setup installers (Full and/or Slim) for ZCode Avalonia.
+    Build Windows x64 Inno Setup installers and/or Portable ZIP archives (Full and/or Slim) for ZCode Avalonia.
 
 .EXAMPLE
     .\scripts\package-windows.ps1
-    .\scripts\package-windows.ps1 -Version 0.2.0 -PublishMode aot -Variants full,slim
-    .\scripts\package-windows.ps1 -SkipBuild -Variants slim
+    .\scripts\package-windows.ps1 -Version 0.1.4 -PublishMode aot -Variants full,slim -Formats installer,portable
+    .\scripts\package-windows.ps1 -SkipBuild -Variants full -Formats portable
 #>
 [CmdletBinding()]
 param(
@@ -13,6 +13,7 @@ param(
     [ValidateSet("self-contained", "aot")]
     [string]$PublishMode = "self-contained",
     [string[]]$Variants = @("full", "slim"),
+    [string[]]$Formats = @("installer", "portable"),
     [switch]$SkipBuild,
     [string]$PrebuiltAppDir = "",
     [string]$DepsCacheDir = "",
@@ -51,6 +52,26 @@ foreach ($v in $Variants) {
         }
     }
 }
+
+# Normalize comma-separated formats if passed as a single string
+$NormalizedFormats = @()
+foreach ($f in $Formats) {
+    foreach ($part in ($f -split ",")) {
+        $trimmed = $part.Trim().ToLowerInvariant()
+        if ($trimmed -notin @("installer", "portable")) {
+            throw "Invalid format '$trimmed'. Expected 'installer' or 'portable'."
+        }
+        if ($NormalizedFormats -notcontains $trimmed) {
+            $NormalizedFormats += $trimmed
+        }
+    }
+}
+if ($NormalizedFormats.Count -eq 0) {
+    throw "At least one package format ('installer' or 'portable') is required."
+}
+
+$BuildInstaller = $NormalizedFormats -contains "installer"
+$BuildPortable = $NormalizedFormats -contains "portable"
 
 function Find-Iscc {
     $cmd = Get-Command iscc -ErrorAction SilentlyContinue
@@ -108,8 +129,8 @@ function Ensure-BundledAgentZip {
     return $zipPath
 }
 
-$Iscc = Find-Iscc
-Write-Host "[pack] Version=$Version PublishMode=$PublishMode Variants=$($NormalizedVariants -join ',') ISCC=$Iscc"
+$Iscc = if ($BuildInstaller) { Find-Iscc } else { "(skipped)" }
+Write-Host "[pack] Version=$Version PublishMode=$PublishMode Variants=$($NormalizedVariants -join ',') Formats=$($NormalizedFormats -join ',') ISCC=$Iscc"
 
 if (Test-Path -LiteralPath $StagingRoot) {
     Remove-Item -LiteralPath $StagingRoot -Recurse -Force
@@ -184,24 +205,62 @@ foreach ($variant in $NormalizedVariants) {
         Copy-Item -LiteralPath $agentSrc -Destination (Join-Path $variantStage "agent") -Recurse -Force
     }
 
-    Write-Host "[pack] Compiling Inno Setup installer ($variant)..."
-    & $Iscc `
-        "/DAppVersion=$Version" `
-        "/DVariant=$variant" `
-        "/DSourceDir=$variantStage" `
-        "/DOutputDir=$OutputDir" `
-        "/DRepoRoot=$RepoRoot" `
-        $IssFile
-    if ($LASTEXITCODE -ne 0) {
-        throw "ISCC failed for variant '$variant' with exit code $LASTEXITCODE"
+    if ($BuildInstaller) {
+        Write-Host "[pack] Compiling Inno Setup installer ($variant)..."
+        & $Iscc `
+            "/DAppVersion=$Version" `
+            "/DVariant=$variant" `
+            "/DSourceDir=$variantStage" `
+            "/DOutputDir=$OutputDir" `
+            "/DRepoRoot=$RepoRoot" `
+            $IssFile
+        if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed for variant '$variant' with exit code $LASTEXITCODE"
+        }
+
+        $exeName = "ZCode-Avalonia-$Version-win-x64-$variant-setup.exe"
+        $exePath = Join-Path $OutputDir $exeName
+        if (-not (Test-Path -LiteralPath $exePath)) {
+            throw "Expected installer not produced: $exePath"
+        }
+        $Produced += $exePath
     }
 
-    $exeName = "ZCode-Avalonia-$Version-win-x64-$variant-setup.exe"
-    $exePath = Join-Path $OutputDir $exeName
-    if (-not (Test-Path -LiteralPath $exePath)) {
-        throw "Expected installer not produced: $exePath"
+    if ($BuildPortable) {
+        Write-Host "[pack] Creating portable ZIP archive ($variant)..."
+        $portableRootName = "ZCode-Avalonia-$Version-win-x64-$variant-portable"
+        $portableContainer = Join-Path $StagingRoot "portable-$variant"
+        $portableDir = Join-Path $portableContainer $portableRootName
+        if (Test-Path -LiteralPath $portableContainer) {
+            Remove-Item -LiteralPath $portableContainer -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $portableDir -Force | Out-Null
+        Copy-Item -Path (Join-Path $variantStage "*") -Destination $portableDir -Recurse -Force
+
+        $flagContent = @(
+            "ZCode Avalonia Portable Mode Marker"
+            "Keep this file next to ZCode.App.exe to store all settings, sessions, SQLite DB, plugins, and state under .\data\."
+            "Delete this file to use the standard user profile (~/.zcode)."
+        ) -join "`r`n"
+        Set-Content -LiteralPath (Join-Path $portableDir "portable.flag") -Value $flagContent -Encoding UTF8
+        New-Item -ItemType Directory -Path (Join-Path $portableDir "data") -Force | Out-Null
+
+        $zipName = "$portableRootName.zip"
+        $zipPath = Join-Path $OutputDir $zipName
+        if (Test-Path -LiteralPath $zipPath) {
+            Remove-Item -LiteralPath $zipPath -Force
+        }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $portableContainer,
+            $zipPath,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $false)
+        if (-not (Test-Path -LiteralPath $zipPath)) {
+            throw "Expected portable ZIP not produced: $zipPath"
+        }
+        $Produced += $zipPath
     }
-    $Produced += $exePath
 }
 
 # Generate SHA256SUMS.txt

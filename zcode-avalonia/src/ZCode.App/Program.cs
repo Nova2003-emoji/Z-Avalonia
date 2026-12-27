@@ -2,6 +2,7 @@ using System.Text;
 using Avalonia;
 using TKCode.Arc;
 using ZCode.App.Platform;
+using ZCode.Domain.Platform;
 using ZCode.Services;
 
 namespace ZCode.App;
@@ -42,7 +43,12 @@ internal static class Program
             catch { }
         };
 
-        StartupProbe.Log("process-start");
+        // Portable mode (portable.flag / --portable / ZCODE_PORTABLE=1): redirect all ZCode data,
+        // host SQLite DB, client plugins, and single-instance locks into <AppDir>/data/ BEFORE
+        // any startup service resolves user profile paths.
+        var portable = PortableRuntime.Initialize(args, AppContext.BaseDirectory);
+
+        StartupProbe.Log(portable.IsPortable ? "process-start-portable" : "process-start");
 
         // Single instance: the first process owns the profile; a later one forwards its deep link
         // and exits. The lock/handoff files live under the per-user application data directory.

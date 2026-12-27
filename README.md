@@ -27,14 +27,18 @@ ZCode Avalonia 是面向 [ZCode](https://github.com/zai-org/ZCode) 的第三方�
 
 ## Windows 安装
 
-直接从 [GitHub Releases](https://github.com/Nova2003-emoji/Z-Avalonia/releases/latest) 下载最新的 Windows x64 NativeAOT 安装包及 `SHA256SUMS.txt`（无需登录 GitHub）；若需未打标签的中间构建，也可在 [Windows 构建记录](https://github.com/Nova2003-emoji/Z-Avalonia/actions/workflows/release-windows.yml) 的 **Artifacts** 中获取。
+直接从 [GitHub Releases](https://github.com/Nova2003-emoji/Z-Avalonia/releases/latest) 下载最新的 Windows x64 NativeAOT 安装包 / 绿色便携版（`.zip`）及 `SHA256SUMS.txt`（无需登录 GitHub）；若需未打标签的中间构建，也可在 [Windows 构建记录](https://github.com/Nova2003-emoji/Z-Avalonia/actions/workflows/release-windows.yml) 的 **Artifacts** 中获取。
 
-| 版本 | 包含的组件 | 适合谁 |
-| --- | --- | --- |
-| **Full** | 桌面客户端和 `agent/zcode-agent.exe` | 第一次使用，或希望直接使用随包提供的 Agent |
-| **Slim** | 桌面客户端 | 已安装 ZCode，或准备自行指定 Agent 路径 |
+| 版本 | 形态 | 包含的组件 | 适合谁 |
+| --- | --- | --- | --- |
+| **Full 安装版** | `*-full-setup.exe` | 桌面客户端 + `agent/zcode-agent.exe` | 第一次使用，希望通过安装向导开箱即用 |
+| **Slim 安装版** | `*-slim-setup.exe` | 桌面客户端 | 已安装 ZCode，或准备自行指定 Agent 路径 |
+| **Full 便携版** | `*-full-portable.zip` | 桌面客户端 + `agent/zcode-agent.exe` + `portable.flag` | 免安装解压即用，所有配置与数据保存在程序目录 `data/` 下 |
+| **Slim 便携版** | `*-slim-portable.zip` | 桌面客户端 + `portable.flag` | 免安装、零注册表写入，复用本机已有 Agent 且隔离数据目录 |
 
-也可以[从源码运行](#体验演示)或[自行打包](#生成-windows-安装包)。Full 版仍需配置可用的模型服务才能进行真实对话。
+便携版在程序目录存在 `portable.flag`（或启动参数 `--portable` / 环境变量 `ZCODE_PORTABLE=1`）时自动将数据库、配置、插件与单实例锁全部保存在当前目录的 `data/` 下，不读写 `%USERPROFILE%\.zcode` 与 `%APPDATA%`；删除 `portable.flag` 即可恢复使用默认用户目录。
+
+也可以[从源码运行](#体验演示)或[自行打包](#生成-windows-安装包与便携版)。Full 版仍需配置可用的模型服务才能进行真实对话。
 
 > [!IMPORTANT]
 > 客户端默认会读写用户目录下的 `.zcode`，包括项目索引、设置和模型配置。如果你也在使用官方客户端，首次试用前建议备份该目录。只想看看界面，可以先使用下面的演示模式。
@@ -152,15 +156,19 @@ dotnet publish src/ZCode.App -c Release -r win-x64 --self-contained true -o arti
 dotnet publish src/ZCode.App -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true -o artifacts/linux-aot
 ```
 
-### 生成 Windows 安装包
+### 生成 Windows 安装包与便携版
 
-在 Windows 上安装 Inno Setup 6，回到**仓库根目录**，在 PowerShell 中执行以下命令。
+回到**仓库根目录**，在 PowerShell 中执行以下命令。生成安装版需要 Inno Setup 6；仅生成便携版 `.zip`（`-Formats portable`）无需安装 Inno Setup。
 
 ```powershell
-.\scripts\package-windows.ps1 -PublishMode self-contained -Variants full,slim
+# 同时生成 Full/Slim 安装版与便携版 ZIP
+.\scripts\package-windows.ps1 -PublishMode self-contained -Variants full,slim -Formats installer,portable
+
+# 仅生成便携版 ZIP（无需 Inno Setup）
+.\scripts\package-windows.ps1 -PublishMode aot -Variants full,slim -Formats portable
 ```
 
-[打包脚本](scripts/package-windows.ps1) 会按 [agent-lock.json](packaging/windows/agent-lock.json) 下载并校验 Full 版所需的 Agent。安装包和 `SHA256SUMS.txt` 位于 `dist/installers/`。只打包 Slim 版可将参数改为 `-Variants slim`。
+[打包脚本](scripts/package-windows.ps1) 会按 [agent-lock.json](packaging/windows/agent-lock.json) 下载并校验 Full 版所需的 Agent。安装包、便携版压缩包与 `SHA256SUMS.txt` 位于 `dist/installers/`。只打包 Slim 版可将参数改为 `-Variants slim`。
 
 ## 源码导航
 

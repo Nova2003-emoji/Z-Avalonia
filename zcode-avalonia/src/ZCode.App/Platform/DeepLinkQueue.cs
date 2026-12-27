@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using ZCode.Domain.Platform;
 using ZCode.Services;
 
 namespace ZCode.App.Platform;
@@ -18,6 +19,12 @@ public static class DeepLinkQueue
     {
         get
         {
+            var portableDir = PortableRuntime.GetActivePortableDir();
+            if (!string.IsNullOrWhiteSpace(portableDir))
+            {
+                return Path.Combine(portableDir, "instance");
+            }
+
             var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             if (string.IsNullOrEmpty(root))
             {

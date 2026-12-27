@@ -157,6 +157,7 @@ public sealed class AgentProcess : IAgentClient
         }
 
         psi.Environment["ZCODE_PERSONAL_PROVIDER_CONFIG_FILE"] = paths.ProviderConfigPath;
+        psi.Environment["ZCODE_HOME"] = paths.ZCodeHome;
         psi.Environment["HOME"] = paths.HomeDir;
         psi.Environment["USERPROFILE"] = paths.HomeDir;
 
