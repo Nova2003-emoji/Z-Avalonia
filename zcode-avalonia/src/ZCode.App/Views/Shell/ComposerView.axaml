@@ -11,6 +11,30 @@
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="IsTabStop" Value="False"/>
     </Style>
+    <Style Selector="Button.modePill">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="9,4"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+    </Style>
+    <Style Selector="Button.modePill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
+    <Style Selector="Button.modeOptionItem">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,9"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
+    <Style Selector="Button.modeOptionItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    </Style>
   </UserControl.Styles>
 
   <!-- Single floating Composer card centered to align with the 780px transcript reading column. -->
@@ -118,18 +142,144 @@
 
       <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-          <Button Classes="pill" Command="{Binding Composer.CycleModeCommand}"
-                  AutomationProperties.AutomationId="ModePillButton"
-                  IsEnabled="{Binding Session.HasSession}" Padding="8,3"
-                  ToolTip.Tip="{Binding Composer.ModeHint}">
-            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <controls:LucideIcon Data="{StaticResource IconSliders}" Width="12" Height="12"
-                                   Foreground="{DynamicResource AccentPrimary}"/>
-              <TextBlock Text="{Binding Composer.ModeLabel}"
-                         FontSize="12" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimary}"/>
-            </StackPanel>
-          </Button>
+          <Panel>
+            <Button x:Name="ModePillButton" Classes="modePill"
+                    Command="{Binding Composer.ToggleModeMenuCommand}"
+                    AutomationProperties.AutomationId="ModePillButton"
+                    IsEnabled="{Binding Session.HasSession}"
+                    ToolTip.Tip="{Binding Composer.ModeHint}">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <controls:LucideIcon Data="{StaticResource IconLightbulb}" Width="13" Height="13"
+                                     Foreground="{DynamicResource AccentPrimary}"
+                                     IsVisible="{Binding Composer.IsPlanMode}"/>
+                <controls:LucideIcon Data="{StaticResource IconHand}" Width="13" Height="13"
+                                     Foreground="{DynamicResource AccentPrimary}"
+                                     IsVisible="{Binding Composer.IsGuardedMode}"/>
+                <controls:LucideIcon Data="{StaticResource IconShieldCheck}" Width="13" Height="13"
+                                     Foreground="{DynamicResource AccentPrimary}"
+                                     IsVisible="{Binding Composer.IsBuildMode}"/>
+                <controls:LucideIcon Data="{StaticResource IconShieldAlert}" Width="13" Height="13"
+                                     Foreground="{DynamicResource AccentPrimary}"
+                                     IsVisible="{Binding Composer.IsYoloMode}"/>
+                <TextBlock Text="{Binding Composer.ModeLabel}"
+                           FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentPrimary}"
+                           VerticalAlignment="Center"/>
+                <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="11" Height="11"
+                                     Foreground="{DynamicResource AccentPrimary}"
+                                     VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+
+            <Popup x:Name="ModePickerPopup"
+                   PlacementTarget="{Binding #ModePillButton}"
+                   Placement="TopEdgeAlignedLeft"
+                   VerticalOffset="-8"
+                   IsLightDismissEnabled="True"
+                   IsOpen="{Binding Composer.IsModeMenuOpen, Mode=TwoWay}">
+              <Border Classes="popoverCard" Width="252" Padding="6" Margin="4,4,4,8">
+                <StackPanel Spacing="2">
+                  <!-- 计划模式 -->
+                  <Button Classes="modeOptionItem"
+                          AutomationProperties.AutomationId="ModeOption_plan"
+                          Command="{Binding Composer.SelectModeCommand}"
+                          CommandParameter="plan">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                      <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconLightbulb}"
+                                           Width="16" Height="16" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Top"/>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="计划模式" FontSize="13.5" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="编辑前先出计划。" FontSize="12"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                      <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
+                                           Width="14" Height="14"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding Composer.IsPlanMode}"/>
+                    </Grid>
+                  </Button>
+
+                  <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="6,4"/>
+
+                  <!-- 变更前确认 -->
+                  <Button Classes="modeOptionItem"
+                          AutomationProperties.AutomationId="ModeOption_guarded"
+                          Command="{Binding Composer.SelectModeCommand}"
+                          CommandParameter="guarded">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                      <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconHand}"
+                                           Width="16" Height="16" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Top"/>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="变更前确认" FontSize="13.5" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="改文件前先问我。" FontSize="12"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                      <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
+                                           Width="14" Height="14"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding Composer.IsGuardedMode}"/>
+                    </Grid>
+                  </Button>
+
+                  <!-- 自主模式 -->
+                  <Button Classes="modeOptionItem"
+                          AutomationProperties.AutomationId="ModeOption_build"
+                          Command="{Binding Composer.SelectModeCommand}"
+                          CommandParameter="build">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                      <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconShieldCheck}"
+                                           Width="16" Height="16" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Top"/>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="自主模式" FontSize="13.5" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="在有风险时询问" FontSize="12"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                      <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
+                                           Width="14" Height="14"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding Composer.IsBuildMode}"/>
+                    </Grid>
+                  </Button>
+
+                  <!-- 完全访问 -->
+                  <Button Classes="modeOptionItem"
+                          AutomationProperties.AutomationId="ModeOption_yolo"
+                          Command="{Binding Composer.SelectModeCommand}"
+                          CommandParameter="yolo">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                      <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconShieldAlert}"
+                                           Width="16" Height="16" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Top"/>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="完全访问" FontSize="13.5" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="减少确认次数。" FontSize="12"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                      <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
+                                           Width="14" Height="14"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding Composer.IsYoloMode}"/>
+                    </Grid>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Panel>
 
           <Button Classes="pill" Command="{Binding OpenModelPickerCommand}"
                   AutomationProperties.AutomationId="ModelPillButton"

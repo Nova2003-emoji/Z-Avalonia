@@ -389,6 +389,15 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
   </Style>
 
+  <!-- ── Elevated popover card (used by mode picker Popup; avoids hex in Views) ─ -->
+  <Style Selector="Border.popoverCard">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="12"/>
+    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    <Setter Property="BoxShadow" Value="0 8 24 0 #24000000"/>
+  </Style>
+
   <!-- ── ListBoxItem: clean rounded row, full-stretch content ───────────────── -->
   <Style Selector="ListBoxItem">
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

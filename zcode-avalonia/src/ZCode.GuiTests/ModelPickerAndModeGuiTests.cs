@@ -97,18 +97,32 @@ public sealed class ModelPickerAndModeGuiTests
     }
 
     [AvaloniaFact]
-    public async Task T11_ModePillButton_cycles_modes_cleanly()
+    public async Task T11_ModePillButton_opens_popover_and_selects_each_mode_cleanly()
     {
         await using var h = await GuiTestHarness.CreateAsync();
         var modePill = GuiTestHarness.FindById<Button>(h.Window, "ModePillButton");
 
-        var seen = new List<string>();
-        for (var i = 0; i < 5; i++)
-        {
-            GuiTestHarness.ClickButton(modePill);
-            seen.Add(h.ViewModel.Composer.Mode);
-        }
+        Assert.False(h.ViewModel.Composer.IsModeMenuOpen);
+        GuiTestHarness.ClickButton(modePill);
+        Assert.True(h.ViewModel.Composer.IsModeMenuOpen);
 
-        Assert.Equal(["build", "edit", "plan", "guarded", "build"], seen);
+        var expected = new (string mode, string label)[]
+        {
+            ("plan", "计划模式"),
+            ("guarded", "变更前确认"),
+            ("yolo", "完全访问"),
+            ("build", "自主模式"),
+        };
+
+        foreach (var (mode, label) in expected)
+        {
+            h.ViewModel.Composer.IsModeMenuOpen = true;
+            GuiTestHarness.PumpUi();
+            h.ViewModel.Composer.SelectModeCommand.Execute(mode);
+            GuiTestHarness.PumpUi();
+            Assert.False(h.ViewModel.Composer.IsModeMenuOpen);
+            Assert.Equal(mode, h.ViewModel.Composer.Mode);
+            Assert.Equal(label, h.ViewModel.Composer.ModeLabel);
+        }
     }
 }

@@ -23,7 +23,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     public const int MaxLength = 200_000;
 
     /// <summary>Submission modes the agent accepts on <c>session.set</c>.</summary>
-    public static readonly string[] Modes = ["build", "edit", "plan", "guarded"];
+    public static readonly string[] Modes = ["plan", "guarded", "build", "yolo"];
 
     private bool _suppressSelection;
     private ModelDescriptor? _confirmedModel;
@@ -143,6 +143,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     [ObservableProperty]
     private bool _isGoalEditorOpen;
 
+    [ObservableProperty]
+    private bool _isModeMenuOpen;
+
     /// <summary>Raised on every text change that leaves a `/`/`@` token at the caret end.</summary>
     public event Action<ComposerCompletionRequest>? CompletionRequested;
 
@@ -166,24 +169,29 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>Right-aligned counter; the view centres it on the toolbar's baseline.</summary>
     public string LengthLabel => $"{Length} 字";
 
-    /// <summary>Human-readable collaboration mode (M7.2 replaced the blank dropdown).</summary>
+    /// <summary>Human-readable collaboration / permission mode label.</summary>
     public string ModeLabel => Mode switch
     {
-        "build" or "default" => "Agent",
-        "edit" => "Edit",
-        "plan" => "Plan",
-        "guarded" => "Ask",
-        _ => string.IsNullOrWhiteSpace(Mode) ? "Agent" : Mode,
+        "plan" => "计划模式",
+        "guarded" or "edit" => "变更前确认",
+        "yolo" => "完全访问",
+        "build" or "default" => "自主模式",
+        _ => string.IsNullOrWhiteSpace(Mode) ? "自主模式" : Mode,
     };
 
-    public string ModeHint => $"当前模式：{ModeLabel} · 点击切换 Agent / Edit / Plan / Ask";
+    public bool IsPlanMode => Mode == "plan";
+    public bool IsGuardedMode => Mode is "guarded" or "edit";
+    public bool IsBuildMode => Mode is "build" or "default" or "";
+    public bool IsYoloMode => Mode == "yolo";
+
+    public string ModeHint => $"当前模式：{ModeLabel} · 点击选择协作与权限模式";
 
     /// <summary>Small glyph shown next to the mode label.</summary>
     public string ModeGlyph => Mode switch
     {
         "plan" => "◫",
-        "guarded" => "◇",
-        "edit" => "✎",
+        "guarded" or "edit" => "◇",
+        "yolo" => "⚡",
         _ => "◆",
     };
 
@@ -244,12 +252,26 @@ public sealed partial class ComposerViewModel : ObservableObject
     [RelayCommand]
     private void RemoveAttachmentRef(AttachmentRefDto? attachment) => RemoveAttachment(attachment);
 
-    /// <summary>Cycle Agent → Edit → Plan → Ask without a popup (the old blank ComboBox).</summary>
+    /// <summary>Cycle through permission modes.</summary>
     [RelayCommand]
     private void CycleMode()
     {
         var index = Array.IndexOf(Modes, Mode);
         Mode = Modes[(index + 1 + Modes.Length) % Modes.Length];
+    }
+
+    [RelayCommand]
+    private void ToggleModeMenu() => IsModeMenuOpen = !IsModeMenuOpen;
+
+    [RelayCommand]
+    private void CloseModeMenu() => IsModeMenuOpen = false;
+
+    [RelayCommand]
+    private void SelectMode(string? mode)
+    {
+        IsModeMenuOpen = false;
+        if (string.IsNullOrWhiteSpace(mode)) return;
+        Mode = mode;
     }
 
     /// <summary>Open/close the inline `/goal` editor in the composer's top strip.</summary>
@@ -296,6 +318,10 @@ public sealed partial class ComposerViewModel : ObservableObject
         OnPropertyChanged(nameof(ModeLabel));
         OnPropertyChanged(nameof(ModeHint));
         OnPropertyChanged(nameof(ModeGlyph));
+        OnPropertyChanged(nameof(IsPlanMode));
+        OnPropertyChanged(nameof(IsGuardedMode));
+        OnPropertyChanged(nameof(IsBuildMode));
+        OnPropertyChanged(nameof(IsYoloMode));
         if (_suppressSelection || string.IsNullOrWhiteSpace(value)) return;
         ModeChanged?.Invoke(value);
     }

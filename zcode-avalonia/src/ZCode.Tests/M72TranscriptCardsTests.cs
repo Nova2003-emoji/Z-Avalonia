@@ -221,21 +221,32 @@ public sealed class M72TranscriptCardsTests
     public void ModePillCyclesAndNeverRendersTheRawBuildToken()
     {
         var composer = new ComposerViewModel();
-        Assert.Equal("Agent", composer.ModeLabel);
+        Assert.Equal("自主模式", composer.ModeLabel);
+        Assert.True(composer.IsBuildMode);
         Assert.Contains("@ 引用文件", composer.Placeholder);
 
         var modes = new List<string>();
         composer.ModeChanged += mode => modes.Add(mode);
         composer.CycleModeCommand.Execute(null);
-        Assert.Equal("edit", composer.Mode);
-        Assert.Equal("Edit", composer.ModeLabel);
+        Assert.Equal("yolo", composer.Mode);
+        Assert.Equal("完全访问", composer.ModeLabel);
         composer.CycleModeCommand.Execute(null);
-        Assert.Equal("Plan", composer.ModeLabel);
+        Assert.Equal("plan", composer.Mode);
+        Assert.Equal("计划模式", composer.ModeLabel);
         composer.CycleModeCommand.Execute(null);
-        Assert.Equal("Ask", composer.ModeLabel);
+        Assert.Equal("guarded", composer.Mode);
+        Assert.Equal("变更前确认", composer.ModeLabel);
         composer.CycleModeCommand.Execute(null);
-        Assert.Equal("Agent", composer.ModeLabel);
-        Assert.Equal(["edit", "plan", "guarded", "build"], modes);
+        Assert.Equal("build", composer.Mode);
+        Assert.Equal("自主模式", composer.ModeLabel);
+        Assert.Equal(["yolo", "plan", "guarded", "build"], modes);
+
+        composer.ToggleModeMenuCommand.Execute(null);
+        Assert.True(composer.IsModeMenuOpen);
+        composer.SelectModeCommand.Execute("plan");
+        Assert.False(composer.IsModeMenuOpen);
+        Assert.Equal("plan", composer.Mode);
+        Assert.True(composer.IsPlanMode);
 
         composer.Text = "你好";
         Assert.Equal("2 字", composer.LengthLabel);
