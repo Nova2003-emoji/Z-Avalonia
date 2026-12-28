@@ -2,8 +2,10 @@ using ZCode.Domain.Rpc;
 using ZCode.Host.Host;
 using ZCode.Rpc;
 using ZCode.Services;
+#if ZCODE_DEV_HARNESS
 using ZCode.Services.Mock;
 using ZCode.Services.Replay;
+#endif
 
 namespace ZCode.App.Composition;
 
@@ -15,6 +17,10 @@ namespace ZCode.App.Composition;
 /// <item><c>ZCODE_REPLAY=&lt;file.ndjson&gt;</c> — replay a recorded protocol fixture (tests/demos);</item>
 /// <item>otherwise default to pure in-process <c>ZCode.Host</c> (<see cref="InProcessHostTransport"/>).</item>
 /// </list>
+/// The mock/replay transports are developer scaffolding: they compile only with
+/// <c>ZCODE_DEV_HARNESS</c>, so a production NativeAOT image resolves straight to the in-process
+/// host and full trimming drops <c>MockHostTransport*</c>, <c>MockHostOptions</c> and
+/// <c>ReplayHostTransport</c> entirely.
 /// </summary>
 public sealed class AppComposition : IAsyncDisposable
 {
@@ -35,7 +41,6 @@ public sealed class AppComposition : IAsyncDisposable
         RpcMcpService mcp,
         RpcSkillsService skills,
         RpcSubagentsService subagents,
-        RpcTaskGroupService taskGroups,
         RpcProjectDataService projectData,
         RpcAttachmentService attachments,
         RpcUsageService usage,
@@ -71,7 +76,6 @@ public sealed class AppComposition : IAsyncDisposable
         Mcp = mcp;
         Skills = skills;
         Subagents = subagents;
-        TaskGroups = taskGroups;
         ProjectData = projectData;
         Attachments = attachments;
         Usage = usage;
@@ -108,7 +112,6 @@ public sealed class AppComposition : IAsyncDisposable
     public RpcMcpService Mcp { get; }
     public RpcSkillsService Skills { get; }
     public RpcSubagentsService Subagents { get; }
-    public RpcTaskGroupService TaskGroups { get; }
     public RpcProjectDataService ProjectData { get; }
     public RpcAttachmentService Attachments { get; }
     public RpcUsageService Usage { get; }
@@ -132,11 +135,12 @@ public sealed class AppComposition : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(logger);
 
-        var mode = Environment.GetEnvironmentVariable("ZCODE_MOCK");
-        var replayPath = Environment.GetEnvironmentVariable("ZCODE_REPLAY");
-
         IHostTransport transport;
         bool isMock;
+
+#if ZCODE_DEV_HARNESS
+        var mode = Environment.GetEnvironmentVariable("ZCODE_MOCK");
+        var replayPath = Environment.GetEnvironmentVariable("ZCODE_REPLAY");
 
         if (string.Equals(mode, "1", StringComparison.Ordinal) || string.Equals(mode, "true", StringComparison.OrdinalIgnoreCase))
         {
@@ -155,6 +159,11 @@ public sealed class AppComposition : IAsyncDisposable
             transport = InProcessHostFactory.CreateTransport(logger);
             isMock = false;
         }
+#else
+        // Production image: the mock/replay harness transports are not compiled in.
+        transport = InProcessHostFactory.CreateTransport(logger);
+        isMock = false;
+#endif
 
         var rpc = new RpcClient(transport, logger);
         var host = new HostConnection(rpc, isMock, clientVersion: DomainProtocol.ProductVersion, logger: logger);
@@ -176,7 +185,6 @@ public sealed class AppComposition : IAsyncDisposable
             new RpcMcpService(rpc),
             new RpcSkillsService(rpc),
             new RpcSubagentsService(rpc),
-            new RpcTaskGroupService(rpc),
             new RpcProjectDataService(rpc),
             new RpcAttachmentService(rpc),
             new RpcUsageService(rpc),

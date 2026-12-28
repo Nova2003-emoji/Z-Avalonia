@@ -17,7 +17,7 @@ public interface IHostConnection : IAsyncDisposable
 
     bool IsMock { get; }
 
-    /// <summary>Short transport description for the status bar, e.g. <c>stdio:zcode-hostd</c>.</summary>
+    /// <summary>Short transport description for the status bar, e.g. <c>inproc:zcode-host</c>.</summary>
     string TransportName { get; }
 
     AgentStatus Agent { get; }
@@ -28,7 +28,7 @@ public interface IHostConnection : IAsyncDisposable
 
     event Action<TransportClosedInfo>? ConnectionClosed;
 
-    /// <summary>rpc.hello + capability negotiation. Idempotent.</summary>
+    /// <summary>host.hello + capability negotiation. Idempotent.</summary>
     Task ConnectAsync(CancellationToken ct = default);
 
     /// <summary><c>host.metrics</c>: hostd process + agent snapshot (settings window).</summary>

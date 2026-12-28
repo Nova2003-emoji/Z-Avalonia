@@ -21,7 +21,7 @@ public sealed class Phase0EdgeCaseTests
     public async Task Dispatcher_RejectsMalformedJsonAndInvalidEnvelopes()
     {
         var bus = new HostEventBus("err-epoch");
-        var dispatcher = new InProcessHostDispatcher(bus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(bus);
 
         // Parse error
         using (var doc = await DispatchRawAsync(dispatcher, "{bad json"))
@@ -68,7 +68,7 @@ public sealed class Phase0EdgeCaseTests
     public async Task Dispatcher_EnforcesMaxFrameBytesOnRequestAndResponse()
     {
         var bus = new HostEventBus("size-epoch");
-        var dispatcher = new InProcessHostDispatcher(bus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(bus);
         dispatcher.Register("test.huge", (_, _) =>
         {
             var huge = new string('x', DomainProtocol.MaxFrameBytes + 100);
@@ -96,16 +96,20 @@ public sealed class Phase0EdgeCaseTests
     }
 
     [Fact]
-    public async Task Dispatcher_ResolvesAliasesAndEchoesNumericIds()
+    public async Task Dispatcher_HandlesCanonicalMethodAndEchoesNumericIds()
     {
-        var bus = new HostEventBus("alias-epoch");
-        var dispatcher = new InProcessHostDispatcher(bus, InProcessDomainFilter.All);
+        var bus = new HostEventBus("canonical-epoch");
+        var dispatcher = new InProcessHostDispatcher(bus);
 
-        using var doc = await DispatchRawAsync(dispatcher, """{"jsonrpc":"2.0","id":77,"method":"rpc.ping","params":{"echo":"ok"}}""");
+        using var doc = await DispatchRawAsync(dispatcher, """{"jsonrpc":"2.0","id":77,"method":"host.ping","params":{"echo":"ok"}}""");
         Assert.Equal(77, doc.RootElement.GetProperty("id").GetInt32());
         Assert.True(doc.RootElement.GetProperty("result").GetProperty("pong").GetBoolean());
         Assert.Equal("ok", doc.RootElement.GetProperty("result").GetProperty("echo").GetString());
-        Assert.Equal("alias-epoch", doc.RootElement.GetProperty("result").GetProperty("epoch").GetString());
+        Assert.Equal("canonical-epoch", doc.RootElement.GetProperty("result").GetProperty("epoch").GetString());
+
+        // Removed draft aliases are no longer routed.
+        using var unknown = await DispatchRawAsync(dispatcher, """{"jsonrpc":"2.0","id":78,"method":"rpc.ping","params":{"echo":"ok"}}""");
+        Assert.Equal(RpcErrorCodes.MethodNotFound, unknown.RootElement.GetProperty("error").GetProperty("code").GetInt32());
     }
 
     [Fact]
@@ -129,65 +133,5 @@ public sealed class Phase0EdgeCaseTests
         bus.EmitTaskIndex("task-groups");
 
         Assert.Equal([1L, 2L, 3L], received);
-    }
-
-    [Fact]
-    public async Task HybridHostTransport_MergesEventsAndHandlesConcurrentMixedRequests()
-    {
-        var fallbackBus = new HostEventBus("fb-epoch");
-        var fallbackDispatcher = new InProcessHostDispatcher(fallbackBus, InProcessDomainFilter.All);
-        fallbackDispatcher.Register("git.status", (_, _) =>
-        {
-            fallbackBus.Emit(DomainProtocol.Events.FsChanged, w => w.WriteString("origin", "fallback"));
-            return ValueTask.FromResult(InProcessHostDispatcher.WriteJsonObject(w => w.WriteString("from", "fallback")));
-        });
-        await using var fallback = new InProcessHostTransport(fallbackDispatcher, fallbackBus);
-
-        var inprocBus = new HostEventBus("in-epoch");
-        var inprocDispatcher = new InProcessHostDispatcher(inprocBus, InProcessDomainFilter.Parse("task"));
-        inprocDispatcher.Register(DomainProtocol.Methods.TaskGroupList, (_, _) =>
-        {
-            inprocBus.EmitTaskIndex("task-groups");
-            return ValueTask.FromResult(InProcessHostDispatcher.WriteJsonObject(w => w.WriteString("from", "inproc")));
-        });
-
-        await using var hybrid = new HybridHostTransport(inprocDispatcher, inprocBus, fallback);
-        await using var rpc = new RpcClient(hybrid);
-        await rpc.StartAsync();
-
-        var taskIndexCount = 0;
-        var fsChangedCount = 0;
-        using var s1 = rpc.On(DomainProtocol.Events.TaskIndex, _ => Interlocked.Increment(ref taskIndexCount));
-        using var s2 = rpc.On(DomainProtocol.Events.FsChanged, _ => Interlocked.Increment(ref fsChangedCount));
-
-        // Fire 20 concurrent mixed requests (10 in-proc via alias + 10 fallback)
-        var tasks = new List<Task>();
-        for (int i = 0; i < 10; i++)
-        {
-            tasks.Add(Task.Run(async () =>
-            {
-                // Alias "taskGroup.list" -> "task.group.list" -> matches "task" domain
-                var r = (await rpc.RequestRawAsync("taskGroup.list"))!.Value;
-                Assert.Equal("inproc", r.GetProperty("from").GetString());
-            }));
-            tasks.Add(Task.Run(async () =>
-            {
-                var r = (await rpc.RequestRawAsync("git.status"))!.Value;
-                Assert.Equal("fallback", r.GetProperty("from").GetString());
-            }));
-        }
-
-        await Task.WhenAll(tasks);
-
-        // Give event pump a moment to drain
-        for (int w = 0; w < 20 && (Volatile.Read(ref taskIndexCount) < 10 || Volatile.Read(ref fsChangedCount) < 10); w++)
-            await Task.Delay(15);
-
-        Assert.Equal(10, Volatile.Read(ref taskIndexCount));
-        Assert.Equal(10, Volatile.Read(ref fsChangedCount));
-
-        // Idempotent double dispose
-        await hybrid.DisposeAsync();
-        await hybrid.DisposeAsync();
     }
 }

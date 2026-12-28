@@ -19,6 +19,18 @@
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <UseNativeHttpHandler>false</UseNativeHttpHandler>
     <InvariantTimezone>false</InvariantTimezone>
+
+    <!--
+      Dev/test harness switch: E2E / perf / snapshot runners, the mock & replay transports and the
+      E2E auto-approve hook only compile when ZCODE_DEV_HARNESS is defined. Defaults to true for
+      ordinary builds (dev/CI keep validating every harness so it never bit-rots) and to false for
+      NativeAOT publishing, where the harness sources are excluded so full trimming can drop the
+      mock/replay transports from the shipping image. Packaged non-AOT releases opt out explicitly
+      (scripts/package-windows.ps1 passes -p:ZCodeIncludeDevHarnesses=false).
+    -->
+    <ZCodeIncludeDevHarnesses Condition="'$(ZCodeIncludeDevHarnesses)' == '' and '$(PublishAot)' == 'true'">false</ZCodeIncludeDevHarnesses>
+    <ZCodeIncludeDevHarnesses Condition="'$(ZCodeIncludeDevHarnesses)' == ''">true</ZCodeIncludeDevHarnesses>
+    <DefineConstants Condition="'$(ZCodeIncludeDevHarnesses)' == 'true'">$(DefineConstants);ZCODE_DEV_HARNESS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

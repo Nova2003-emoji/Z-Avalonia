@@ -24,18 +24,25 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
         _log = logger ?? NullRpcLogger.Instance;
     }
 
+#if ZCODE_DEV_HARNESS
     /// <summary>
-    /// E2E hook: headless runs cannot click a dialog. Only the exit code of
+    /// E2E hook: headless runs cannot click a dialog. Only the exact value
     /// <c>ZCODE_E2E_AUTO_APPROVE=allow</c> bypasses the window, and it always answers with the
     /// first "allow" option (or a denial when the prompt only offers deny) so the real
     /// <c>interaction.resolve</c> round-trip still happens.
+    /// <para>
+    /// Security: this hook is compiled out of production builds (<c>ZCODE_DEV_HARNESS</c>), so a
+    /// shipping binary can never have permission prompts bypassed via an environment variable.
+    /// </para>
     /// </summary>
     private static readonly bool AutoApprove =
         string.Equals(Environment.GetEnvironmentVariable("ZCODE_E2E_AUTO_APPROVE"), "allow", StringComparison.Ordinal);
+#endif
 
     public async Task<InteractionDecision?> ShowPermissionAsync(PermissionDialogViewModel viewModel,
         CancellationToken ct = default)
     {
+#if ZCODE_DEV_HARNESS
         if (AutoApprove)
         {
             var request = viewModel.Request;
@@ -46,6 +53,7 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
             return option is null ? null : new InteractionDecision(request.Id, request.Kind, option.OptionId);
         }
 
+#endif
         var window = new PermissionWindow(viewModel);
         await ShowAsync(window, ct, modal: false).ConfigureAwait(true);
         return viewModel.Decision;
@@ -53,6 +61,7 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
 
     public async Task<InteractionDecision?> ShowAskUserAsync(AskUserViewModel viewModel, CancellationToken ct = default)
     {
+#if ZCODE_DEV_HARNESS
         if (AutoApprove)
         {
             var request = viewModel.Request;
@@ -74,6 +83,7 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
             return new InteractionDecision(request.Id, request.Kind, first?.OptionId, answers);
         }
 
+#endif
         var window = new AskUserWindow(viewModel);
         await ShowAsync(window, ct, modal: false).ConfigureAwait(true);
         return viewModel.Decision;
@@ -95,12 +105,14 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
 
     public async Task<bool> ConfirmOpenWorkspaceAsync(string path, CancellationToken ct = default)
     {
+#if ZCODE_DEV_HARNESS
         if (AutoApprove)
         {
             _log.Log(RpcLogLevel.Info, $"e2e auto-confirm workspace/open {path}");
             return true;
         }
 
+#endif
         var window = new OpenWorkspaceWindow(path);
         await ShowAsync(window, ct).ConfigureAwait(true);
         return window.Accepted;

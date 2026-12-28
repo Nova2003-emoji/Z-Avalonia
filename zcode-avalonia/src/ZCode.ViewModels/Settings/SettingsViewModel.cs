@@ -341,12 +341,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsSubagentsPage => SelectedPageKey == "subagents";
 
-    public bool IsPluginsPage => SelectedPageKey == "plugins";
-
-    public bool IsAutomationPage => SelectedPageKey == "automation";
-
-    public bool IsUsagePage => SelectedPageKey == "usage";
-
     public bool IsProjectsPage => SelectedPageKey == "projects";
 
     public bool IsDiagnosticsPage => SelectedPageKey == "diagnostics";
@@ -364,9 +358,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ("mcp", 1, "MCP 服务器", "mcp 服务器 json 工具 server"),
         ("skills", 1, "Skills", "skills 技能 skill.md"),
         ("subagents", 1, "Subagents", "subagents 子代理 工具 模型覆盖"),
-        ("plugins", 1, "插件管理", "插件 plugins 市场 安装 信任 校验"),
-        ("automation", 1, "自动化与 Off-Peak", "自动化 offpeak 定时 低峰 偏好 askuser automation"),
-        ("usage", 2, "用量统计中心", "统计 用量 token 费用 成本 缓存 速率 模型 会话 项目 趋势 工具 导出 csv json stats usage"),
         ("projects", 2, "项目与回收站", "项目 回收站 恢复 删除 数据 清理 project trash recycle"),
         ("diagnostics", 2, "诊断与日志", "诊断 崩溃 日志 脱敏 快照 导出 diagnostics log crash"),
     ];
@@ -391,21 +382,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool ShowNavSubagents => IsNavKeyVisible("subagents");
 
-    public bool ShowNavPlugins => IsNavKeyVisible("plugins");
-
-    public bool ShowNavAutomation => IsNavKeyVisible("automation");
-
-    public bool ShowNavUsage => IsNavKeyVisible("usage");
-
     public bool ShowNavProjects => IsNavKeyVisible("projects");
 
     public bool ShowNavDiagnostics => IsNavKeyVisible("diagnostics");
 
     public bool ShowGroupBasics => ShowNavAppearance || ShowNavAccount || ShowNavProviders || ShowNavRemote || ShowNavNotifications || ShowNavShortcuts;
 
-    public bool ShowGroupAgent => ShowNavInstructions || ShowNavMcp || ShowNavSkills || ShowNavSubagents || ShowNavPlugins || ShowNavAutomation;
+    public bool ShowGroupAgent => ShowNavInstructions || ShowNavMcp || ShowNavSkills || ShowNavSubagents;
 
-    public bool ShowGroupData => ShowNavUsage || ShowNavProjects || ShowNavDiagnostics;
+    public bool ShowGroupData => ShowNavProjects || ShowNavDiagnostics;
 
     public bool HasAnyNavMatch => ShowGroupBasics || ShowGroupAgent || ShowGroupData;
 
@@ -524,9 +509,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsMcpPage));
         OnPropertyChanged(nameof(IsSkillsPage));
         OnPropertyChanged(nameof(IsSubagentsPage));
-        OnPropertyChanged(nameof(IsPluginsPage));
-        OnPropertyChanged(nameof(IsAutomationPage));
-        OnPropertyChanged(nameof(IsUsagePage));
         OnPropertyChanged(nameof(IsProjectsPage));
         OnPropertyChanged(nameof(IsDiagnosticsPage));
     }
@@ -543,9 +525,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowNavMcp));
         OnPropertyChanged(nameof(ShowNavSkills));
         OnPropertyChanged(nameof(ShowNavSubagents));
-        OnPropertyChanged(nameof(ShowNavPlugins));
-        OnPropertyChanged(nameof(ShowNavAutomation));
-        OnPropertyChanged(nameof(ShowNavUsage));
         OnPropertyChanged(nameof(ShowNavProjects));
         OnPropertyChanged(nameof(ShowNavDiagnostics));
         OnPropertyChanged(nameof(ShowGroupBasics));
@@ -717,7 +696,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Mcp = new McpViewModel(features.Mcp);
         Skills = new SkillsViewModel(features.Skills);
         Subagents = new SubagentsViewModel(features.Subagents);
-        Usage = new UsageViewModel(features.Usage);
         UsageDetail = new UsageDetailViewModel(features.Telemetry, _sessionId,
             () => ActiveWorkspacePath?.Invoke());
         Remote = new RemoteDevicesViewModel(features.Remote, _dispatcher);
@@ -740,8 +718,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public SkillsViewModel Skills { get; }
 
     public SubagentsViewModel Subagents { get; }
-
-    public UsageViewModel Usage { get; }
 
     /// <summary>M7.0b/M7.1 local read-only Data &amp; Stats center.</summary>
     public UsageDetailViewModel UsageDetail { get; }
@@ -807,7 +783,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             await Subagents.LoadAsync(ct);
             await Remote.LoadAsync(ct);
             await Plugins.LoadAsync(ct);
-            await Usage.RefreshCommand.ExecuteAsync(null);
         }
         catch (Exception ex)
         {

@@ -18,35 +18,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     partial void OnActiveWorkspacePageChanged(string value)
     {
-        var isSettings = value == "settings";
-        if (!_syncingWorkspacePage && IsSettingsOpen != isSettings)
-        {
-            _syncingWorkspacePage = true;
-            try { IsSettingsOpen = isSettings; }
-            finally { _syncingWorkspacePage = false; }
-        }
         OnPropertyChanged(nameof(IsChatVisible));
-        OnPropertyChanged(nameof(IsAutomationPageOpen));
-        OnPropertyChanged(nameof(IsPluginsPageOpen));
-        OnPropertyChanged(nameof(IsInsightsPageOpen));
-        OnPropertyChanged(nameof(IsSidebarShown));
-        OnPropertyChanged(nameof(EffectiveSidebarWidth));
-        OnPropertyChanged(nameof(EffectiveSidebarOpacity));
-    }
-
-    partial void OnIsSettingsOpenChanged(bool value)
-    {
-        if (!_syncingWorkspacePage)
-        {
-            _syncingWorkspacePage = true;
-            try
-            {
-                if (value) ActiveWorkspacePage = "settings";
-                else if (ActiveWorkspacePage == "settings") ActiveWorkspacePage = "chat";
-            }
-            finally { _syncingWorkspacePage = false; }
-        }
-        OnPropertyChanged(nameof(IsChatVisible));
+        OnPropertyChanged(nameof(IsSettingsOpen));
         OnPropertyChanged(nameof(IsAutomationPageOpen));
         OnPropertyChanged(nameof(IsPluginsPageOpen));
         OnPropertyChanged(nameof(IsInsightsPageOpen));
@@ -58,8 +31,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void CloseWorkspacePage()
     {
-        if (ActiveWorkspacePage == "chat" && !IsSettingsOpen) return;
-        var wasSettings = ActiveWorkspacePage == "settings" || IsSettingsOpen;
+        if (ActiveWorkspacePage == "chat") return;
+        var wasSettings = IsSettingsOpen;
         ActiveWorkspacePage = "chat";
         if (wasSettings) Settings.StopMetricsPolling();
     }
@@ -550,9 +523,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         switch (e.PropertyName)
         {
-            case nameof(WorkbenchLayoutViewModel.RightDrawerOpen):
-                IsRightPanelVisible = Layout.RightDrawerOpen;
-                break;
             case nameof(WorkbenchLayoutViewModel.RightDrawerTab):
                 ApplyRightDrawerTab(Layout.RightDrawerTab);
                 LoadRightDrawerTab(Layout.RightDrawerTab);
@@ -725,11 +695,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ = Workflows.LoadAsync();
                 break;
         }
-    }
-
-    partial void OnIsRightPanelVisibleChanged(bool value)
-    {
-        if (Layout is not null && Layout.RightDrawerOpen != value) Layout.RightDrawerOpen = value;
     }
 
     partial void OnIsHomePanelVisibleChanged(bool value)

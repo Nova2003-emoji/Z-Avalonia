@@ -6,6 +6,8 @@ using Avalonia.Threading;
 using ZCode.App.Views;
 using ZCode.ViewModels.Shell;
 
+#if ZCODE_DEV_HARNESS
+
 namespace ZCode.App.Platform;
 
 /// <summary>
@@ -30,7 +32,6 @@ public static class SnapshotRunner
     private static async Task RunAsync(IClassicDesktopStyleApplicationLifetime lifetime, Window mainWindow,
         MainViewModel viewModel)
     {
-        SettingsWindow? settingsWindow = null;
         try
         {
             var directory = Environment.GetEnvironmentVariable("ZCODE_SNAPSHOT_DIR")!;
@@ -99,20 +100,11 @@ public static class SnapshotRunner
             viewModel.CommandPalette.Close();
             await SettleAsync(200);
 
-            // 5) settings-dark-1280x800.png (three-group settings navigation).
-            settingsWindow = new SettingsWindow(viewModel.Settings)
-            {
-                Width = 1280,
-                Height = 800,
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                Position = new PixelPoint(20, 20),
-            };
-            settingsWindow.Show(mainWindow);
-            await viewModel.Settings.LoadAsync();
-            viewModel.Settings.SelectSection("basics");
-            await SetWindowSizeAsync(settingsWindow, 1280, 800);
+            // 5-6) settings-dark-1280x800.png + settings-stats-dark-1280x800.png (inline in MainWindow).
+            await SetWindowSizeAsync(mainWindow, 1280, 800);
+            await viewModel.OpenSettingsAtCommand.ExecuteAsync("basics");
             await SettleAsync(1200);
-            Save(settingsWindow, Path.Combine(directory, "settings-dark-1280x800.png"));
+            Save(mainWindow, Path.Combine(directory, "settings-dark-1280x800.png"));
 
             // 6) settings-stats-dark-1280x800.png (usage + statistics detail center).
             viewModel.Settings.SelectSection("data");
@@ -126,9 +118,9 @@ public static class SnapshotRunner
             }
 
             await SettleAsync(1200);
-            Save(settingsWindow, Path.Combine(directory, "settings-stats-dark-1280x800.png"));
-            settingsWindow.Close();
-            settingsWindow = null;
+            Save(mainWindow, Path.Combine(directory, "settings-stats-dark-1280x800.png"));
+            viewModel.CloseSettings();
+            await SettleAsync(200);
 
             // 7) empty-welcome-dark-1280x800.png (clean Welcome empty state with starter prompts).
             await SetWindowSizeAsync(mainWindow, 1280, 800);
@@ -139,7 +131,7 @@ public static class SnapshotRunner
             await SettleAsync(600);
             Save(mainWindow, Path.Combine(directory, "empty-welcome-dark-1280x800.png"));
 
-            Console.Error.WriteLine("[snapshot] wrote 6 PNGs to " + directory);
+            Console.Error.WriteLine("[snapshot] wrote 7 PNGs to " + directory);
         }
         catch (Exception ex)
         {
@@ -147,15 +139,6 @@ public static class SnapshotRunner
         }
         finally
         {
-            try
-            {
-                settingsWindow?.Close();
-            }
-            catch (Exception)
-            {
-                // Shutting down anyway.
-            }
-
             // Give layout saves and the composition disposal a moment, then exit cleanly.
             mainWindow.Close();
             await Task.Delay(400);
@@ -208,3 +191,5 @@ public static class SnapshotRunner
         return false;
     }
 }
+
+#endif

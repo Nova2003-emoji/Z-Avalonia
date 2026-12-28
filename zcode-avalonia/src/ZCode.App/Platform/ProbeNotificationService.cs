@@ -1,5 +1,7 @@
 using ZCode.Services;
 
+#if ZCODE_DEV_HARNESS
+
 namespace ZCode.App.Platform;
 
 /// <summary>
@@ -76,3 +78,5 @@ public static class NotificationProbe
         lock (Gate) Items.Clear();
     }
 }
+
+#endif

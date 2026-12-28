@@ -113,7 +113,6 @@ public sealed class GuiTestHarness : IAsyncDisposable
         var worktrees = new RpcWorktreeService(rpc);
         var pty = new RpcPtyService(rpc);
         var fs = new RpcFsService(rpc);
-        var taskGroups = new RpcTaskGroupService(rpc);
         var projectData = new RpcProjectDataService(rpc);
         var attachments = new RpcAttachmentService(rpc);
         var automationOffPeak = new RpcAutomationOffPeakService(rpc);
@@ -157,7 +156,6 @@ public sealed class GuiTestHarness : IAsyncDisposable
                 Worktrees: worktrees,
                 Pty: pty,
                 Fs: fs,
-                TaskGroups: taskGroups,
                 ProjectData: projectData,
                 Attachments: attachments,
                 AutomationOffPeak: automationOffPeak,
@@ -211,13 +209,16 @@ public sealed class GuiTestHarness : IAsyncDisposable
             notifications, telemetry, remote, sessionContext, presenter, vm, window);
     }
 
-    public SettingsWindow OpenSettingsWindow()
+    /// <summary>
+    /// Opens the inline settings surface inside <see cref="MainWindow"/> (the same path the user
+    /// takes from the title bar) and returns the main window so callers scope visual-tree lookups
+    /// to the embedded settings page.
+    /// </summary>
+    public MainWindow OpenSettings()
     {
-        var win = new SettingsWindow(ViewModel.Settings) { Width = 1100, Height = 760 };
-        _extraWindows.Add(win);
-        win.Show();
+        ViewModel.OpenSettingsAtCommand.Execute("basics");
         PumpUi();
-        return win;
+        return Window;
     }
 
     public ModelPickerWindow OpenModelPickerWindow()

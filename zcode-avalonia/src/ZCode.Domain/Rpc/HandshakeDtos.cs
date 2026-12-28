@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace ZCode.Domain.Rpc;
 
-/// <summary><c>rpc.hello</c> request (contract §4.2).</summary>
+/// <summary><c>host.hello</c> request (contract §4.2).</summary>
 public sealed record HelloParams
 {
     [JsonPropertyName("protocol")] public string Protocol { get; init; } = DomainProtocol.Name;
@@ -16,7 +16,7 @@ public sealed record ClientInfo
     [JsonPropertyName("version")] public string Version { get; init; } = DomainProtocol.ProductVersion;
 }
 
-/// <summary><c>rpc.hello</c> response.</summary>
+/// <summary><c>host.hello</c> response.</summary>
 public sealed record HelloResult
 {
     [JsonPropertyName("protocol")] public string Protocol { get; init; } = DomainProtocol.Name;
@@ -63,7 +63,7 @@ public sealed record ShutdownParams
 
 public sealed record AppInfoResult
 {
-    [JsonPropertyName("name")] public string Name { get; init; } = "zcode-hostd";
+    [JsonPropertyName("name")] public string Name { get; init; } = "zcode-host";
     [JsonPropertyName("version")] public string Version { get; init; } = "0.0.0";
     [JsonPropertyName("platform")] public string Platform { get; init; } = "unknown";
 }

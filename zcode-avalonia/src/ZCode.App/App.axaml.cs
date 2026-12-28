@@ -51,7 +51,6 @@ public partial class App : Application
                     Worktrees: _composition.Worktrees,
                     Pty: _composition.Pty,
                     Fs: _composition.Fs,
-                    TaskGroups: _composition.TaskGroups,
                     ProjectData: _composition.ProjectData,
                     Attachments: _composition.Attachments,
                     AutomationOffPeak: _composition.AutomationOffPeak,
@@ -97,6 +96,7 @@ public partial class App : Application
             window.Activated += (_, _) => _ = _viewModel.ReportNotificationFocusAsync(true);
             window.Deactivated += (_, _) => _ = _viewModel.ReportNotificationFocusAsync(false);
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+#if ZCODE_DEV_HARNESS
             if (SnapshotRunner.Enabled)
             {
                 // The screenshot runner owns the exit so it can dispose the composition cleanly
@@ -108,15 +108,21 @@ public partial class App : Application
             _tray = (SnapshotRunner.Enabled || E2eHarness.Enabled || PerfBenchHarness.Enabled)
                 ? null
                 : TrayHost.TryAttach(this, window);
+#else
+            StartupProbe.Log("main-window-created");
+            _tray = TrayHost.TryAttach(this, window);
+#endif
             DeepLinkQueue.SetHandler(line => Dispatcher.UIThread.Post(() => _ = HandleDeepLinkAsync(line)));
 
             window.Closed += OnMainWindowClosed;
 
+#if ZCODE_DEV_HARNESS
             // M7.0 screenshot closure: ZCODE_SNAPSHOT_DIR drives the shell, renders PNGs and exits.
             if (SnapshotRunner.Enabled)
             {
                 SnapshotRunner.Begin(desktop, window, _viewModel);
             }
+#endif
         }
 
         base.OnFrameworkInitializationCompleted();

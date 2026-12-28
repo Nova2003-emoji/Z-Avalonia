@@ -8,7 +8,7 @@ namespace ZCode.Domain.Rpc;
 /// </summary>
 public static class DomainProtocol
 {
-    /// <summary>Value sent in <c>rpc.hello.params.protocol</c>.</summary>
+    /// <summary>Value sent in <c>host.hello.params.protocol</c>.</summary>
     public const string Name = "zcode.domain/1";
 
     /// <summary>Product version derived from build metadata (separate from wire protocol).</summary>

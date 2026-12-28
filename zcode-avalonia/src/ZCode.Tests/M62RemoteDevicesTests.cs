@@ -121,19 +121,6 @@ public sealed class M62RemoteDevicesTests
     }
 
     [Fact]
-    public void Command_line_splitter_keeps_quoted_windows_paths_together()
-    {
-        var args = CommandLineSplitter.Split(
-            "--home=\"C:\\Users\\Some User\\set\" --workspace=C:\\ws --idle-ttl=5");
-        Assert.Equal(new[]
-        {
-            "--home=C:\\Users\\Some User\\set",
-            "--workspace=C:\\ws",
-            "--idle-ttl=5",
-        }, args);
-    }
-
-    [Fact]
     public void Normalize_relative_handles_root_and_backslashes()
     {
         Assert.Equal(string.Empty, FileTreeViewModel.NormalizeRelative(null));

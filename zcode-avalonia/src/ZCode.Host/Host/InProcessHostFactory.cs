@@ -114,14 +114,13 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
 }
 
 /// <summary>
-/// Builds an in-process or hybrid <see cref="IHostTransport"/> with Phase 1–4 handlers
-/// wired according to <c>ZCODE_INPROC_DOMAINS</c>.
+/// Builds a pure in-process <see cref="IHostTransport"/> with Phase 1–5 handlers registered
+/// on the dispatcher (no external host process, no domain filtering).
 /// </summary>
 public static class InProcessHostFactory
 {
     public static InProcessHostRuntime CreateRuntime(
         ZCodePaths? paths = null,
-        InProcessDomainFilter? filter = null,
         string? launchWorkspace = null,
         string? epoch = null,
         HttpClient? httpClient = null,
@@ -131,7 +130,7 @@ public static class InProcessHostFactory
     {
         var resolvedPaths = paths ?? new ZCodePaths();
         var eventBus = new HostEventBus(epoch);
-        var dispatcher = new InProcessHostDispatcher(eventBus, filter ?? InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(eventBus);
 
         var db = new HostDatabase(resolvedPaths);
         var icons = new ProjectIconStore(resolvedPaths);
@@ -210,7 +209,7 @@ public static class InProcessHostFactory
 
     /// <summary>
     /// Creates a pure in-process <see cref="IHostTransport"/> backed by <see cref="InProcessHostRuntime"/>,
-    /// with no external <c>zcode-hostd</c> process.
+    /// with no external host process.
     /// </summary>
     public static IHostTransport CreateTransport(
         IRpcLogger logger,
@@ -218,7 +217,7 @@ public static class InProcessHostFactory
         Action<InProcessHostDispatcher, HostEventBus>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
-        var runtime = CreateRuntime(filter: InProcessDomainFilter.All, enableAutomationScheduler: enableAutomationScheduler);
+        var runtime = CreateRuntime(enableAutomationScheduler: enableAutomationScheduler);
         configure?.Invoke(runtime.Dispatcher, runtime.EventBus);
         logger.Log(RpcLogLevel.Info, "in-process pure .NET host initialized (ZCode.Host)");
         return new InProcessHostTransport(runtime.Dispatcher, runtime.EventBus, ownedRuntime: runtime);

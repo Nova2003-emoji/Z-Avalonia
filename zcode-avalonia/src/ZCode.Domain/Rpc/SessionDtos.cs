@@ -127,7 +127,7 @@ public sealed record SessionSendResult
     [JsonPropertyName("userPartId")] public string? UserPartId { get; init; }
 }
 
-/// <summary><c>session.interrupt</c> (supersedes the old <c>session.stop</c>).</summary>
+/// <summary><c>session.interrupt</c> request.</summary>
 public sealed record SessionInterruptParams
 {
     [JsonPropertyName("sessionId")] public string SessionId { get; init; } = string.Empty;

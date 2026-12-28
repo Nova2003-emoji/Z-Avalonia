@@ -4,7 +4,7 @@ using ZCode.ViewModels.Settings;
 
 namespace ZCode.App.Views.Shell;
 
-/// <summary>Full two-level settings surface embedded inside <see cref="MainWindow"/> or hosted by <see cref="SettingsWindow"/>.</summary>
+/// <summary>Full two-level settings surface embedded inline inside <see cref="MainWindow"/>.</summary>
 public partial class SettingsView : UserControl
 {
     /// <summary>Raised when the user clicks the top-left Back to Chat button.</summary>

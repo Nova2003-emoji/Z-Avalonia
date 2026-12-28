@@ -8,7 +8,7 @@ using ZCode.Rpc;
 namespace ZCode.Services.Mock;
 
 /// <summary>
-/// In-process stand-in for <c>zcode-hostd</c>: answers Domain RPC v1 requests over NDJSON and
+/// In-process stand-in for <c>ZCode.Host</c>: answers Domain RPC v1 requests over NDJSON and
 /// emits scripted events (agent status, streamed frames, a permission prompt).
 /// <para>
 /// This is the "UI without Rust" path: <c>ZCODE_MOCK=1</c> launches the real Avalonia shell with
@@ -364,7 +364,7 @@ public sealed partial class MockHostTransport : IHostTransport
             case DomainProtocol.Methods.AppInfo:
                 EnqueueResult(request.Id, ZCodeJson.SerializeToElement(new AppInfoResult
                 {
-                    Name = "zcode-hostd (mock)",
+                    Name = "zcode-host (mock)",
                     Version = _options.HostdVersion,
                     Platform = "mock",
                 }));

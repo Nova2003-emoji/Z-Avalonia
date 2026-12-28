@@ -296,7 +296,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 await Projects.RefreshAsync();
                 await Tasks.RefreshAsync();
                 Projects.SyncTasks(Tasks.Items, Tasks.SearchQuery);
-                await Groups.LoadAsync();
                 await ProjectData.LoadRemovedAsync();
                 StatusText = $"侧栏已更新（{reason}）· {Tasks.CountLabel}";
             }
@@ -350,24 +349,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Projects.Projects.Count > 0) Projects.Select(Projects.Projects[0]);
         StatusText = ProjectData.StatusText;
         return removed;
-    }
-
-    /// <summary>Admit the current task list to task groups (system tasks use hostd defaults).</summary>
-    [RelayCommand]
-    private async Task SyncTaskGroupsAsync()
-    {
-        var workspace = Projects.SelectedProject?.PrimaryRoot;
-        if (string.IsNullOrEmpty(workspace)) return;
-        var refs = Tasks.Items
-            .Select(task => new TaskGroupTaskRefDto
-            {
-                HostId = "local",
-                WorkspacePath = workspace,
-                TaskId = task.TaskId,
-            })
-            .ToArray();
-        await Groups.AdmitAsync(refs);
-        StatusText = Groups.StatusText;
     }
 
     [RelayCommand]

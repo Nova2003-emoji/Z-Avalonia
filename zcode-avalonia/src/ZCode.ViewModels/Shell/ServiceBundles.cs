@@ -22,7 +22,6 @@ public sealed record WorkspaceFeatureServices(
     IWorktreeService? Worktrees = null,
     IPtyService? Pty = null,
     IFsService? Fs = null,
-    ITaskGroupService? TaskGroups = null,
     IProjectDataService? ProjectData = null,
     IAttachmentService? Attachments = null,
     IAutomationOffPeakService? AutomationOffPeak = null,

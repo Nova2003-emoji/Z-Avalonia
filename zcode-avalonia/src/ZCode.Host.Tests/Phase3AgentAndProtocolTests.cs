@@ -303,7 +303,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         var emittedFrames = new ConcurrentQueue<string>();
         using var sub = rt.EventBus.Subscribe(bytes => emittedFrames.Enqueue(Encoding.UTF8.GetString(bytes)));
 
-        using var rowsDoc = await CallRpcAsync(rt, "session.messages", new JsonObject { ["sessionId"] = "s-1", ["workspacePath"] = _tempWorkspace });
+        using var rowsDoc = await CallRpcAsync(rt, "session.rowsRange", new JsonObject { ["sessionId"] = "s-1", ["workspacePath"] = _tempWorkspace });
         var result = rowsDoc.RootElement.GetProperty("result");
         Assert.False(result.GetProperty("hasMoreBefore").GetBoolean());
         Assert.Equal(2, result.GetProperty("items").GetArrayLength());
@@ -416,7 +416,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         }
 
         // Draft rename before first turn -> deferred + persisted to hostdb
-        using (var renameDoc = await CallRpcAsync(rt, "session.rename", new JsonObject
+        using (var renameDoc = await CallRpcAsync(rt, "session.set", new JsonObject
         {
             ["sessionId"] = "sess-draft-1",
             ["title"] = "My Draft Title",
@@ -886,7 +886,7 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
             using (await CallRpcAsync(rt, "session.subscribe", new JsonObject { ["sessionId"] = "sess-b" })) { }
             using (await CallRpcAsync(rt, "session.rowsRange", new JsonObject { ["sessionId"] = "sess-b" })) { }
             using (await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-b", ["text"] = "hello B" })) { }
-            using (await CallRpcAsync(rt, "session.stop", new JsonObject { ["sessionId"] = "sess-b" })) { }
+            using (await CallRpcAsync(rt, "session.interrupt", new JsonObject { ["sessionId"] = "sess-b" })) { }
 
             using (await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-a", ["text"] = "hello A" })) { }
             using (await CallRpcAsync(rt, "session.send", new JsonObject { ["sessionId"] = "sess-b", ["text"] = "hello B2" })) { }

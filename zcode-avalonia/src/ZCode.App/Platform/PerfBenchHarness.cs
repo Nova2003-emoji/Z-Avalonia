@@ -6,6 +6,8 @@ using ZCode.App.Composition;
 using ZCode.Host.Host;
 using ZCode.ViewModels.Shell;
 
+#if ZCODE_DEV_HARNESS
+
 namespace ZCode.App.Platform;
 
 /// <summary>
@@ -329,3 +331,5 @@ public static class PerfBenchHarness
         return predicate();
     }
 }
+
+#endif

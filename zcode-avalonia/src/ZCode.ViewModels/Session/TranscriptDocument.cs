@@ -239,7 +239,7 @@ public sealed class TranscriptDocument
         return changed;
     }
 
-    /// <summary>Optimistic local user row (hostd also returns it via <c>session.messages</c>).</summary>
+    /// <summary>Optimistic local user row (the host also returns it via <c>session.rowsRange</c>).</summary>
     public void AppendUser(string partId, string text, DateTimeOffset? createdAt = null)
     {
         StartPart(partId, TranscriptRole.User, text, createdAt ?? DateTimeOffset.UtcNow);

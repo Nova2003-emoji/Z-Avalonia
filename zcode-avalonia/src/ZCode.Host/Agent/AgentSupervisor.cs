@@ -23,13 +23,13 @@ public sealed record AgentSupervisorOptions
 
     public static AgentSupervisorOptions FromEnvironment()
     {
-        var modeEnv = Environment.GetEnvironmentVariable("ZCODE_HOSTD_AGENT_MODE")?.Trim().ToLowerInvariant();
+        var modeEnv = Environment.GetEnvironmentVariable("ZCODE_AGENT_MODE")?.Trim().ToLowerInvariant();
         var mode = modeEnv is "per-workspace" or "per_workspace"
             ? AgentPoolMode.PerWorkspace
             : AgentPoolMode.Shared;
 
         var idleSecs = 600;
-        var idleEnv = Environment.GetEnvironmentVariable("ZCODE_HOSTD_IDLE_TTL_SECS")?.Trim();
+        var idleEnv = Environment.GetEnvironmentVariable("ZCODE_IDLE_TTL_SECS")?.Trim();
         if (int.TryParse(idleEnv, out var parsedIdle) && parsedIdle >= 0)
             idleSecs = parsedIdle;
 

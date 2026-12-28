@@ -177,7 +177,7 @@ public sealed class HostConnection : IHostConnection
         }
         catch (RpcException ex)
         {
-            _log.Log(RpcLogLevel.Warning, "rpc.shutdown failed: " + ex);
+            _log.Log(RpcLogLevel.Warning, "host.shutdown failed: " + ex);
         }
     }
 

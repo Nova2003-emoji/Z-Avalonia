@@ -16,7 +16,10 @@ public static class TrayHost
     public static IDisposable? TryAttach(Application app, Window window)
     {
         if (Environment.GetEnvironmentVariable("ZCODE_DISABLE_TRAY") is { Length: > 0 }) return null;
+#if ZCODE_DEV_HARNESS
+        // The E2E harness never shows a tray icon (headless runs must be reproducible).
         if (string.Equals(Environment.GetEnvironmentVariable("ZCODE_E2E"), "1", StringComparison.Ordinal)) return null;
+#endif
 
         try
         {

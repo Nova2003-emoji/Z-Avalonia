@@ -24,9 +24,9 @@ public sealed class M88BugFixTests
     }
 
     [Fact]
-    public void SettingsWindow_removes_raw_provider_id_tooltip()
+    public void SettingsView_removes_raw_provider_id_tooltip()
     {
-        var settings = File.ReadAllText(Path.Combine(RepoRoot(), "src", "ZCode.App", "Views", "SettingsWindow.axaml"));
+        var settings = File.ReadAllText(Path.Combine(RepoRoot(), "src", "ZCode.App", "Views", "Shell", "SettingsView.axaml"));
         Assert.DoesNotContain("ToolTip.Tip=\"{Binding ProviderId}\"", settings, StringComparison.Ordinal);
     }
 

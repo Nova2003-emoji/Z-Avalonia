@@ -13,7 +13,7 @@ public sealed class Phase0TransportTests
     public async Task InProcessHostTransport_HandlesHelloPingMetricsAndShutdown()
     {
         var eventBus = new HostEventBus("test-epoch");
-        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(eventBus);
         await using var transport = new InProcessHostTransport(dispatcher, eventBus);
         await using var rpc = new RpcClient(transport);
         await rpc.StartAsync();
@@ -51,69 +51,6 @@ public sealed class Phase0TransportTests
             ZCodeJsonContext.Default.AckResult);
         Assert.True(ack.Ok);
         Assert.True(dispatcher.ShutdownRequested);
-    }
-
-    [Fact]
-    public async Task HybridHostTransport_RoutesEnabledDomainsInProcessAndForwardsRest()
-    {
-        var fallbackBus = new HostEventBus("fallback-epoch");
-        var fallbackDispatcher = new InProcessHostDispatcher(fallbackBus, InProcessDomainFilter.All);
-        fallbackDispatcher.Register("fallback.echo", (_, _) =>
-        {
-            var bytes = InProcessHostDispatcher.WriteJsonObject(w => w.WriteString("source", "fallback"));
-            return ValueTask.FromResult(bytes);
-        });
-        await using var fallbackTransport = new InProcessHostTransport(fallbackDispatcher, fallbackBus);
-
-        var inprocBus = new HostEventBus("inproc-epoch");
-        var inprocDispatcher = new InProcessHostDispatcher(inprocBus, InProcessDomainFilter.Parse("project,setting"));
-        inprocDispatcher.Register("project.list", (_, _) =>
-        {
-            var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
-            {
-                w.WriteString("source", "inproc");
-                w.WritePropertyName("projects");
-                w.WriteStartArray();
-                w.WriteEndArray();
-                w.WriteNumber("revision", 0);
-            });
-            return ValueTask.FromResult(bytes);
-        });
-
-        await using var hybrid = new HybridHostTransport(inprocDispatcher, inprocBus, fallbackTransport);
-        await using var rpc = new RpcClient(hybrid);
-        await rpc.StartAsync();
-
-        // project.list is enabled in-process
-        var projJson = await rpc.RequestRawAsync("project.list");
-        Assert.NotNull(projJson);
-        Assert.Equal("inproc", projJson.Value.GetProperty("source").GetString());
-
-        // fallback.echo is not in project/setting -> forwarded to fallback
-        var fbJson = await rpc.RequestRawAsync("fallback.echo");
-        Assert.NotNull(fbJson);
-        Assert.Equal("fallback", fbJson.Value.GetProperty("source").GetString());
-
-        // host.ping is not in project/setting -> forwarded to fallback
-        var pingJson = await rpc.RequestRawAsync(DomainProtocol.Methods.Ping);
-        Assert.NotNull(pingJson);
-        Assert.Equal("fallback-epoch", pingJson.Value.GetProperty("epoch").GetString());
-    }
-
-    [Fact]
-    public void DomainFilter_ParsesAllNoneAndCsv()
-    {
-        Assert.True(InProcessDomainFilter.Parse(null).IsEmpty);
-        Assert.True(InProcessDomainFilter.Parse("").IsEmpty);
-        Assert.True(InProcessDomainFilter.Parse("none").IsEmpty);
-        Assert.True(InProcessDomainFilter.Parse("all").IsAll);
-        Assert.True(InProcessDomainFilter.Parse("*").IsAll);
-
-        var f = InProcessDomainFilter.Parse("project, setting, task.group");
-        Assert.True(f.Allows("project.list"));
-        Assert.True(f.Allows("setting.get"));
-        Assert.True(f.Allows("task.list"));
-        Assert.False(f.Allows("git.status"));
     }
 
     [Fact]
@@ -172,7 +109,7 @@ public sealed class Phase0TransportTests
     public async Task InProcessHostTransport_TimedOutQueuedWriteIsNeverInvokedAndPingIsNotBlocked()
     {
         var eventBus = new HostEventBus("p0-2-epoch");
-        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(eventBus);
 
         var slowEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var slowGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -207,7 +144,7 @@ public sealed class Phase0TransportTests
 
         await slowEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Ping and session.stop MUST complete while slow write is still held on the gate
+        // Ping and session.interrupt MUST complete while slow write is still held on the gate
         var ping = await rpc.RequestAsync(
             DomainProtocol.Methods.Ping,
             ZCodeJson.SerializeToElement(new PingParams { Echo = "fast" }),
@@ -216,7 +153,7 @@ public sealed class Phase0TransportTests
         Assert.Equal("fast", ping.Echo);
 
         var stop = await rpc.RequestRawAsync(
-            "session.stop",
+            "session.interrupt",
             JsonDocument.Parse("{\"sessionId\":\"s-1\"}").RootElement.Clone(),
             timeout: TimeSpan.FromSeconds(5));
         Assert.True(stop!.Value.GetProperty("stopped").GetBoolean());
@@ -240,7 +177,7 @@ public sealed class Phase0TransportTests
     public async Task InProcessHostTransport_PreservesFifoOrderForSameSessionWrites()
     {
         var eventBus = new HostEventBus("fifo-epoch");
-        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(eventBus);
         var order = new List<int>();
         var gate = new object();
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -278,7 +215,7 @@ public sealed class Phase0TransportTests
     public async Task InProcessHostTransport_ColdQueueBurstPreservesStrictFifoAndAllowsCrossSessionParallelism()
     {
         var eventBus = new HostEventBus("cold-fifo-epoch");
-        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(eventBus);
         var recorded = new System.Collections.Concurrent.ConcurrentQueue<int>();
 
         var sessABlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -343,7 +280,7 @@ public sealed class Phase0TransportTests
     public async Task InProcessHostTransport_CallerCancelVsTimeoutAndDisposeFailCleanly()
     {
         var eventBus = new HostEventBus("cancel-epoch");
-        var dispatcher = new InProcessHostDispatcher(eventBus, InProcessDomainFilter.All);
+        var dispatcher = new InProcessHostDispatcher(eventBus);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handlerCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 

@@ -158,6 +158,9 @@ if ($SkipBuild) {
         "-p:Version=$Version",
         "-p:DebugSymbols=false",
         "-p:DebugType=None",
+        # Packaged releases never ship dev/E2E/perf/snapshot harnesses, mock/replay transports or
+        # the E2E auto-approve hook (see ZCode.App.csproj); ordinary dev builds keep them.
+        "-p:ZCodeIncludeDevHarnesses=false",
         "-o", $BaseAppStage
     )
     if ($PublishMode -eq "aot") {

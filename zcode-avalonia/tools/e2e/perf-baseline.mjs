@@ -10,6 +10,7 @@
 // Usage:
 //   node perf-baseline.mjs --app <path to ZCode.App[.exe]> [--runs 5] [--build-mode nativeaot]
 //                          [--agent <path to zcode-agent|zcode.cjs>] [--out <dir>]
+// AOT build note: publish harness binaries with -p:ZCodeIncludeDevHarnesses=true (production AOT strips them).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -456,8 +457,8 @@ async function main() {
           runIndex: i,
           extraEnv: {
             ZCODE_AGENT_ENTRY: agentEntry,
-            ZCODE_HOSTD_AGENT_MODE: 'per-workspace',
-            ZCODE_HOSTD_IDLE_TTL_SECS: '3',
+            ZCODE_AGENT_MODE: 'per-workspace',
+            ZCODE_IDLE_TTL_SECS: '3',
             ZCODE_PERF_WS_A: wsA,
             ZCODE_PERF_WS_B: wsB,
             ZCODE_PERF_HOLD_BOTH_MS: '1500',

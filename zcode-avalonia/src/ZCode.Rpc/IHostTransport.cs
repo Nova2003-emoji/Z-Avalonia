@@ -44,9 +44,3 @@ public sealed record TransportLogEntry(TransportLogLevel Level, string Message);
 
 public sealed record TransportClosedInfo(string Reason, int? ExitCode = null, Exception? Error = null);
 
-/// <summary>A frame exceeded the negotiated maximum (1 MiB by default).</summary>
-public sealed class TransportFrameTooLargeException(int maxBytes)
-    : Exception($"RPC frame exceeded the {maxBytes} byte limit.")
-{
-    public int MaxBytes { get; } = maxBytes;
-}

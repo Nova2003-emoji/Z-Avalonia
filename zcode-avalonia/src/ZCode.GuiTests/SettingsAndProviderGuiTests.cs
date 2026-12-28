@@ -8,7 +8,7 @@ using ZCode.ViewModels.Settings;
 
 namespace ZCode.GuiTests;
 
-/// <summary>T04–T07, T35–T36 — SettingsWindow search, custom provider multi-model, connectivity, usage/export.</summary>
+/// <summary>T04–T07, T35–T36, T44 — inline Settings search, custom provider multi-model, connectivity, usage/export.</summary>
 public sealed class SettingsAndProviderGuiTests
 {
     private static readonly string[] SampleModels =
@@ -22,12 +22,12 @@ public sealed class SettingsAndProviderGuiTests
     public async Task T04_SettingsSearchBox_filters_subpages_live_and_clears_cleanly()
     {
         await using var h = await GuiTestHarness.CreateAsync();
-        var win = h.OpenSettingsWindow();
+        var win = h.OpenSettings();
 
         var search = GuiTestHarness.FindById<TextBox>(win, "SettingsSearchBox");
         Assert.True(h.ViewModel.Settings.ShowNavAppearance);
         Assert.True(h.ViewModel.Settings.ShowNavProviders);
-        Assert.True(h.ViewModel.Settings.ShowNavUsage);
+        Assert.True(h.ViewModel.Settings.ShowNavProjects);
         Assert.True(h.ViewModel.Settings.ShowGroupBasics);
         Assert.True(h.ViewModel.Settings.ShowGroupAgent);
         Assert.True(h.ViewModel.Settings.ShowGroupData);
@@ -44,7 +44,7 @@ public sealed class SettingsAndProviderGuiTests
         GuiTestHarness.PumpUi();
         Assert.False(h.ViewModel.Settings.IsSearching);
         Assert.True(h.ViewModel.Settings.ShowNavAppearance);
-        Assert.True(h.ViewModel.Settings.ShowNavUsage);
+        Assert.True(h.ViewModel.Settings.ShowNavProjects);
     }
 
     [AvaloniaFact]
@@ -53,7 +53,7 @@ public sealed class SettingsAndProviderGuiTests
         var fake = new FakeSettingsProviderHolder();
         await using var h = await GuiTestHarness.CreateAsync(
             wrapSettingsProvider: inner => fake.Wrap(inner, SampleModels));
-        var win = h.OpenSettingsWindow();
+        var win = h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
         GuiTestHarness.PumpUi();
@@ -106,7 +106,7 @@ public sealed class SettingsAndProviderGuiTests
     {
         await using var h = await GuiTestHarness.CreateAsync(
             wrapSettingsProvider: inner => new EmptyModelsTestProviderService(inner));
-        var win = h.OpenSettingsWindow();
+        var win = h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
         GuiTestHarness.PumpUi();
@@ -133,7 +133,7 @@ public sealed class SettingsAndProviderGuiTests
     {
         await using var h = await GuiTestHarness.CreateAsync(
             wrapSettingsProvider: inner => new EmptyModelsTestProviderService(inner));
-        h.OpenSettingsWindow();
+        h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
         var provider = new ProviderRowViewModel(new ProviderDto
@@ -181,7 +181,7 @@ public sealed class SettingsAndProviderGuiTests
         var fake = new FakeSettingsProviderHolder();
         await using var h = await GuiTestHarness.CreateAsync(
             wrapSettingsProvider: inner => fake.Wrap(inner, SampleModels));
-        var win = h.OpenSettingsWindow();
+        var win = h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
         GuiTestHarness.PumpUi();

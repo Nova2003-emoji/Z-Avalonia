@@ -6,6 +6,7 @@
 // exits 0. On Linux this script owns an Xvfb display; on Windows it launches the exe directly.
 //
 // Usage: node tools/ui-snapshot.mjs [--app <path>] [--out <dir>] [--keep] [--timeout <seconds>]
+// AOT build note: publish the snapshot binary with -p:ZCodeIncludeDevHarnesses=true (production AOT strips it).
 
 import fs from 'node:fs';
 import os from 'node:os';

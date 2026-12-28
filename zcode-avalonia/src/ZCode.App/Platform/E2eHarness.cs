@@ -7,12 +7,14 @@ using ZCode.Controls;
 using ZCode.Domain.Models;
 using ZCode.ViewModels.Shell;
 
+#if ZCODE_DEV_HARNESS
+
 namespace ZCode.App.Platform;
 
 /// <summary>
 /// Headless end-to-end scenario driven by <c>ZCODE_E2E=1</c>.
 /// <para>
-/// It runs the real composition (AOT binary → stdio → <c>zcode-hostd</c> → real
+/// It runs the real composition (AOT binary → in-process <c>ZCode.Host</c> → real
 /// <c>zcode-agent</c> → a local OpenAI-compatible provider), exercises the same commands the
 /// buttons use, and writes a plain <c>key=value</c> report: no JSON reflection, so the harness
 /// itself stays NativeAOT-clean. Not shipped behaviour: without the env var it never runs.
@@ -474,44 +476,7 @@ public static class E2eHarness
             viewModel.Settings.DesktopNotificationsEnabled = true;
             await viewModel.Settings.SaveNotificationSettingAsync();
 
-            // 5e) M5.2: task groups + removed-project restore.
-            await viewModel.Groups.LoadAsync();
-            viewModel.Groups.NewGroupTitle = "App Group";
-            await viewModel.Groups.CreateGroupAsync();
-            var createdGroup = viewModel.Groups.Groups.FirstOrDefault(group => group.Title == "App Group");
-            Record("task.group.save", createdGroup is not null);
-            await viewModel.SyncTaskGroupsCommand.ExecuteAsync(null);
-            Record("task.group.list", viewModel.Groups.Entries.Count > 0);
-            if (createdGroup is not null)
-            {
-                viewModel.Groups.SelectedGroup = createdGroup;
-                var movable = viewModel.Groups.Entries.FirstOrDefault(entry => entry.CanMove);
-                if (movable is not null)
-                {
-                    viewModel.Groups.SelectedEntry = movable;
-                    await viewModel.Groups.MoveSelectedTaskAsync();
-                    Record("task.group.move", viewModel.Groups.StatusText.Contains("已移动", StringComparison.Ordinal));
-                    viewModel.Groups.SelectedEntry = viewModel.Groups.Entries.FirstOrDefault(entry => entry.CanMove);
-                    await viewModel.Groups.MoveSelectedTaskToRootAsync();
-                }
-                await viewModel.Groups.MoveSelectedGroupUpAsync();
-                Record("task.group.reorder",
-                    viewModel.Groups.StatusText.Contains("顺序", StringComparison.Ordinal));
-                await viewModel.Groups.UngroupSelectedAsync();
-                Record("task.group.ungroup",
-                    viewModel.Groups.Groups.All(group => group.Title != "App Group"));
-            }
-            viewModel.Groups.NewGroupTitle = "App Temp";
-            await viewModel.Groups.CreateGroupAsync();
-            var tempGroup = viewModel.Groups.Groups.FirstOrDefault(group => group.Title == "App Temp");
-            if (tempGroup is not null)
-            {
-                viewModel.Groups.SelectedGroup = tempGroup;
-                await viewModel.Groups.DeleteSelectedGroupAsync();
-            }
-            Record("task.group.delete",
-                viewModel.Groups.Groups.All(group => group.Title != "App Temp"));
-
+            // 5e) M5.2: removed-project restore.
             await viewModel.ProjectData.LoadRemovedAsync();
             var removedProject = viewModel.ProjectData.RemovedProjects.FirstOrDefault();
             if (removedProject is null)
@@ -627,3 +592,5 @@ public static class E2eHarness
         return false;
     }
 }
+
+#endif

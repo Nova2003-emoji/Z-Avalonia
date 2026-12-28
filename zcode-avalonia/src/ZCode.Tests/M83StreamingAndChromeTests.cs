@@ -150,13 +150,13 @@ public sealed class M83StreamingAndChromeTests
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var mainWindow = File.ReadAllText(Path.Combine(root, "ZCode.App", "Views", "MainWindow.axaml"));
-        var settingsWindow = File.ReadAllText(Path.Combine(root, "ZCode.App", "Views", "SettingsWindow.axaml"));
+        var settingsView = File.ReadAllText(Path.Combine(root, "ZCode.App", "Views", "Shell", "SettingsView.axaml"));
         var rightDrawer = File.ReadAllText(Path.Combine(root, "ZCode.App", "Views", "Shell", "RightDrawerView.axaml"));
         var transcript = File.ReadAllText(Path.Combine(root, "ZCode.App", "Views", "Shell", "TranscriptView.axaml"));
         var composer = File.ReadAllText(Path.Combine(root, "ZCode.App", "Views", "Shell", "ComposerView.axaml"));
 
         Assert.DoesNotContain("ExtendClientAreaToDecorationsHint=\"True\"", mainWindow);
-        Assert.DoesNotContain("ExtendClientAreaToDecorationsHint=\"True\"", settingsWindow);
+        Assert.DoesNotContain("ExtendClientAreaToDecorationsHint=\"True\"", settingsView);
         Assert.Contains("<Setter Property=\"MinHeight\" Value=\"0\"/>", rightDrawer);
         Assert.Contains("HasLastError", transcript);
         Assert.Contains("DismissErrorCommand", transcript);

@@ -9,100 +9,12 @@ namespace ZCode.Host.Host;
 public delegate ValueTask<byte[]> HostRpcHandler(JsonElement? parameters, CancellationToken ct);
 
 /// <summary>
-/// Controls which Domain RPC v1 method domains are handled in-process vs. forwarded to
-/// <c>zcode-hostd</c> when running under <see cref="HybridHostTransport"/>.
-/// Parsed from <c>ZCODE_INPROC_DOMAINS</c> (<c>all</c>, <c>*</c>, <c>none</c>, or comma-separated
-/// prefixes such as <c>project,task,setting,system,diagnostics,notification</c>).
-/// </summary>
-public sealed class InProcessDomainFilter
-{
-    public static readonly InProcessDomainFilter None = new(all: false, []);
-    public static readonly InProcessDomainFilter All = new(all: true, []);
-
-    private readonly bool _all;
-    private readonly HashSet<string> _domains;
-
-    private InProcessDomainFilter(bool all, HashSet<string> domains)
-    {
-        _all = all;
-        _domains = domains;
-    }
-
-    public bool IsEmpty => !_all && _domains.Count == 0;
-    public bool IsAll => _all;
-
-    public static InProcessDomainFilter Parse(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-            return None;
-
-        var trimmed = raw.Trim();
-        if (string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "0", StringComparison.Ordinal))
-        {
-            return None;
-        }
-
-        if (string.Equals(trimmed, "all", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "pure", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "*", StringComparison.Ordinal))
-        {
-            return All;
-        }
-
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var part in trimmed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (part.Length > 0)
-            {
-                var dot = part.IndexOf('.');
-                set.Add(dot > 0 ? part[..dot] : part);
-            }
-        }
-
-        return set.Count == 0 ? None : new InProcessDomainFilter(all: false, set);
-    }
-
-    public static InProcessDomainFilter FromEnvironment() =>
-        Parse(Environment.GetEnvironmentVariable("ZCODE_INPROC_DOMAINS"));
-
-    public bool Allows(string canonicalMethod)
-    {
-        if (_all) return true;
-        if (_domains.Count == 0) return false;
-        var dot = canonicalMethod.IndexOf('.');
-        var domain = dot > 0 ? canonicalMethod[..dot] : canonicalMethod;
-        return _domains.Contains(domain);
-    }
-}
-
-/// <summary>
 /// AOT-safe Domain RPC v1 dispatcher that routes JSON-RPC 2.0 request frames directly to
 /// in-process C# handlers without reflection.
 /// </summary>
 public sealed class InProcessHostDispatcher
 {
     public static string HostVersion { get; } = $"{DomainProtocol.ProductVersion}-dotnet";
-
-    private static readonly Dictionary<string, string> MethodAliases = new(StringComparer.Ordinal)
-    {
-        ["rpc.hello"] = DomainProtocol.Methods.Hello,
-        ["rpc.ping"] = DomainProtocol.Methods.Ping,
-        ["rpc.shutdown"] = DomainProtocol.Methods.Shutdown,
-        ["rpc.metrics"] = DomainProtocol.Methods.Metrics,
-        ["task.groups"] = DomainProtocol.Methods.TaskGroupList,
-        ["taskGroup.list"] = DomainProtocol.Methods.TaskGroupList,
-        ["taskGroup.save"] = DomainProtocol.Methods.TaskGroupSave,
-        ["taskGroup.move"] = "task.move",
-        ["session.messages"] = DomainProtocol.Methods.SessionRowsRange,
-        ["session.stop"] = DomainProtocol.Methods.SessionInterrupt,
-        ["session.rename"] = DomainProtocol.Methods.SessionSet,
-        ["skills.deleteSkill"] = DomainProtocol.Methods.SkillsDelete,
-        ["subagents.createAgent"] = DomainProtocol.Methods.SubagentsSave,
-        ["subagents.updateAgent"] = DomainProtocol.Methods.SubagentsSave,
-        ["subagents.deleteAgent"] = DomainProtocol.Methods.SubagentsDelete,
-    };
 
     private static readonly string[] Capabilities =
     [
@@ -163,23 +75,18 @@ public sealed class InProcessHostDispatcher
 
     private readonly Dictionary<string, HostRpcHandler> _handlers = new(StringComparer.Ordinal);
     private readonly IHostEventSink _events;
-    private readonly InProcessDomainFilter _filter;
     private readonly Stopwatch _uptime = Stopwatch.StartNew();
     private int _shutdownRequested;
 
     public Func<AgentStatusSnapshot>? AgentStatusProvider { get; set; }
 
-    public InProcessHostDispatcher(IHostEventSink events, InProcessDomainFilter? filter = null)
+    public InProcessHostDispatcher(IHostEventSink events)
     {
         _events = events ?? throw new ArgumentNullException(nameof(events));
-        _filter = filter ?? InProcessDomainFilter.All;
         RegisterBuiltInHostHandlers();
     }
 
     public bool ShutdownRequested => Volatile.Read(ref _shutdownRequested) != 0;
-
-    public static string ResolveAlias(string method) =>
-        MethodAliases.TryGetValue(method, out var canonical) ? canonical : method;
 
     public void Register(string method, HostRpcHandler handler)
     {
@@ -187,21 +94,6 @@ public sealed class InProcessHostDispatcher
         ArgumentNullException.ThrowIfNull(handler);
         _handlers[method] = handler;
     }
-
-    public bool CanHandle(string method)
-    {
-        if (string.IsNullOrWhiteSpace(method))
-            return false;
-
-        var canonical = ResolveAlias(method.Trim());
-        return _filter.Allows(canonical) && _handlers.ContainsKey(canonical);
-    }
-
-    /// <summary>
-    /// Fast, allocation-light peek of the JSON-RPC <c>method</c> field for hybrid routing.
-    /// </summary>
-    public static bool TryPeekMethod(ReadOnlySpan<byte> frame, out string method) =>
-        TryPeekMethodAndSessionId(frame, out method, out _);
 
     public static bool TryPeekMethodAndSessionId(ReadOnlySpan<byte> frame, out string method, out string? sessionId)
     {
@@ -336,8 +228,7 @@ public sealed class InProcessHostDispatcher
                 parameters = paramsElem;
             }
 
-            var canonical = ResolveAlias(rawMethod);
-            if (!_handlers.TryGetValue(canonical, out var handler))
+            if (!_handlers.TryGetValue(rawMethod, out var handler))
             {
                 return hasId
                     ? WriteErrorFrame(id, HostRpcException.MethodNotFound(rawMethod).ToRpcError())
@@ -408,7 +299,7 @@ public sealed class InProcessHostDispatcher
                 w.WriteEndArray();
                 w.WriteString("agentMode", "inproc");
                 w.WriteString("epoch", _events.Epoch);
-                w.WriteNumber("idleTtlSecs", 300);
+                w.WriteNumber("idleTtlSecs", (int)AgentSupervisorOptions.FromEnvironment().IdleTtl.TotalSeconds);
             });
             return ValueTask.FromResult(bytes);
         });

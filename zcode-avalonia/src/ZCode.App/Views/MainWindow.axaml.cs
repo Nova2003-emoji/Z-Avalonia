@@ -22,7 +22,11 @@ public partial class MainWindow : Window
 {
     private const int DrawerColumnIndex = 2;
     private readonly MainViewModel _viewModel = null!;
+    // Only the perf bench harness reads the composition after startup; drop the field entirely
+    // from production builds so it cannot trip an unused-field analyzer.
+#if ZCODE_DEV_HARNESS
     private readonly AppComposition? _composition;
+#endif
     private bool _initialized;
     private bool _syncingDrawerWidth;
 
@@ -34,7 +38,11 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel, AppComposition? composition = null) : this()
     {
         _viewModel = viewModel;
+#if ZCODE_DEV_HARNESS
         _composition = composition;
+#else
+        _ = composition;
+#endif
         DataContext = viewModel;
 
         Sidebar.RemoveProjectRequested += OnRemoveProjectRequested;
@@ -82,7 +90,8 @@ public partial class MainWindow : Window
             Console.Error.WriteLine("[fatal] initialize failed: " + ex);
         }
 
-        // Headless E2E / Perf Benchmark harnesses (strictly opt-in via env vars).
+        // Headless E2E / Perf Benchmark harnesses (strictly opt-in via env vars; dev builds only).
+#if ZCODE_DEV_HARNESS
         if (E2eHarness.Enabled)
         {
             await E2eHarness.RunAsync(_viewModel, Transcript.Renderer, this);
@@ -91,6 +100,7 @@ public partial class MainWindow : Window
         {
             await PerfBenchHarness.RunAsync(_viewModel, _composition, this);
         }
+#endif
     }
 
     private void OnClosed(object? sender, EventArgs e)

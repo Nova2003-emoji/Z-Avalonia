@@ -148,15 +148,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isGroupManagerOpen;
 
-    private bool _syncingWorkspacePage;
-
     [ObservableProperty]
     private string _activeWorkspacePage = "chat";
 
-    [ObservableProperty]
-    private bool _isSettingsOpen;
-
     public bool IsChatVisible => ActiveWorkspacePage == "chat";
+
+    public bool IsSettingsOpen => ActiveWorkspacePage == "settings";
 
     public bool IsAutomationPageOpen => ActiveWorkspacePage == "automation";
 
@@ -229,9 +226,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isFilesPanelVisible;
-
-    [ObservableProperty]
-    private bool _isRightPanelVisible = true;
 
     [ObservableProperty]
     private bool _isPlansPanelVisible;
@@ -330,7 +324,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SystemMonitor = new SystemMonitorViewModel(() => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Terminal = new TerminalViewModel(workspace.Pty, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Files = new FileTreeViewModel(workspace.Fs, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
-        Groups = new TaskGroupViewModel(workspace.TaskGroups);
         ProjectData = new ProjectDataViewModel(_projects, workspace.ProjectData);
         Automation = new AutomationOffPeakViewModel(workspace.AutomationOffPeak);
         Context = new ContextPanelViewModel(workspace.SessionContext, () => Session.SessionId, _dispatcher);
@@ -359,7 +352,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings.ModelsChanged += OnSettingsModelsChanged;
         Settings.PropertyChanged += OnSettingsPropertyChanged;
         ApplyRightDrawerTab(Layout.RightDrawerTab);
-        IsRightPanelVisible = Layout.RightDrawerOpen;
         RefreshMemoryLabels();
         StatusBar.SetContext(Context.UsageLabel);
         HasGit = workspace.Git is not null;
@@ -605,8 +597,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>M7.1 Ctrl+K command center (same-window overlay, never a Flyout).</summary>
     public CommandPaletteViewModel CommandPalette { get; }
 
-    public TaskGroupViewModel Groups { get; }
-
     public ProjectDataViewModel ProjectData { get; }
 
     public AutomationOffPeakViewModel Automation { get; }
@@ -693,7 +683,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         IsBusy = true;
         LastError = null;
-        StatusText = "正在连接 zcode-hostd…";
+        StatusText = "正在连接宿主…";
         if (IsSystemMonitorActive) SystemMonitor.Start();
 
         try
@@ -710,7 +700,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             await Projects.LoadAsync();
             Projects.SyncTasks(Tasks.Items, Tasks.SearchQuery);
-            await Groups.LoadAsync();
             await ProjectData.LoadRemovedAsync();
             if (!string.IsNullOrEmpty(Projects.Error))
             {

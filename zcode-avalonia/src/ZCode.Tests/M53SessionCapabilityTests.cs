@@ -4,7 +4,6 @@ using ZCode.Domain.Rpc;
 using ZCode.Services;
 using ZCode.Services.Mock;
 using ZCode.ViewModels.Session;
-using ZCode.ViewModels.Settings;
 using ZCode.Tests.Support;
 using Xunit;
 
@@ -61,18 +60,6 @@ public sealed class M53SessionCapabilityTests
         var stat = await stack.Attachments.StatAsync("sess_1", upload.Ref);
         Assert.Equal("image/png", stat.MediaType);
         Assert.Equal(3, stat.TotalBytes);
-    }
-
-    [Fact]
-    public async Task Usage_view_model_reads_real_mock_statistics()
-    {
-        await using var stack = await MockStack.CreateAsync(new MockHostOptions { Realtime = false });
-        var vm = new UsageViewModel(stack.Usage) { SelectedRange = "30d" };
-        await vm.RefreshCommand.ExecuteAsync(null);
-
-        Assert.Contains("用量已更新", vm.StatusText, StringComparison.Ordinal);
-        Assert.Contains("123.46K tokens", vm.TokensText, StringComparison.Ordinal);
-        Assert.Contains("mock-model", vm.FavoriteModelText, StringComparison.Ordinal);
     }
 
     [Fact]

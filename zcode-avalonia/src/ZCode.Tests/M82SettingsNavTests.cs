@@ -54,7 +54,6 @@ public sealed class M82SettingsNavTests
 
         settings.SelectSection("data");
         Assert.Equal("usage", settings.SelectedPageKey);
-        Assert.True(settings.IsUsagePage);
 
         settings.SelectSection("stats");
         Assert.Equal("usage", settings.SelectedPageKey);

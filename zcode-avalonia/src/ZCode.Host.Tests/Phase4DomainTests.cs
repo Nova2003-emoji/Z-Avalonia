@@ -225,7 +225,7 @@ public sealed class Phase4DomainTests : IDisposable
             Assert.Equal(1, memClear.RootElement.GetProperty("result").GetProperty("cleared").GetInt64());
         }
 
-        // Skills save, read, setEnabled, deleteSkill alias
+        // Skills save, read, setEnabled, delete
         string skillId;
         using (var skSave = await CallAsync(rt, "skills.save", new JsonObject
         {
@@ -251,12 +251,12 @@ public sealed class Phase4DomainTests : IDisposable
             Assert.False(skDis.RootElement.GetProperty("result").GetProperty("skills")[0].GetProperty("enabled").GetBoolean());
         }
 
-        using (var skDel = await CallAsync(rt, "skills.deleteSkill", new JsonObject { ["skillId"] = skillId }))
+        using (var skDel = await CallAsync(rt, "skills.delete", new JsonObject { ["skillId"] = skillId }))
         {
             Assert.Equal(0, skDel.RootElement.GetProperty("result").GetProperty("skills").GetArrayLength());
         }
 
-        // Subagents list (built-ins), setBuiltInModelOverride, createAgent alias, setEnabled, deleteAgent alias
+        // Subagents list (built-ins), setBuiltInModelOverride, save, setEnabled, delete
         using (var subOv = await CallAsync(rt, "subagents.setBuiltInModelOverride", new JsonObject
         {
             ["agentName"] = "Explore",
@@ -270,7 +270,7 @@ public sealed class Phase4DomainTests : IDisposable
 
         string customPath;
         string customId;
-        using (var subSave = await CallAsync(rt, "subagents.createAgent", new JsonObject
+        using (var subSave = await CallAsync(rt, "subagents.save", new JsonObject
         {
             ["scope"] = "user",
             ["config"] = new JsonObject
@@ -294,7 +294,7 @@ public sealed class Phase4DomainTests : IDisposable
             Assert.False(custom.GetProperty("enabled").GetBoolean());
         }
 
-        using (var subDel = await CallAsync(rt, "subagents.deleteAgent", new JsonObject { ["filePath"] = customPath, ["agentId"] = customId }))
+        using (var subDel = await CallAsync(rt, "subagents.delete", new JsonObject { ["filePath"] = customPath, ["agentId"] = customId }))
         {
             Assert.DoesNotContain(
                 subDel.RootElement.GetProperty("result").GetProperty("agents").EnumerateArray(),

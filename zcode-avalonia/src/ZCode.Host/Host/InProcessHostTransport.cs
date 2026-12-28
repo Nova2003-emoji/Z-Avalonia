@@ -22,9 +22,6 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         DomainProtocol.Methods.SessionFork,
         DomainProtocol.Methods.SessionRewind,
         DomainProtocol.Methods.SessionCompact,
-        "session.rename",
-        "session.delete",
-        "session.archive",
     };
 
     private sealed class QueuedWrite
@@ -134,9 +131,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
     private void StartDispatch(string? requestId, byte[] copy, CancellationToken callerCt)
     {
         InProcessHostDispatcher.TryPeekMethodAndSessionId(copy, out var rawMethod, out var sessionId);
-        var canonicalMethod = string.IsNullOrEmpty(rawMethod)
-            ? string.Empty
-            : InProcessHostDispatcher.ResolveAlias(rawMethod.Trim());
+        var canonicalMethod = rawMethod.Trim();
 
         var linked = CancellationTokenSource.CreateLinkedTokenSource(callerCt, _lifetime.Token);
         if (requestId is not null)

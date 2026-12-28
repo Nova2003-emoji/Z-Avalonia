@@ -1,8 +1,8 @@
 // proc-tree.mjs — cross-platform process-tree memory & orphan sampler for ZCode Avalonia.
 //
-// Traverses ALL descendants starting from the ZCode.App root PID (no longer assuming a legacy
-// zcode-hostd parent), covering both native SEA agents (zcode-agent / zcode-agent.exe) and
-// Node-based agents (node / node.exe running zcode.cjs or stub-agent.cjs).
+// Traverses ALL descendants starting from the ZCode.App root PID, covering both native SEA agents
+// (zcode-agent / zcode-agent.exe) and Node-based agents (node / node.exe running zcode.cjs or
+// stub-agent.cjs).
 //
 // Memory口径 (explicitly reported in every sample):
 //   - Linux:   PSS from /proc/<pid>/smaps_rollup (falls back to VmRSS) + VmRSS from /proc/<pid>/status
@@ -166,19 +166,7 @@ export function sampleProcessTree(rootPid) {
 
   const agents = [];
   const otherChildren = [];
-  let legacyHostd = null;
-
   for (const proc of descendants) {
-    if (proc.comm.startsWith('zcode-hostd')) {
-      legacyHostd = {
-        pid: proc.pid,
-        comm: proc.comm,
-        rssMb: round2(proc.rssMb),
-        pssOrPrivateMb: round2(proc.pssOrPrivateMb),
-      };
-      continue;
-    }
-
     const agentKind = classifyAgentKind(proc, rootPid);
     if (agentKind) {
       agents.push({
@@ -214,7 +202,6 @@ export function sampleProcessTree(rootPid) {
       rssMb: round2(root.rssMb),
       pssOrPrivateMb: round2(root.pssOrPrivateMb),
     },
-    legacyHostd,
     agents,
     agentTotal: {
       count: agents.length,
