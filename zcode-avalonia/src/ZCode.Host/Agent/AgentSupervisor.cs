@@ -76,8 +76,9 @@ public sealed class AgentSupervisor : IAsyncDisposable
     private readonly IAgentFactory _factory;
     private readonly IHostEventSink _events;
     private readonly AgentSupervisorOptions _options;
+    private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _startLock = new(1, 1);
-    private readonly object _stateGate = new();
+    private readonly Lock _stateGate = new();
     private readonly Dictionary<string, AgentSlot> _slots = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _reaperCts = new();
     private readonly Task? _reaperTask;
@@ -91,11 +92,13 @@ public sealed class AgentSupervisor : IAsyncDisposable
     public AgentSupervisor(
         IAgentFactory factory,
         IHostEventSink events,
-        AgentSupervisorOptions? options = null)
+        AgentSupervisorOptions? options = null,
+        TimeProvider? timeProvider = null)
     {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _options = options ?? AgentSupervisorOptions.FromEnvironment();
+        _timeProvider = timeProvider ?? TimeProvider.System;
 
         if (_options.EnableReaper && _options.IdleTtl > TimeSpan.Zero)
         {
@@ -131,7 +134,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
 
     public async Task<IAgentClient> EnsureAsync(string workspacePath, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var key = SlotKey(workspacePath);
 
         lock (_stateGate)
@@ -154,7 +157,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
             {
                 if (_slots.TryGetValue(key, out var existing) && existing.Agent.IsAlive)
                 {
-                    existing.LastUsedAt = DateTimeOffset.UtcNow;
+                    existing.LastUsedAt = _timeProvider.GetUtcNow();
                     if (!string.IsNullOrWhiteSpace(workspacePath))
                         existing.Workspaces.Add(workspacePath);
                     return existing.Agent;
@@ -188,7 +191,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
                     retryAfterMs: 1000);
             }
 
-            var startedAt = DateTimeOffset.UtcNow;
+            var startedAt = _timeProvider.GetUtcNow();
             var newSlot = new AgentSlot
             {
                 Key = key,
@@ -244,7 +247,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
             {
                 if (ReferenceEquals(slot.Agent, agent))
                 {
-                    slot.LastUsedAt = DateTimeOffset.UtcNow;
+                    slot.LastUsedAt = _timeProvider.GetUtcNow();
                     if (!string.IsNullOrWhiteSpace(workspacePath))
                         slot.Workspaces.Add(workspacePath);
                     break;
@@ -257,7 +260,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
     {
         lock (_stateGate)
         {
-            _busyUntil = DateTimeOffset.UtcNow + _options.BusyHold;
+            _busyUntil = _timeProvider.GetUtcNow() + _options.BusyHold;
         }
     }
 
@@ -266,7 +269,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
         lock (_stateGate)
         {
             _busyUntil = DateTimeOffset.MinValue;
-            var now = DateTimeOffset.UtcNow;
+            var now = _timeProvider.GetUtcNow();
             foreach (var slot in _slots.Values)
                 slot.LastUsedAt = now;
         }
@@ -310,12 +313,16 @@ public sealed class AgentSupervisor : IAsyncDisposable
         return removed;
     }
 
+    /// <summary>
+    /// Reaps idle/exit slots. <paramref name="nowOverride"/> (tests / deterministic replay) wins;
+    /// otherwise the injected <see cref="TimeProvider"/> supplies the current UTC time.
+    /// </summary>
     public async Task<int> ReapIdleOnceAsync(DateTimeOffset? nowOverride = null, CancellationToken ct = default)
     {
         if (_options.IdleTtl <= TimeSpan.Zero)
             return 0;
 
-        var now = nowOverride ?? DateTimeOffset.UtcNow;
+        var now = nowOverride ?? _timeProvider.GetUtcNow();
         List<IAgentClient>? victims = null;
 
         lock (_stateGate)
@@ -388,7 +395,7 @@ public sealed class AgentSupervisor : IAsyncDisposable
     {
         var status = GetStatus();
         var hostSample = ProcessTreeGuard.SampleProcess(Environment.ProcessId);
-        var at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var at = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
         _events.Emit(DomainProtocol.Events.AgentStatus, w =>
         {

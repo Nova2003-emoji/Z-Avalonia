@@ -11,7 +11,7 @@ namespace ZCode.Host.Handlers;
 public sealed class NotificationHandlers
 {
     private readonly IHostEventSink _events;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, long> _recent = new(StringComparer.Ordinal);
     private string? _focusedSessionId;
     private bool _focused = true;

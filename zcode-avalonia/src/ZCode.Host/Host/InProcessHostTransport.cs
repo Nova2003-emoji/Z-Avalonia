@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -15,14 +16,14 @@ namespace ZCode.Host.Host;
 /// </summary>
 public sealed class InProcessHostTransport : IRequestCancellableTransport
 {
-    private static readonly HashSet<string> SerializedSessionWrites = new(StringComparer.Ordinal)
+    private static readonly FrozenSet<string> SerializedSessionWrites = new[]
     {
         DomainProtocol.Methods.SessionSend,
         DomainProtocol.Methods.SessionSet,
         DomainProtocol.Methods.SessionFork,
         DomainProtocol.Methods.SessionRewind,
         DomainProtocol.Methods.SessionCompact,
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     private sealed class QueuedWrite
     {
@@ -46,7 +47,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         SingleWriter = false,
     });
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeRequests = new(StringComparer.Ordinal);
-    private readonly object _sessionQueueGate = new();
+    private readonly Lock _sessionQueueGate = new();
     private readonly Dictionary<string, SessionWriteQueue> _sessionQueues = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<long, Task> _inFlightTasks = new();
     private readonly CancellationTokenSource _lifetime = new();

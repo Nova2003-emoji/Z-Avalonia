@@ -11,7 +11,7 @@ namespace ZCode.App.Platform;
 /// </summary>
 public sealed class ProbeNotificationService : INotificationService
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly List<TaskNotification> _shown = [];
 
     public string Name => "probe";
@@ -60,7 +60,7 @@ public sealed class ProbeNotificationService : INotificationService
 /// <summary>Process-wide probe buffer readable by the E2E harness (no reflection, plain list).</summary>
 public static class NotificationProbe
 {
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static readonly List<TaskNotification> Items = [];
 
     public static void Record(TaskNotification notification)

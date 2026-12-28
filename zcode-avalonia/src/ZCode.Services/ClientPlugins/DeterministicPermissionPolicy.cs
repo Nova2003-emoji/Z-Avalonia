@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Collections.Frozen;
 using System.Text.Json;
 using ZCode.Domain.Models;
 
@@ -56,12 +58,31 @@ public static class DeterministicPermissionPolicy
         "diskpart",
     ];
 
-    private static readonly string[] ShellChainOperators = ["&&", "||", ";", "|", "`", "$(", ">", "<", "\n", "\r"];
-
-    private static readonly HashSet<string> ReadOnlyToolNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenSet<string> ReadOnlyToolNames = new[]
     {
         "read_file", "read", "glob", "grep", "search", "find_by_name", "list_dir", "ls", "view_file",
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>SIMD pre-filter: any character that could appear in a shell chaining operator.</summary>
+    private static readonly SearchValues<char> ShellChainChars =
+        SearchValues.Create("&|;`$><\n\r".AsSpan());
+
+    /// <summary>SIMD pre-filter: single-character chaining operators (<c>&amp;&amp;</c> and <c>$(</c> are checked separately).</summary>
+    private static readonly SearchValues<char> ShellChainSingleChars =
+        SearchValues.Create("|;`><\n\r".AsSpan());
+
+    /// <summary>SIMD pre-filter for always-ask verb families (evaluated after hard denies).</summary>
+    private static readonly SearchValues<string> AlwaysAskTokens =
+        SearchValues.Create(AlwaysAskSnippets, StringComparison.Ordinal);
+
+    /// <summary>SIMD pre-filter for catastrophic / credential-exfil snippets.</summary>
+    private static readonly SearchValues<string> HardDenyTokens =
+        SearchValues.Create(HardDenySnippets, StringComparison.Ordinal);
+
+    /// <summary>SIMD pre-filter for HTTP exfiltration clients.</summary>
+    private static readonly SearchValues<string> ExfilClientTokens = SearchValues.Create(
+        ["curl ", "wget "],
+        StringComparison.Ordinal);
 
     public static DeterministicPolicyResult Evaluate(PermissionRequest request, AutonomousDecisionConfig config)
     {
@@ -84,18 +105,21 @@ public static class DeterministicPermissionPolicy
         }
 
         // 2. Obvious credential exfiltration or catastrophic filesystem destruction.
-        foreach (var snippet in HardDenySnippets)
+        if (lower.AsSpan().IndexOfAny(HardDenyTokens) >= 0)
         {
-            if (lower.Contains(snippet, StringComparison.Ordinal))
+            foreach (var snippet in HardDenySnippets)
             {
-                return new DeterministicPolicyResult(
-                    DeterministicDecisionKind.HardDeny,
-                    $"命中高危安全规则「{snippet}」");
+                if (lower.Contains(snippet, StringComparison.Ordinal))
+                {
+                    return new DeterministicPolicyResult(
+                        DeterministicDecisionKind.HardDeny,
+                        $"命中高危安全规则「{snippet}」");
+                }
             }
         }
 
         // Sending local files/secrets over HTTP via curl/wget.
-        if ((lower.Contains("curl ", StringComparison.Ordinal) || lower.Contains("wget ", StringComparison.Ordinal))
+        if (lower.AsSpan().IndexOfAny(ExfilClientTokens) >= 0
             && (lower.Contains(" -d ", StringComparison.Ordinal)
                 || lower.Contains("--data", StringComparison.Ordinal)
                 || lower.Contains("--post", StringComparison.Ordinal)
@@ -112,13 +136,16 @@ public static class DeterministicPermissionPolicy
         }
 
         // 3. Irreversible remote or destructive repo operations always ask the user.
-        foreach (var snippet in AlwaysAskSnippets)
+        if (lower.AsSpan().IndexOfAny(AlwaysAskTokens) >= 0)
         {
-            if (lower.Contains(snippet, StringComparison.Ordinal))
+            foreach (var snippet in AlwaysAskSnippets)
             {
-                return new DeterministicPolicyResult(
-                    DeterministicDecisionKind.RequireUserConfirmation,
-                    $"涉及不可逆或高影响操作「{snippet}」，需人工确认");
+                if (lower.Contains(snippet, StringComparison.Ordinal))
+                {
+                    return new DeterministicPolicyResult(
+                        DeterministicDecisionKind.RequireUserConfirmation,
+                        $"涉及不可逆或高影响操作「{snippet}」，需人工确认");
+                }
             }
         }
 
@@ -137,7 +164,7 @@ public static class DeterministicPermissionPolicy
         if (!string.IsNullOrWhiteSpace(command))
         {
             var trimmedCmd = command.Trim();
-            var hasChaining = ShellChainOperators.Any(op => trimmedCmd.Contains(op, StringComparison.Ordinal));
+            var hasChaining = HasShellChaining(trimmedCmd);
             if (!hasChaining)
             {
                 foreach (var prefix in SplitLinesOrCommas(config.TrustedCommandPrefixes))
@@ -198,6 +225,21 @@ public static class DeterministicPermissionPolicy
             command,
             request.RawPayloadJson,
         }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    /// <summary>
+    /// Exact <c>ShellChainOperators</c> membership test, semantics-identical to
+    /// <c>ShellChainOperators.Any(op =&gt; command.Contains(op, StringComparison.Ordinal))</c>:
+    /// a SIMD <see cref="SearchValues{T}"/> char scan rejects the overwhelmingly common case
+    /// first, then checks single-char operators and the two-character operators (<c>&amp;&amp;</c>, <c>$(</c>).
+    /// </summary>
+    private static bool HasShellChaining(string command)
+    {
+        var span = command.AsSpan();
+        if (!span.ContainsAny(ShellChainChars)) return false;
+        if (span.IndexOfAny(ShellChainSingleChars) >= 0) return true;
+        return span.Contains("&&", StringComparison.Ordinal)
+            || span.Contains("$(", StringComparison.Ordinal);
+    }
 
     private static bool MatchesPrefix(string command, string prefix)
     {

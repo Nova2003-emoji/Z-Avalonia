@@ -3,10 +3,15 @@
     <RootNamespace>ZCode.Host</RootNamespace>
     <AssemblyName>ZCode.Host</AssemblyName>
     <IsTrimmable>true</IsTrimmable>
+    <!-- Required by the source-generated [LibraryImport] P/Invoke marshalling (NativeAOT). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+    <InternalsVisibleTo Include="ZCode.Host.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />

@@ -85,6 +85,7 @@ public sealed class TurnMetricsTracker
     private readonly string _sessionId;
     private readonly string _turnId;
     private readonly string? _modelId;
+    private readonly TimeProvider _timeProvider;
     private readonly long _startedAt;
     private readonly Dictionary<string, int> _rowChars = new(StringComparer.Ordinal);
     private readonly HashSet<string> _seenToolCalls = new(StringComparer.Ordinal);
@@ -104,12 +105,14 @@ public sealed class TurnMetricsTracker
     private long _cacheWriteTokens;
     private bool _completed;
 
-    public TurnMetricsTracker(string sessionId, string turnId, string? modelId)
+    /// <param name="timeProvider">Clock used for every timestamp (tests inject a fake clock).</param>
+    public TurnMetricsTracker(string sessionId, string turnId, string? modelId, TimeProvider? timeProvider = null)
     {
         _sessionId = sessionId;
         _turnId = turnId;
         _modelId = modelId;
-        _startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _startedAt = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         _updatedAt = _startedAt;
     }
 
@@ -126,7 +129,7 @@ public sealed class TurnMetricsTracker
         if (_completed)
             return null;
 
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var now = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         _updatedAt = now;
 
         if (payload?["deltas"] is JsonArray deltas)

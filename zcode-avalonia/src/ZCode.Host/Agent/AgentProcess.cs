@@ -28,7 +28,7 @@ public sealed class AgentProcess : IAgentClient
     private readonly Channel<string> _writeChannel;
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
     private readonly TaskCompletionSource<bool> _readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly object _stderrGate = new();
+    private readonly Lock _stderrGate = new();
     private readonly StringBuilder _stderrTail = new();
     private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly Task _writerTask;

@@ -13,7 +13,9 @@ namespace ZCode.App.Platform;
 /// NativeAOT-safe: one <c>[UnmanagedCallersOnly]</c> callback, blittable structs, zero reflection.
 /// </para>
 /// </summary>
-public sealed class WindowsNotificationService : INotificationService
+// `partial` is required by the `[LibraryImport]` source generator: every enclosing type of a
+// source-generated partial P/Invoke must itself be partial.
+public sealed partial class WindowsNotificationService : INotificationService
 {
     private readonly IRpcLogger _log;
     private bool _supported;
@@ -62,7 +64,7 @@ public sealed class WindowsNotificationService : INotificationService
     public void Dispose() => NotificationIcon.Dispose();
 
     /// <summary>Hidden message-only window + one Shell_NotifyIcon entry.</summary>
-    private static class NotificationIcon
+    internal static partial class NotificationIcon
     {
         private const int NIM_ADD = 0x00000000;
         private const int NIM_MODIFY = 0x00000001;
@@ -84,15 +86,16 @@ public sealed class WindowsNotificationService : INotificationService
         private static readonly IntPtr HwndMessage = new(-3);
         private const string WindowClass = "ZCodeNotificationWindow";
 
-        private static readonly object Gate = new();
-        private static Action<TaskNotification>? _activated;
-        private static IntPtr _hwnd;
-        private static IntPtr _icon;
-        private static bool _iconAdded;
-        private static TaskNotification? _pending;
+        // ---- Blittable Win32 structs (byte-identical to the native headers) ----
+        // These are declared locally on purpose: a struct imported from another assembly is fed to the
+        // [LibraryImport] generator as an opaque, non-blittable type (SYSLIB1051), so the imports below
+        // would need runtime marshalling. Layouts are pinned by Win32NotificationLayoutTests in
+        // ZCode.GuiTests (which references ZCode.App directly via InternalsVisibleTo). WNDCLASSEXW
+        // is 80 bytes / NOTIFYICONDATAW is 976 bytes on x64; text fields are raw UTF-16 buffers
+        // filled via `fixed` instead of the reflection marshaller.
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct WndClassEx
+        [StructLayout(LayoutKind.Sequential)]
+        internal unsafe struct WndClassEx
         {
             public uint cbSize;
             public uint style;
@@ -103,13 +106,19 @@ public sealed class WindowsNotificationService : INotificationService
             public IntPtr hIcon;
             public IntPtr hCursor;
             public IntPtr hbrBackground;
-            [MarshalAs(UnmanagedType.LPWStr)] public string? lpszMenuName;
-            [MarshalAs(UnmanagedType.LPWStr)] public string lpszClassName;
+            public char* lpszMenuName;
+            public char* lpszClassName;
             public IntPtr hIconSm;
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct NotifyIconData
+        internal const int TipCapacity = 128;
+        internal const int InfoCapacity = 256;
+        internal const int InfoTitleCapacity = 64;
+
+        /// <summary><c>NOTIFYICONDATAW</c>: no <c>CharSet.Unicode</c> hint (it would make the generator
+        /// treat the struct as non-blittable); the natural layout is already the Unicode layout.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal unsafe struct NotifyIconData
         {
             public uint cbSize;
             public IntPtr hWnd;
@@ -117,41 +126,53 @@ public sealed class WindowsNotificationService : INotificationService
             public uint uFlags;
             public uint uCallbackMessage;
             public IntPtr hIcon;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+            public fixed char szTip[TipCapacity];
             public uint dwState;
             public uint dwStateMask;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string szInfo;
+            public fixed char szInfo[InfoCapacity];
             public uint uTimeoutOrVersion;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
+            public fixed char szInfoTitle[InfoTitleCapacity];
             public uint dwInfoFlags;
             public Guid guidItem;
             public IntPtr hBalloonIcon;
         }
+        private const string IconTip = "ZCode";
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern ushort RegisterClassExW(ref WndClassEx wndClass);
+        private static readonly Lock Gate = new();
+        private static Action<TaskNotification>? _activated;
+        private static IntPtr _hwnd;
+        private static IntPtr _icon;
+        private static bool _iconAdded;
+        private static TaskNotification? _pending;
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CreateWindowExW(
+        // ---- Win32 bindings (source-generated, NativeAOT-safe) ----
+
+        [LibraryImport("user32.dll", EntryPoint = "RegisterClassExW", SetLastError = true)]
+        private static partial ushort RegisterClassExW(in WndClassEx wndClass);
+
+        [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        private static partial IntPtr CreateWindowExW(
             uint exStyle, string className, string windowName, uint style,
             int x, int y, int width, int height,
             IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool DestroyWindow(IntPtr hwnd);
+        [LibraryImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool DestroyWindow(IntPtr hwnd);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr DefWindowProcW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static partial IntPtr DefWindowProcW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr LoadImageW(
+        [LibraryImport("user32.dll", EntryPoint = "LoadImageW")]
+        private static partial IntPtr LoadImageW(
             IntPtr instance, IntPtr name, int type, int cx, int cy, uint load);
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr GetModuleHandleW(string? moduleName);
+        [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial IntPtr GetModuleHandleW(string? moduleName);
 
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool Shell_NotifyIconW(uint message, ref NotifyIconData data);
+        [LibraryImport("shell32.dll", EntryPoint = "Shell_NotifyIconW", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool Shell_NotifyIconW(uint message, in NotifyIconData data);
 
         public static bool EnsureWindow(Action<TaskNotification> activated)
         {
@@ -161,16 +182,23 @@ public sealed class WindowsNotificationService : INotificationService
                 if (_hwnd != IntPtr.Zero) return true;
 
                 var instance = GetModuleHandleW(null);
-                var wndClass = new WndClassEx
+                unsafe
                 {
-                    cbSize = (uint)Marshal.SizeOf<WndClassEx>(),
-                    style = 0,
-                    lpfnWndProc = WindowProcPointer(),
-                    hInstance = instance,
-                    lpszClassName = WindowClass,
-                };
-                // A duplicate class registration (second App instance) is fine: create still works.
-                _ = RegisterClassExW(ref wndClass);
+                    fixed (char* className = WindowClass)
+                    {
+                        var wndClass = new WndClassEx
+                        {
+                            cbSize = (uint)sizeof(WndClassEx),
+                            style = 0,
+                            lpfnWndProc = WindowProcPointer(),
+                            hInstance = instance,
+                            lpszMenuName = null,
+                            lpszClassName = className,
+                        };
+                        // A duplicate class registration (second App instance) is fine: create still works.
+                        _ = RegisterClassExW(in wndClass);
+                    }
+                }
 
                 _hwnd = CreateWindowExW(
                     0, WindowClass, string.Empty, 0, 0, 0, 0, 0,
@@ -189,34 +217,37 @@ public sealed class WindowsNotificationService : INotificationService
             {
                 if (_hwnd == IntPtr.Zero) return false;
                 _pending = notification;
-                var data = new NotifyIconData
+                unsafe
                 {
-                    cbSize = (uint)Marshal.SizeOf<NotifyIconData>(),
-                    hWnd = _hwnd,
-                    uID = IconId,
-                    uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO | NIF_SHOWTIP,
-                    uCallbackMessage = CallbackMessage,
-                    hIcon = _icon,
-                    szTip = "ZCode",
-                    szInfo = Clamp(notification.Body, 255),
-                    uTimeoutOrVersion = 10_000,
-                    szInfoTitle = Clamp(notification.Title, 63),
-                    dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME,
-                };
-
-                const uint message = NIM_MODIFY;
-                if (!_iconAdded)
-                {
-                    if (Shell_NotifyIconW(NIM_ADD, ref data))
+                    var data = new NotifyIconData
                     {
-                        _iconAdded = true;
-                        return true;
+                        cbSize = (uint)sizeof(NotifyIconData),
+                        hWnd = _hwnd,
+                        uID = IconId,
+                        uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO | NIF_SHOWTIP,
+                        uCallbackMessage = CallbackMessage,
+                        hIcon = _icon,
+                        uTimeoutOrVersion = 10_000,
+                        dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME,
+                    };
+                    WriteFixed(data.szTip, TipCapacity, IconTip);
+                    WriteFixed(data.szInfo, InfoCapacity, notification.Body);
+                    WriteFixed(data.szInfoTitle, InfoTitleCapacity, notification.Title);
+
+                    const uint message = NIM_MODIFY;
+                    if (!_iconAdded)
+                    {
+                        if (Shell_NotifyIconW(NIM_ADD, in data))
+                        {
+                            _iconAdded = true;
+                            return true;
+                        }
+
+                        return false;
                     }
 
-                    return false;
+                    return Shell_NotifyIconW(message, in data);
                 }
-
-                return Shell_NotifyIconW(message, ref data);
             }
         }
 
@@ -226,13 +257,16 @@ public sealed class WindowsNotificationService : INotificationService
             {
                 if (_iconAdded)
                 {
-                    var data = new NotifyIconData
+                    unsafe
                     {
-                        cbSize = (uint)Marshal.SizeOf<NotifyIconData>(),
-                        hWnd = _hwnd,
-                        uID = IconId,
-                    };
-                    _ = Shell_NotifyIconW(NIM_DELETE, ref data);
+                        var data = new NotifyIconData
+                        {
+                            cbSize = (uint)sizeof(NotifyIconData),
+                            hWnd = _hwnd,
+                            uID = IconId,
+                        };
+                        _ = Shell_NotifyIconW(NIM_DELETE, in data);
+                    }
                     _iconAdded = false;
                 }
 
@@ -244,8 +278,25 @@ public sealed class WindowsNotificationService : INotificationService
             }
         }
 
-        private static string Clamp(string value, int max) =>
-            value.Length <= max ? value : value[..max];
+        /// <summary>
+        /// Copies <paramref name="value"/> into a fixed Win32 UTF-16 field, truncating to
+        /// <paramref name="capacity"/> - 1 characters, always NUL terminated, and never splitting a
+        /// surrogate pair at the truncation boundary.
+        /// </summary>
+        private static unsafe void WriteFixed(char* destination, int capacity, string value)
+        {
+            int max = capacity - 1;
+            int length = value.Length;
+            if (length > max)
+            {
+                length = max;
+                if (length > 0 && char.IsHighSurrogate(value[length - 1]))
+                    length--;
+            }
+
+            new Span<char>(destination, capacity).Clear();
+            value.AsSpan(0, length).CopyTo(new Span<char>(destination, length));
+        }
 
         private static IntPtr WindowProcPointer()
         {

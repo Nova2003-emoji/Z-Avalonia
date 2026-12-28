@@ -49,7 +49,7 @@ public sealed class ClientPluginRegistry
             DefaultEnabled: false),
     ];
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly string _storePath;
     private readonly string _secretsPath;
     private readonly Dictionary<string, ClientPluginEntryState> _entries = new(StringComparer.Ordinal);

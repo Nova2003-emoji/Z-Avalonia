@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using ZCode.Host.Host;
 
@@ -70,6 +71,9 @@ public sealed class FileSystemEngine
         ".next", ".nuxt", ".cache", "__pycache__", ".pytest_cache", ".mypy_cache",
         ".venv", "venv", "coverage", ".idea",
     ];
+
+    /// <summary><c>SearchValues</c> for path-separator scanning: vectorised, allocation-free.</summary>
+    private static readonly SearchValues<char> Separators = SearchValues.Create("/\\");
 
     public (string RootReal, string ResolvedPath, string RelativePath) ResolveInWorkspace(
         string workspacePath,
@@ -190,32 +194,37 @@ public sealed class FileSystemEngine
             : MaxTextReadBytes;
 
         int toRead = (int)Math.Min(totalBytes, limit);
-        var buf = new byte[toRead];
-        int bytesRead = 0;
-
+        // Pooled scratch buffer: it never escapes this method (content is materialised as a string).
+        var buf = ArrayPool<byte>.Shared.Rent(Math.Max(toRead, 1));
         try
         {
-            using var fs = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            while (bytesRead < toRead)
+            int bytesRead = 0;
+            try
             {
-                int n = fs.Read(buf, bytesRead, toRead - bytesRead);
-                if (n <= 0) break;
-                bytesRead += n;
+                using var fs = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                while (bytesRead < toRead)
+                {
+                    int n = fs.Read(buf, bytesRead, toRead - bytesRead);
+                    if (n <= 0) break;
+                    bytesRead += n;
+                }
             }
+            catch (Exception ex)
+            {
+                throw FsError("fs.read", ex.Message);
+            }
+
+            var bytes = new ReadOnlySpan<byte>(buf, 0, bytesRead);
+            bool isBinary = IsProbablyBinary(bytes);
+            string content = isBinary ? "" : Encoding.UTF8.GetString(bytes);
+            bool truncated = bytesRead < totalBytes;
+
+            return new FsReadInfo(targetPath, relPath, content, 0, bytesRead, totalBytes, truncated, isBinary, mtimeMs);
         }
-        catch (Exception ex)
+        finally
         {
-            throw FsError("fs.read", ex.Message);
+            ArrayPool<byte>.Shared.Return(buf);
         }
-
-        if (bytesRead < buf.Length)
-            Array.Resize(ref buf, bytesRead);
-
-        bool isBinary = IsProbablyBinary(buf);
-        string content = isBinary ? "" : Encoding.UTF8.GetString(buf);
-        bool truncated = bytesRead < totalBytes;
-
-        return new FsReadInfo(targetPath, relPath, content, 0, bytesRead, totalBytes, truncated, isBinary, mtimeMs);
     }
 
     public FsWriteInfo Write(string workspacePath, string path, string content)
@@ -616,9 +625,10 @@ public sealed class FileSystemEngine
     {
         if (string.IsNullOrEmpty(path))
             return false;
-        foreach (var seg in path.Split(['/', '\\']))
+        // Zero-allocation segment scan (mirrors string.Split(['/', '\\']) without the array).
+        foreach (var range in path.AsSpan().SplitAny(Separators))
         {
-            if (seg == "..")
+            if (path.AsSpan(range).SequenceEqual(".."))
                 return true;
         }
         return false;

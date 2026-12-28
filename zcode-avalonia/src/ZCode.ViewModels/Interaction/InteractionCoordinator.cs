@@ -24,7 +24,7 @@ public sealed class InteractionCoordinator : IDisposable
     private readonly Queue<PermissionRequest> _queue = new();
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Action<PermissionRequest> _onRequested;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     private bool _pumping;
     private int _disposed;

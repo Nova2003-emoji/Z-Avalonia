@@ -31,7 +31,7 @@ public sealed class ProviderConfigStore
     private readonly ZCodePaths _paths;
     private readonly CredentialStore _credStore;
     private readonly HttpClient _http;
-    private readonly object _writeGate = new();
+    private readonly Lock _writeGate = new();
     private long _revision;
 
     public ProviderConfigStore(ZCodePaths paths, CredentialStore credStore, HttpClient? httpClient = null)

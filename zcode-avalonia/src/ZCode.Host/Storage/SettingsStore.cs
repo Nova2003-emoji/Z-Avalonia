@@ -13,7 +13,7 @@ namespace ZCode.Host.Storage;
 public sealed class SettingsStore
 {
     private readonly ZCodePaths _paths;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private long _revision;
 
     public SettingsStore(ZCodePaths paths)

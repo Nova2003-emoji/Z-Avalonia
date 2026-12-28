@@ -11,7 +11,7 @@ using ZCode.Host.SystemIo;
 
 namespace ZCode.Host.Tests;
 
-public sealed class Phase5SystemIoTests : IAsyncLifetime
+public sealed partial class Phase5SystemIoTests : IAsyncLifetime
 {
     private string _tempHome = null!;
     private string _tempWorkspace = null!;
@@ -192,6 +192,47 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         _fakeAgentFactory.NextGenerateTextResponse = "not a conventional commit message";
         var err = await CallExpectErrorAsync("git.generateCommitMessage");
         Assert.Equal(HostErrorCodes.GitError, err["code"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Git_PathsWithSpaces_And_ScopedRenameCommit_PreserveFullPathsAndOrigPath()
+    {
+        await InitGitRepoAsync(_tempWorkspace);
+        var subDir = Path.Combine(_tempWorkspace, "my folder");
+        Directory.CreateDirectory(subDir);
+        var oldRel = "my folder/old name.txt";
+        var newRel = "my folder/new name.txt";
+        var otherRel = "other file.txt";
+        await File.WriteAllTextAsync(Path.Combine(_tempWorkspace, oldRel), "alpha\nbeta\ngamma\n");
+        await File.WriteAllTextAsync(Path.Combine(_tempWorkspace, otherRel), "keep\n");
+
+        await CallAsync("git.stage", new JsonObject { ["paths"] = new JsonArray((JsonNode)JsonValue.Create(oldRel)!, (JsonNode)JsonValue.Create(otherRel)!) });
+        await CallAsync("git.commit", new JsonObject { ["message"] = "chore: initial spaced files" });
+
+        // Rename spaced file and also modify an unrelated spaced file.
+        File.Move(Path.Combine(_tempWorkspace, oldRel), Path.Combine(_tempWorkspace, newRel));
+        await File.WriteAllTextAsync(Path.Combine(_tempWorkspace, otherRel), "keep-updated\n");
+        await CallAsync("git.stage", new JsonObject { ["paths"] = new JsonArray((JsonNode)JsonValue.Create(oldRel)!, (JsonNode)JsonValue.Create(newRel)!) });
+
+        var status = (await CallAsync("git.status")).AsObject();
+        var changes = status["changes"]!.AsArray();
+        // Path with spaces must NOT be truncated, and paired rename NUL record must not desync subsequent entries.
+        Assert.Contains(changes, c => c!["repoRelativePath"]!.GetValue<string>() == newRel && c["section"]!.GetValue<string>() == "staged");
+        Assert.Contains(changes, c => c!["repoRelativePath"]!.GetValue<string>() == otherRel && c["section"]!.GetValue<string>() == "unstaged");
+
+        // Scoped staged commit of the renamed file exercises `ls-files --stage` UTF-8 decoding AND `OrigPath` cleanup.
+        await CallAsync("git.commit", new JsonObject
+        {
+            ["message"] = "refactor: rename spaced file",
+            ["paths"] = new JsonArray((JsonNode)JsonValue.Create(newRel)!),
+            ["stagedOnly"] = true,
+        });
+
+        var postStatus = (await CallAsync("git.status")).AsObject();
+        var postChanges = postStatus["changes"]!.AsArray();
+        Assert.DoesNotContain(postChanges, c => c!["repoRelativePath"]!.GetValue<string>() == oldRel);
+        Assert.DoesNotContain(postChanges, c => c!["repoRelativePath"]!.GetValue<string>() == newRel);
+        Assert.Contains(postChanges, c => c!["repoRelativePath"]!.GetValue<string>() == otherRel && c["section"]!.GetValue<string>() == "unstaged");
     }
 
     // =========================================================================
@@ -398,7 +439,7 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
             string snapshot;
             lock (output)
                 snapshot = output.ToString();
-            var plain = Regex.Replace(snapshot, @"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))", string.Empty);
+            var plain = AnsiEscapePattern().Replace(snapshot, string.Empty);
             if (plain.Contains("ZCODE_PTY_MARKER_12345", StringComparison.Ordinal))
             {
                 seenMarker = true;
@@ -577,4 +618,7 @@ public sealed class Phase5SystemIoTests : IAsyncLifetime
         public double? SampleRssMb() => 12.0;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
+
+    [GeneratedRegex(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))", RegexOptions.CultureInvariant)]
+    private static partial Regex AnsiEscapePattern();
 }

@@ -19,7 +19,7 @@ public interface IHostEventSink
 
 public sealed class HostEventBus : IHostEventSink
 {
-    private readonly object _subscribersGate = new();
+    private readonly Lock _subscribersGate = new();
     private readonly List<Action<byte[]>> _subscribers = [];
     private long _seq;
 

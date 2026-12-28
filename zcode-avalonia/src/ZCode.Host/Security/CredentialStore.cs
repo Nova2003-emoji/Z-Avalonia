@@ -29,7 +29,7 @@ public sealed class CredentialStoreException : Exception
 /// legacy <c>enc:v1:&lt;iv&gt;.&lt;tag&gt;.&lt;ct&gt;</c> decrypt, Windows <c>CredReadW</c> OS store read,
 /// managed sibling <c>credential-secret</c> file, and atomic <c>0600</c> <c>credentials.json</c> updates.
 /// </summary>
-public sealed class CredentialStore
+public sealed partial class CredentialStore
 {
     public const string SystemPrefix = "enc:v2:";
     public const string LegacyPrefix = "enc:v1:";
@@ -42,7 +42,7 @@ public sealed class CredentialStore
     public const int NonceBytes = 12;
     public const int TagBytes = 16;
 
-    private static readonly object ProcessStoreGate = new();
+    private static readonly Lock ProcessStoreGate = new();
     private readonly string _homeDir;
 
     public CredentialStore(string credentialsPath, string homeDir)
@@ -626,9 +626,10 @@ public sealed class CredentialStore
 
     private const uint CredTypeGeneric = 1;
 
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CredReadW(string target, uint type, uint flags, out nint credentialPtr);
+    [LibraryImport("advapi32.dll", EntryPoint = "CredReadW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CredReadW(string target, uint type, uint flags, out nint credentialPtr);
 
-    [DllImport("advapi32.dll")]
-    private static extern void CredFree(nint buffer);
+    [LibraryImport("advapi32.dll")]
+    private static partial void CredFree(nint buffer);
 }

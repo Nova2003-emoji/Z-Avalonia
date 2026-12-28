@@ -75,7 +75,7 @@ public sealed class RpcClient : IAsyncDisposable
     private readonly ConcurrentDictionary<string, PendingCall> _pending = new();
     private readonly Dictionary<string, List<Action<JsonElement?>>> _handlers = new(StringComparer.Ordinal);
     private readonly List<Action<JsonElement?>> _wildcardHandlers = [];
-    private readonly object _handlerGate = new();
+    private readonly Lock _handlerGate = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
     private Task? _pump;

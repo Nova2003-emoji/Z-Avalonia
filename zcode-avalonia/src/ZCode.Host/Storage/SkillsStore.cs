@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -19,10 +20,10 @@ public sealed class SkillsStore
     public const int MaxSkillBytes = 2 * 1024 * 1024;
     public const int MaxDescriptionChars = 1024;
 
-    private static readonly HashSet<string> ExcludedDirs = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenSet<string> ExcludedDirs = new[]
     {
         "node_modules", ".git", "target", "bin", "obj", "dist", "build", "__pycache__",
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private readonly ZCodePaths _paths;
 

@@ -32,7 +32,7 @@ public sealed partial class MockHostTransport : IHostTransport
 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private readonly object _stateGate = new();
+    private readonly Lock _stateGate = new();
 
     private readonly Dictionary<string, List<TranscriptPartDto>> _transcripts = new(StringComparer.Ordinal);
 

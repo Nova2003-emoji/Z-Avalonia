@@ -37,9 +37,9 @@ public interface ISystemMetricsSampler
 /// Windows: <c>GetSystemTimes</c> + <c>GlobalMemoryStatusEx</c> + <c>DriveInfo</c> + <c>NetworkInterface</c>.
 /// Linux: <c>/proc/stat</c> + <c>/proc/meminfo</c> + <c>/sys/class/thermal</c> + <c>DriveInfo</c> + <c>NetworkInterface</c>.
 /// </summary>
-public sealed class HostSystemMetricsSampler : ISystemMetricsSampler
+public sealed partial class HostSystemMetricsSampler : ISystemMetricsSampler
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _hasPrevCpu;
     private ulong _prevCpuIdle;
     private ulong _prevCpuTotal;
@@ -364,13 +364,13 @@ public sealed class HostSystemMetricsSampler : ISystemMetricsSampler
         return end > 0 && long.TryParse(span[..end], out var value) ? value : 0;
     }
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetSystemTimes(out ulong idleTime, out ulong kernelTime, out ulong userTime);
+    private static partial bool GetSystemTimes(out ulong idleTime, out ulong kernelTime, out ulong userTime);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
+    private static partial bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatusEx

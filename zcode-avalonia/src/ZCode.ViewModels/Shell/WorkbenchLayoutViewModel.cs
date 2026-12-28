@@ -31,17 +31,8 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     private readonly string _path;
     private bool _loading;
 
-    private string _themeMode = "system";
-    private bool _sidebarVisible = true;
-    private double _sidebarWidth = DefaultSidebarWidth;
-    private string _sidebarMode = "project";
-    private bool _rightDrawerOpen = true;
-    private string _rightDrawerTab = "home";
-    private double _rightDrawerWidth = DefaultRightDrawerWidth;
-    private bool _terminalVisible;
-    private double _terminalHeight = DefaultTerminalHeight;
-    private bool _statusBarVisible = true;
-    private string _statusBarStyle = "default";
+    // Persisted state lives in the auto-property backing fields (C# 14 `field` keyword);
+    // `_pinnedTaskIds` stays standalone because it is a mutable collection, not a scalar.
     private HashSet<string> _pinnedTaskIds = new(StringComparer.Ordinal);
 
     public event Action? PinnedTasksChanged;
@@ -49,6 +40,28 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     public WorkbenchLayoutViewModel(string? path = null)
     {
         _path = string.IsNullOrWhiteSpace(path) ? DefaultLayoutPath() : path;
+        // Plain auto-properties (C# 14 `field`) start at their CLR defaults; seed the layout defaults
+        // here. `_loading` suppresses persistence and per-property notifications, exactly like the
+        // load path below, so only the final `Save()` touches the disk.
+        _loading = true;
+        try
+        {
+            ThemeMode = "system";
+            RightDrawerOpen = true;
+            SidebarVisible = true;
+            SidebarWidth = DefaultSidebarWidth;
+            SidebarMode = "project";
+            RightDrawerTab = "home";
+            RightDrawerWidth = DefaultRightDrawerWidth;
+            TerminalHeight = DefaultTerminalHeight;
+            StatusBarVisible = true;
+            StatusBarStyle = "default";
+        }
+        finally
+        {
+            _loading = false;
+        }
+
         Load();
     }
 
@@ -72,19 +85,22 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public string ThemeMode
     {
-        get => _themeMode;
+        // `field` defaults to null until the constructor sets it; "system" is the layout default.
+        get => field ?? "system";
         set
         {
             var normalized = Normalize(value, "system", "light", "dark");
-            if (SetProperty(ref _themeMode, normalized))
-            {
-                OnPropertyChanged(nameof(ThemeModeLabel));
-                OnPropertyChanged(nameof(IsSystemTheme));
-                OnPropertyChanged(nameof(IsLightTheme));
-                OnPropertyChanged(nameof(IsDarkTheme));
-                Save();
-                ThemeModeChanged?.Invoke(normalized);
-            }
+            if (field == normalized) return;
+            field = normalized;
+            OnPropertyChanged(nameof(ThemeMode));
+            // Snapshot-before-notify: object initializers write the theme before the remaining layout
+            // values, and listeners may read (or re-save) the layout during the notification.
+            Save();
+            OnPropertyChanged(nameof(ThemeModeLabel));
+            OnPropertyChanged(nameof(IsSystemTheme));
+            OnPropertyChanged(nameof(IsLightTheme));
+            OnPropertyChanged(nameof(IsDarkTheme));
+            ThemeModeChanged?.Invoke(normalized);
         }
     }
 
@@ -101,10 +117,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public bool SidebarVisible
     {
-        get => _sidebarVisible;
+        get => field;
         set
         {
-            if (!SetAndSave(ref _sidebarVisible, value, nameof(SidebarVisible))) return;
+            if (field == value) return;
+            field = value;
+            NotifyFieldChanged(nameof(SidebarVisible));
             OnPropertyChanged(nameof(SidebarAnimatedWidth));
             OnPropertyChanged(nameof(SidebarOpacity));
         }
@@ -117,11 +135,13 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     /// <summary>Sidebar width in DIP, clamped to 240–480.</summary>
     public double SidebarWidth
     {
-        get => _sidebarWidth;
+        get => field;
         set
         {
-            if (!SetAndSave(ref _sidebarWidth, Clamp(value, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth),
-                    nameof(SidebarWidth))) return;
+            var next = Clamp(value, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth);
+            if (field == next) return;
+            field = next;
+            NotifyFieldChanged(nameof(SidebarWidth));
             OnPropertyChanged(nameof(SidebarAnimatedWidth));
         }
     }
@@ -129,11 +149,13 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     /// <summary><c>project</c> | <c>pinned</c> | <c>timeline</c> | <c>unread</c>.</summary>
     public string SidebarMode
     {
-        get => _sidebarMode;
+        get => field;
         set
         {
             var normalized = Normalize(value, "project", "pinned", "timeline", "unread");
-            if (!SetAndSave(ref _sidebarMode, normalized, nameof(SidebarMode))) return;
+            if (field == normalized) return;
+            field = normalized;
+            NotifyFieldChanged(nameof(SidebarMode));
             OnPropertyChanged(nameof(SidebarModeLabel));
             OnPropertyChanged(nameof(IsProjectSidebar));
             OnPropertyChanged(nameof(IsPinnedSidebar));
@@ -171,10 +193,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public bool RightDrawerOpen
     {
-        get => _rightDrawerOpen;
+        get => field;
         set
         {
-            if (!SetAndSave(ref _rightDrawerOpen, value, nameof(RightDrawerOpen))) return;
+            if (field == value) return;
+            field = value;
+            NotifyFieldChanged(nameof(RightDrawerOpen));
             OnPropertyChanged(nameof(RightDrawerAnimatedWidth));
             OnPropertyChanged(nameof(RightDrawerOpacity));
         }
@@ -187,11 +211,13 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     /// <summary><c>home</c> | <c>files</c> | <c>git</c> | <c>plans</c> | <c>background</c> | <c>workflows</c> | <c>tool</c>.</summary>
     public string RightDrawerTab
     {
-        get => _rightDrawerTab;
+        get => field;
         set
         {
             var normalized = Normalize(value, "home", "git", "files", "plans", "background", "workflows", "tool");
-            if (!SetAndSave(ref _rightDrawerTab, normalized, nameof(RightDrawerTab))) return;
+            if (field == normalized) return;
+            field = normalized;
+            NotifyFieldChanged(nameof(RightDrawerTab));
             OnPropertyChanged(nameof(IsHomeTab));
             OnPropertyChanged(nameof(IsFilesTab));
             OnPropertyChanged(nameof(IsGitTab));
@@ -212,22 +238,25 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public double RightDrawerWidth
     {
-        get => _rightDrawerWidth;
+        get => field;
         set
         {
-            if (!SetAndSave(ref _rightDrawerWidth,
-                    Clamp(value, MinRightDrawerWidth, MaxRightDrawerWidth, DefaultRightDrawerWidth),
-                    nameof(RightDrawerWidth))) return;
+            var next = Clamp(value, MinRightDrawerWidth, MaxRightDrawerWidth, DefaultRightDrawerWidth);
+            if (field == next) return;
+            field = next;
+            NotifyFieldChanged(nameof(RightDrawerWidth));
             OnPropertyChanged(nameof(RightDrawerAnimatedWidth));
         }
     }
 
     public bool TerminalVisible
     {
-        get => _terminalVisible;
+        get => field;
         set
         {
-            if (!SetAndSave(ref _terminalVisible, value, nameof(TerminalVisible))) return;
+            if (field == value) return;
+            field = value;
+            NotifyFieldChanged(nameof(TerminalVisible));
             OnPropertyChanged(nameof(TerminalAnimatedHeight));
             OnPropertyChanged(nameof(TerminalOpacity));
         }
@@ -239,30 +268,38 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public double TerminalHeight
     {
-        get => _terminalHeight;
+        get => field;
         set
         {
-            if (!SetAndSave(ref _terminalHeight,
-                    Clamp(value, MinTerminalHeight, MaxTerminalHeight, DefaultTerminalHeight),
-                    nameof(TerminalHeight))) return;
+            var next = Clamp(value, MinTerminalHeight, MaxTerminalHeight, DefaultTerminalHeight);
+            if (field == next) return;
+            field = next;
+            NotifyFieldChanged(nameof(TerminalHeight));
             OnPropertyChanged(nameof(TerminalAnimatedHeight));
         }
     }
 
     public bool StatusBarVisible
     {
-        get => _statusBarVisible;
-        set => SetAndSave(ref _statusBarVisible, value, nameof(StatusBarVisible));
+        get => field;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            NotifyFieldChanged(nameof(StatusBarVisible));
+        }
     }
 
     /// <summary><c>default</c> | <c>pill</c> | <c>compact</c>.</summary>
     public string StatusBarStyle
     {
-        get => _statusBarStyle;
+        get => field;
         set
         {
             var normalized = Normalize(value, "default", "pill", "compact");
-            if (!SetAndSave(ref _statusBarStyle, normalized, nameof(StatusBarStyle))) return;
+            if (field == normalized) return;
+            field = normalized;
+            NotifyFieldChanged(nameof(StatusBarStyle));
             OnPropertyChanged(nameof(IsDefaultStatusBar));
             OnPropertyChanged(nameof(IsPillStatusBar));
             OnPropertyChanged(nameof(IsCompactStatusBar));
@@ -393,11 +430,15 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         return next;
     }
 
-    private bool SetAndSave<T>(ref T field, T value, string propertyName)
+    /// <summary>
+    /// Notifies that the C# 14 <c>field</c> backing field of <paramref name="propertyName"/> changed,
+    /// then persists the layout. Callers assign <c>field</c> themselves and only invoke this when the
+    /// value actually changed (mirrors <c>ObservableObject.SetProperty</c> semantics).
+    /// </summary>
+    private void NotifyFieldChanged(string propertyName)
     {
-        if (!SetProperty(ref field, value, propertyName)) return false;
+        OnPropertyChanged(propertyName);
         Save();
-        return true;
     }
 
     private static string Normalize(string? value, params string[] allowed) =>
@@ -431,19 +472,19 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         _loading = true;
         try
         {
-            _themeMode = Normalize(state.ThemeMode, "system", "light", "dark");
-            _sidebarVisible = state.SidebarVisible;
-            _sidebarWidth = Clamp(state.SidebarWidth, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth);
-            _sidebarMode = Normalize(state.SidebarMode, "project", "pinned", "timeline", "unread");
-            _rightDrawerOpen = state.RightDrawerOpen;
-            _rightDrawerTab = Normalize(state.RightDrawerTab, "home", "git", "files", "plans", "background", "workflows", "tool");
-            _rightDrawerWidth = Clamp(state.RightDrawerWidth, MinRightDrawerWidth, MaxRightDrawerWidth,
+            ThemeMode = Normalize(state.ThemeMode, "system", "light", "dark");
+            SidebarVisible = state.SidebarVisible;
+            SidebarWidth = Clamp(state.SidebarWidth, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth);
+            SidebarMode = Normalize(state.SidebarMode, "project", "pinned", "timeline", "unread");
+            RightDrawerOpen = state.RightDrawerOpen;
+            RightDrawerTab = Normalize(state.RightDrawerTab, "home", "git", "files", "plans", "background", "workflows", "tool");
+            RightDrawerWidth = Clamp(state.RightDrawerWidth, MinRightDrawerWidth, MaxRightDrawerWidth,
                 DefaultRightDrawerWidth);
-            _terminalVisible = state.TerminalVisible;
-            _terminalHeight = Clamp(state.TerminalHeight, MinTerminalHeight, MaxTerminalHeight,
+            TerminalVisible = state.TerminalVisible;
+            TerminalHeight = Clamp(state.TerminalHeight, MinTerminalHeight, MaxTerminalHeight,
                 DefaultTerminalHeight);
-            _statusBarVisible = state.StatusBarVisible;
-            _statusBarStyle = Normalize(state.StatusBarStyle, "default", "pill", "compact");
+            StatusBarVisible = state.StatusBarVisible;
+            StatusBarStyle = Normalize(state.StatusBarStyle, "default", "pill", "compact");
             _pinnedTaskIds = new HashSet<string>(
                 (state.PinnedTaskIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
                 StringComparer.Ordinal);

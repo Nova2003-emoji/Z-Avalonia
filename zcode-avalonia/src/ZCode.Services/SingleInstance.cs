@@ -20,7 +20,7 @@ public sealed class SingleInstance : IDisposable
     private readonly TcpListener? _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly Queue<string> _pending = new();
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private Action<string>? _handler;
     private int _disposed;
 

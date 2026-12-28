@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -15,12 +17,15 @@ public sealed record PtyOpenInfo(string PtyId, string Shell, int Cols, int Rows,
 /// (<c>posix_openpt</c> + <c>fork</c>/<c>execve</c> + <c>ioctl(TIOCSWINSZ)</c>) on Linux/macOS.
 /// Zero external NuGet packages and 100% NativeAOT compatible.
 /// </summary>
-public sealed class PtyManager : IAsyncDisposable
+public sealed partial class PtyManager : IAsyncDisposable
 {
     private const int MinDim = 1;
     private const int MaxDim = 500;
     private const int DefaultCols = 120;
     private const int DefaultRows = 32;
+
+    /// <summary>PTY read chunk size; buffers are pooled (<see cref="ArrayPool{T}"/>) per read loop.</summary>
+    private const int ReadBufferSize = 8192;
 
     private readonly IHostEventSink _events;
     private readonly ConcurrentDictionary<string, IPtySession> _sessions = new(StringComparer.Ordinal);
@@ -284,7 +289,7 @@ public sealed class PtyManager : IAsyncDisposable
     // =========================================================================
     // Unix POSIX PTY implementation (Linux & macOS)
     // =========================================================================
-    private sealed class UnixPtySession : IPtySession
+    private sealed partial class UnixPtySession : IPtySession
     {
         private const int O_RDWR = 2;
         private const int O_NOCTTY = 0x100; // Linux; macOS is 0x20000
@@ -297,7 +302,7 @@ public sealed class PtyManager : IAsyncDisposable
         private readonly int _childPid;
         private readonly SafeFileHandle _masterHandle;
         private readonly FileStream _stream;
-        private readonly object _writeGate = new();
+        private readonly Lock _writeGate = new();
         private readonly Action<string, long, string> _onData;
         private readonly Action<string, int?> _onExit;
         private int _closed;
@@ -462,13 +467,13 @@ public sealed class PtyManager : IAsyncDisposable
 
         private void ReadLoop()
         {
-            var buf = new byte[8192];
+            var buf = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
             var pending = new List<byte>(256);
             try
             {
                 while (Volatile.Read(ref _closed) == 0)
                 {
-                    int n = _stream.Read(buf, 0, buf.Length);
+                    int n = _stream.Read(buf, 0, ReadBufferSize);
                     if (n <= 0)
                         break;
                     var text = DecodeUtf8Streaming(ref pending, buf.AsSpan(0, n), flush: false);
@@ -491,6 +496,7 @@ public sealed class PtyManager : IAsyncDisposable
                     var seq = Interlocked.Increment(ref _chunkSeq);
                     _onData(_ptyId, seq, tail);
                 }
+                ArrayPool<byte>.Shared.Return(buf);
             }
         }
 
@@ -538,7 +544,7 @@ public sealed class PtyManager : IAsyncDisposable
         {
             var ws = new WinSize { ws_row = rows, ws_col = cols, ws_xpixel = 0, ws_ypixel = 0 };
             ulong req = OperatingSystem.IsMacOS() ? 0x80087467UL : 0x5414UL;
-            ioctl_winsize(fd, req, ref ws);
+            ioctl_winsize(fd, req, in ws);
         }
 
         private static nint AllocUtf8(string s, List<nint> tracker)
@@ -564,7 +570,7 @@ public sealed class PtyManager : IAsyncDisposable
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct WinSize
+        internal struct WinSize
         {
             public ushort ws_row;
             public ushort ws_col;
@@ -572,50 +578,54 @@ public sealed class PtyManager : IAsyncDisposable
             public ushort ws_ypixel;
         }
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int posix_openpt(int flags);
+        // ---- POSIX libc bindings (source-generated, NativeAOT-safe) ----
+        // Paths are passed as UTF-8 C strings (POSIX ABI). File actions / spawn attributes are
+        // opaque pointers to caller-owned native storage, so they stay plain nint handles.
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int grantpt(int fd);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial int posix_openpt(int flags);
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int unlockpt(int fd);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial int grantpt(int fd);
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern nint ptsname(int fd);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial int unlockpt(int fd);
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int close(int fd);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial nint ptsname(int fd);
 
-        [DllImport("libc")]
-        private static extern int posix_spawn_file_actions_init(nint file_actions);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial int close(int fd);
 
-        [DllImport("libc")]
-        private static extern int posix_spawn_file_actions_destroy(nint file_actions);
+        [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_init")]
+        private static partial int posix_spawn_file_actions_init(nint file_actions);
 
-        [DllImport("libc")]
-        private static extern int posix_spawn_file_actions_addclose(nint file_actions, int fd);
+        [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_destroy")]
+        private static partial int posix_spawn_file_actions_destroy(nint file_actions);
 
-        [DllImport("libc")]
-        private static extern int posix_spawn_file_actions_adddup2(nint file_actions, int fd, int newfd);
+        [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_addclose")]
+        private static partial int posix_spawn_file_actions_addclose(nint file_actions, int fd);
 
-        [DllImport("libc", CharSet = CharSet.Ansi)]
-        private static extern int posix_spawn_file_actions_addopen(nint file_actions, int fd, string path, int oflag, int mode);
+        [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_adddup2")]
+        private static partial int posix_spawn_file_actions_adddup2(nint file_actions, int fd, int newfd);
 
-        [DllImport("libc", CharSet = CharSet.Ansi)]
-        private static extern int posix_spawn_file_actions_addchdir_np(nint file_actions, string path);
+        [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_addopen", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial int posix_spawn_file_actions_addopen(nint file_actions, int fd, string path, int oflag, int mode);
 
-        [DllImport("libc")]
-        private static extern int posix_spawnattr_init(nint attr);
+        [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_addchdir_np", StringMarshalling = StringMarshalling.Utf8)]
+        private static partial int posix_spawn_file_actions_addchdir_np(nint file_actions, string path);
 
-        [DllImport("libc")]
-        private static extern int posix_spawnattr_destroy(nint attr);
+        [LibraryImport("libc", EntryPoint = "posix_spawnattr_init")]
+        private static partial int posix_spawnattr_init(nint attr);
 
-        [DllImport("libc")]
-        private static extern int posix_spawnattr_setflags(nint attr, short flags);
+        [LibraryImport("libc", EntryPoint = "posix_spawnattr_destroy")]
+        private static partial int posix_spawnattr_destroy(nint attr);
 
-        [DllImport("libc")]
-        private static extern int posix_spawn(
+        [LibraryImport("libc", EntryPoint = "posix_spawnattr_setflags")]
+        private static partial int posix_spawnattr_setflags(nint attr, short flags);
+
+        [LibraryImport("libc", EntryPoint = "posix_spawn")]
+        private static partial int posix_spawn(
             out int pid,
             nint path,
             nint file_actions,
@@ -623,20 +633,20 @@ public sealed class PtyManager : IAsyncDisposable
             nint argv,
             nint envp);
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int waitpid(int pid, out int status, int options);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial int waitpid(int pid, out int status, int options);
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int kill(int pid, int sig);
+        [LibraryImport("libc", SetLastError = true)]
+        private static partial int kill(int pid, int sig);
 
-        [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
-        private static extern int ioctl_winsize(int fd, ulong request, ref WinSize ws);
+        [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
+        private static partial int ioctl_winsize(int fd, ulong request, in WinSize ws);
     }
 
     // =========================================================================
     // Windows ConPTY implementation (CreatePseudoConsole)
     // =========================================================================
-    private sealed class WindowsConPtySession : IPtySession
+    internal sealed partial class WindowsConPtySession : IPtySession
     {
         private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
         private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
@@ -649,8 +659,8 @@ public sealed class PtyManager : IAsyncDisposable
         private readonly SafeWaitHandle _processHandle;
         private readonly FileStream _inStream;
         private readonly FileStream _outStream;
-        private readonly object _writeGate = new();
-        private readonly object _hpcGate = new();
+        private readonly Lock _writeGate = new();
+        private readonly Lock _hpcGate = new();
         private readonly Action<string, long, string> _onData;
         private readonly Action<string, int?> _onExit;
         private int _closed;
@@ -731,7 +741,7 @@ public sealed class PtyManager : IAsyncDisposable
                 }
 
                 var si = new STARTUPINFOEX();
-                si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+                si.StartupInfo.cb = Unsafe.SizeOf<STARTUPINFOEX>();
                 // Set STARTF_USESTDHANDLES with null std handles so Windows does not copy
                 // redirected parent pipes into the child PEB instead of binding to the ConPTY.
                 si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -746,18 +756,32 @@ public sealed class PtyManager : IAsyncDisposable
                 envBlock = Marshal.AllocHGlobal(envBytes.Length);
                 Marshal.Copy(envBytes, 0, envBlock, envBytes.Length);
 
+                // Win32 CreateProcessW may mutate lpCommandLine in place when lpApplicationName is null,
+                // so never pin an immutable managed string directly: copy into a fresh NUL-terminated buffer.
                 var cmdLine = shell.Contains(' ') ? $"\"{shell}\"" : shell;
-                if (!CreateProcessW(
-                    null,
-                    cmdLine,
-                    nint.Zero,
-                    nint.Zero,
-                    false,
-                    EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-                    envBlock,
-                    cwd,
-                    ref si,
-                    out var pi))
+                var cmdBuf = new char[cmdLine.Length + 1];
+                cmdLine.CopyTo(cmdBuf);
+                cmdBuf[cmdLine.Length] = '\0';
+                PROCESS_INFORMATION pi;
+                bool created;
+                unsafe
+                {
+                    fixed (char* cmdPtr = cmdBuf)
+                    {
+                        created = CreateProcessW(
+                            null,
+                            cmdPtr,
+                            nint.Zero,
+                            nint.Zero,
+                            false,
+                            EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                            envBlock,
+                            cwd,
+                            in si,
+                            out pi);
+                    }
+                }
+                if (!created)
                 {
                     throw PtyFailed($"CreateProcessW failed: {Marshal.GetLastWin32Error()}");
                 }
@@ -863,13 +887,13 @@ public sealed class PtyManager : IAsyncDisposable
 
         private void ReadLoop()
         {
-            var buf = new byte[8192];
+            var buf = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
             var pending = new List<byte>(256);
             try
             {
                 while (Volatile.Read(ref _closed) == 0)
                 {
-                    int n = _outStream.Read(buf, 0, buf.Length);
+                    int n = _outStream.Read(buf, 0, ReadBufferSize);
                     if (n <= 0)
                         break;
                     var text = DecodeUtf8Streaming(ref pending, buf.AsSpan(0, n), flush: false);
@@ -891,6 +915,7 @@ public sealed class PtyManager : IAsyncDisposable
                     var seq = Interlocked.Increment(ref _chunkSeq);
                     _onData(_ptyId, seq, tail);
                 }
+                ArrayPool<byte>.Shared.Return(buf);
             }
         }
 
@@ -928,14 +953,14 @@ public sealed class PtyManager : IAsyncDisposable
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct COORD
+        internal struct COORD
         {
             public short X;
             public short Y;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct STARTUPINFO
+        internal struct STARTUPINFO
         {
             public int cb;
             public nint lpReserved;
@@ -954,14 +979,14 @@ public sealed class PtyManager : IAsyncDisposable
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct STARTUPINFOEX
+        internal struct STARTUPINFOEX
         {
             public STARTUPINFO StartupInfo;
             public nint lpAttributeList;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct PROCESS_INFORMATION
+        internal struct PROCESS_INFORMATION
         {
             public nint hProcess;
             public nint hThread;
@@ -969,50 +994,62 @@ public sealed class PtyManager : IAsyncDisposable
             public int dwThreadId;
         }
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CreatePipe(out nint hReadPipe, out nint hWritePipe, nint lpPipeAttributes, int nSize);
+        // ---- Windows ConPTY bindings (source-generated, NativeAOT-safe) ----
+        // Win32 BOOL returns are 4-byte ints, hence [return: MarshalAs(UnmanagedType.Bool)].
+        // All structs above are blittable and match the native headers byte-for-byte
+        // (regression-tested by Win32InteropLayoutTests).
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern int CreatePseudoConsole(COORD size, nint hInput, nint hOutput, uint dwFlags, out nint phPC);
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool CreatePipe(out nint hReadPipe, out nint hWritePipe, nint lpPipeAttributes, int nSize);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern int ResizePseudoConsole(nint hPC, COORD size);
+        [LibraryImport("kernel32.dll", EntryPoint = "CreatePseudoConsole", SetLastError = true)]
+        private static partial int CreatePseudoConsole(COORD size, nint hInput, nint hOutput, uint dwFlags, out nint phPC);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern void ClosePseudoConsole(nint hPC);
+        [LibraryImport("kernel32.dll", EntryPoint = "ResizePseudoConsole", SetLastError = true)]
+        private static partial int ResizePseudoConsole(nint hPC, COORD size);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool InitializeProcThreadAttributeList(nint lpAttributeList, int dwAttributeCount, int dwFlags, ref nint lpSize);
+        [LibraryImport("kernel32.dll", EntryPoint = "ClosePseudoConsole", SetLastError = true)]
+        private static partial void ClosePseudoConsole(nint hPC);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool UpdateProcThreadAttribute(nint lpAttributeList, uint dwFlags, nint attribute, nint lpValue, nint cbSize, nint lpPreviousValue, nint lpReturnSize);
+        [LibraryImport("kernel32.dll", EntryPoint = "InitializeProcThreadAttributeList", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool InitializeProcThreadAttributeList(nint lpAttributeList, int dwAttributeCount, int dwFlags, ref nint lpSize);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern void DeleteProcThreadAttributeList(nint lpAttributeList);
+        [LibraryImport("kernel32.dll", EntryPoint = "UpdateProcThreadAttribute", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool UpdateProcThreadAttribute(nint lpAttributeList, uint dwFlags, nint attribute, nint lpValue, nint cbSize, nint lpPreviousValue, nint lpReturnSize);
 
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool CreateProcessW(
+        [LibraryImport("kernel32.dll", EntryPoint = "DeleteProcThreadAttributeList", SetLastError = true)]
+        private static partial void DeleteProcThreadAttributeList(nint lpAttributeList);
+
+        [LibraryImport("kernel32.dll", EntryPoint = "CreateProcessW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static unsafe partial bool CreateProcessW(
             string? lpApplicationName,
-            string lpCommandLine,
+            char* lpCommandLine,
             nint lpProcessAttributes,
             nint lpThreadAttributes,
-            bool bInheritHandles,
+            [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
             uint dwCreationFlags,
             nint lpEnvironment,
             string? lpCurrentDirectory,
-            ref STARTUPINFOEX lpStartupInfo,
+            in STARTUPINFOEX lpStartupInfo,
             out PROCESS_INFORMATION lpProcessInformation);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
+        [LibraryImport("kernel32.dll", EntryPoint = "WaitForSingleObject", SetLastError = true)]
+        private static partial uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
+        [LibraryImport("kernel32.dll", EntryPoint = "GetExitCodeProcess", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool TerminateProcess(nint hProcess, uint uExitCode);
+        [LibraryImport("kernel32.dll", EntryPoint = "TerminateProcess", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool TerminateProcess(nint hProcess, uint uExitCode);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CloseHandle(nint hObject);
+        [LibraryImport("kernel32.dll", EntryPoint = "CloseHandle", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool CloseHandle(nint hObject);
     }
 }

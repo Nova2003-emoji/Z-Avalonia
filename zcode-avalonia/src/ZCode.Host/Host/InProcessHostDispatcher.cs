@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Text.Json;
 using ZCode.Domain.Rpc;
@@ -74,6 +75,8 @@ public sealed class InProcessHostDispatcher
     ];
 
     private readonly Dictionary<string, HostRpcHandler> _handlers = new(StringComparer.Ordinal);
+    private readonly Lock _handlersGate = new();
+    private FrozenDictionary<string, HostRpcHandler>? _frozenHandlers;
     private readonly IHostEventSink _events;
     private readonly Stopwatch _uptime = Stopwatch.StartNew();
     private int _shutdownRequested;
@@ -92,7 +95,37 @@ public sealed class InProcessHostDispatcher
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(method);
         ArgumentNullException.ThrowIfNull(handler);
-        _handlers[method] = handler;
+        lock (_handlersGate)
+        {
+            _handlers[method] = handler;
+            // Invalidate the frozen snapshot so the next dispatch rebuilds it.
+            Volatile.Write(ref _frozenHandlers, null);
+        }
+    }
+
+    /// <summary>
+    /// Immutable dispatch snapshot. Built lazily on first dispatch (and rebuilt after any
+    /// <see cref="Register"/>) so steady-state routing is a single <see cref="FrozenDictionary{TKey,TValue}"/>
+    /// lookup rather than a locked dictionary probe.
+    /// </summary>
+    private FrozenDictionary<string, HostRpcHandler> FrozenHandlers
+    {
+        get
+        {
+            var frozen = Volatile.Read(ref _frozenHandlers);
+            if (frozen is not null) return frozen;
+            lock (_handlersGate)
+            {
+                frozen = _frozenHandlers;
+                if (frozen is null)
+                {
+                    frozen = _handlers.ToFrozenDictionary(StringComparer.Ordinal);
+                    Volatile.Write(ref _frozenHandlers, frozen);
+                }
+            }
+
+            return frozen;
+        }
     }
 
     public static bool TryPeekMethodAndSessionId(ReadOnlySpan<byte> frame, out string method, out string? sessionId)
@@ -228,7 +261,7 @@ public sealed class InProcessHostDispatcher
                 parameters = paramsElem;
             }
 
-            if (!_handlers.TryGetValue(rawMethod, out var handler))
+            if (!FrozenHandlers.TryGetValue(rawMethod, out var handler))
             {
                 return hasId
                     ? WriteErrorFrame(id, HostRpcException.MethodNotFound(rawMethod).ToRpcError())

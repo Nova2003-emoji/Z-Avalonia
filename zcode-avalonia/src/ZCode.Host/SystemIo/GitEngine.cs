@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -106,10 +108,10 @@ public sealed class GitEngine
         "GIT_WORK_TREE",
     ];
 
-    private static readonly HashSet<string> ConventionalTypes = new(StringComparer.Ordinal)
+    private static readonly FrozenSet<string> ConventionalTypes = new[]
     {
         "feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert",
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     private string? _cachedGitBinary;
     private bool? _supportsEndOfOptions;
@@ -297,7 +299,7 @@ public sealed class GitEngine
         CancellationToken ct)
     {
         var ms = new MemoryStream();
-        var buf = new byte[16384];
+        var buf = ArrayPool<byte>.Shared.Rent(16384);
         bool truncated = false;
         long total = 0;
 
@@ -336,6 +338,10 @@ public sealed class GitEngine
         catch
         {
             // Process killed on overflow or stream closed
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buf);
         }
 
         return (ms.ToArray(), truncated);
@@ -737,19 +743,34 @@ public sealed class GitEngine
             throw GitFailed(string.IsNullOrWhiteSpace(res.Stderr) ? "git for-each-ref failed" : res.Stderr.Trim());
 
         var branches = new List<GitBranchInfo>();
-        var text = Encoding.UTF8.GetString(res.Stdout);
-        foreach (var rawLine in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        // Format: refname:short NUL upstream:short NUL objectname NUL committerdate:unix, one per line.
+        var text = Encoding.UTF8.GetString(res.Stdout).AsSpan();
+        foreach (var rawLine in text.Split('\n'))
         {
-            var line = rawLine.TrimEnd('\r');
-            var parts = line.Split('\0');
-            if (parts.Length < 1 || string.IsNullOrEmpty(parts[0]))
+            var line = text[rawLine].TrimEnd('\r');
+            var n1 = line.IndexOf('\0');
+            if (n1 < 0 || n1 == 0)
                 continue;
-            var name = parts[0];
-            var upstream = parts.Length > 1 && !string.IsNullOrEmpty(parts[1]) ? parts[1] : null;
-            var hash = parts.Length > 2 && !string.IsNullOrEmpty(parts[2]) ? parts[2] : null;
+            var name = line[..n1].ToString();
+            var rest = line[(n1 + 1)..];
+            var n2 = rest.IndexOf('\0');
+            var upstreamField = n2 < 0 ? rest : rest[..n2];
+            var upstream = upstreamField.IsEmpty ? null : upstreamField.ToString();
+            string? hash = null;
             long? tsMs = null;
-            if (parts.Length > 3 && long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long unixSecs))
-                tsMs = unixSecs * 1000L;
+            if (n2 >= 0)
+            {
+                var afterUpstream = rest[(n2 + 1)..];
+                var n3 = afterUpstream.IndexOf('\0');
+                var hashField = n3 < 0 ? afterUpstream : afterUpstream[..n3];
+                if (!hashField.IsEmpty)
+                    hash = hashField.ToString();
+                if (n3 >= 0 &&
+                    long.TryParse(afterUpstream[(n3 + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out long unixSecs))
+                {
+                    tsMs = unixSecs * 1000L;
+                }
+            }
 
             bool isCurrent = status.HeadRefType == "branch" && string.Equals(status.BranchName, name, StringComparison.Ordinal);
             branches.Add(new GitBranchInfo(name, isCurrent, upstream, hash, tsMs));
@@ -944,33 +965,33 @@ public sealed class GitEngine
             throw GitFailed(lsRes.Stderr.Trim());
 
         var stagedEntries = new List<(string Mode, string Hash, string Path)>();
-        foreach (var rec in SplitNull(lsRes.Stdout))
+        for (int recordOffset = 0; TryNextNullRecord(lsRes.Stdout, ref recordOffset, out var span); )
         {
-            if (string.IsNullOrEmpty(rec))
+            if (span.IsEmpty)
                 continue;
-            int tabIdx = rec.IndexOf('\t');
+            int tabIdx = span.IndexOf((byte)'\t');
             if (tabIdx <= 0)
                 continue;
-            var meta = rec[..tabIdx].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var filePath = rec[(tabIdx + 1)..];
-            if (meta.Length < 3)
+            // "<mode> <object> <stage>\t<path>"
+            if (!TryParseStagedMeta(span[..tabIdx], out var mode, out var hash, out var stage))
                 continue;
-            if (meta[2] != "0")
+            var filePath = Encoding.UTF8.GetString(span[(tabIdx + 1)..]);
+            if (!stage.SequenceEqual("0"u8))
                 throw GitFailed($"Cannot commit conflicted file: {filePath}");
-            stagedEntries.Add((meta[0], meta[1], filePath));
+            stagedEntries.Add((mode, hash, filePath));
         }
 
-        // Also inspect porcelain v2 to capture rename originals for cleanup
-        List<string> stArgs = ["status", "--porcelain=v2", "-z", "--"];
-        stArgs.AddRange(repoRels);
-        var stRes = await RunGitAsync(repo.RepoRoot, stArgs, DefaultTimeoutMs, 4 * 1024 * 1024, null, ct).ConfigureAwait(false);
+        // Also inspect full porcelain v2 (without pathspec filtering, which suppresses git rename
+        // pairing when only the destination path is passed) to capture rename originals for cleanup.
+        var stRes = await RunGitAsync(repo.RepoRoot, ["status", "--porcelain=v2", "-z"], DefaultTimeoutMs, 4 * 1024 * 1024, null, ct).ConfigureAwait(false);
+        var repoRelSet = new HashSet<string>(repoRels, StringComparer.Ordinal);
         var cleanupPaths = new HashSet<string>(repoRels, StringComparer.Ordinal);
         if (stRes.ExitCode == 0)
         {
             var parsed = ParsePorcelainV2(stRes.Stdout);
             foreach (var e in parsed.Entries)
             {
-                if (!string.IsNullOrEmpty(e.OrigPath))
+                if (repoRelSet.Contains(e.RepoRelativePath) && !string.IsNullOrEmpty(e.OrigPath))
                     cleanupPaths.Add(e.OrigPath);
             }
         }
@@ -1214,107 +1235,198 @@ public sealed class GitEngine
         long behind = 0;
         var entries = new List<PorcelainEntry>();
 
-        var records = SplitNull(stdout);
-        for (int i = 0; i < records.Count; i++)
+        // NUL-delimited records; rename entries ("2 ...") carry the original path as the next record.
+        for (int offset = 0; TryNextNullRecord(stdout, ref offset, out var record); )
         {
-            var rec = records[i];
-            if (string.IsNullOrEmpty(rec))
+            if (record.IsEmpty)
                 continue;
 
-            if (rec.StartsWith("# branch.head ", StringComparison.Ordinal))
+            if (record.StartsWith("# branch.head "u8))
             {
-                var head = rec["# branch.head ".Length..].Trim();
-                if (head == "(detached)")
+                var head = TrimUtf8(record["# branch.head "u8.Length..]);
+                if (head.SequenceEqual("(detached)"u8))
                 {
                     branchName = null;
                     headRefType = "detached";
                 }
                 else
                 {
-                    branchName = head;
+                    branchName = Encoding.UTF8.GetString(head);
                     headRefType = "branch";
                 }
             }
-            else if (rec.StartsWith("# branch.upstream ", StringComparison.Ordinal))
+            else if (record.StartsWith("# branch.upstream "u8))
             {
-                tracking = rec["# branch.upstream ".Length..].Trim();
+                tracking = Encoding.UTF8.GetString(TrimUtf8(record["# branch.upstream "u8.Length..]));
             }
-            else if (rec.StartsWith("# branch.ab ", StringComparison.Ordinal))
+            else if (record.StartsWith("# branch.ab "u8))
             {
-                var parts = rec["# branch.ab ".Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 2)
+                // "# branch.ab +<ahead> -<behind>" (whitespace separated).
+                var fields = TrimUtf8(record["# branch.ab "u8.Length..]);
+                for (int field = 0; field < 2 && !fields.IsEmpty; field++)
                 {
-                    long.TryParse(parts[0].TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out ahead);
-                    long.TryParse(parts[1].TrimStart('-'), NumberStyles.Integer, CultureInfo.InvariantCulture, out behind);
+                    int end = fields.IndexOfAny((byte)' ', (byte)'\t');
+                    var token = end < 0 ? fields : fields[..end];
+                    if (!token.IsEmpty)
+                    {
+                        if (field == 0)
+                            long.TryParse(token.TrimStart((byte)'+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out ahead);
+                        else
+                            long.TryParse(token.TrimStart((byte)'-'), NumberStyles.Integer, CultureInfo.InvariantCulture, out behind);
+                    }
+
+                    fields = end < 0 ? default : TrimUtf8(fields[(end + 1)..]);
                 }
             }
-            else if (rec.StartsWith("? ", StringComparison.Ordinal))
+            else if (record.StartsWith("? "u8))
             {
-                var path = rec[2..];
+                var path = Encoding.UTF8.GetString(record[2..]);
                 entries.Add(new PorcelainEntry(path, "", "?", IsUntracked: true, IsConflicted: false, OrigPath: null));
             }
-            else if (rec.StartsWith("1 ", StringComparison.Ordinal))
+            else if (record.StartsWith("1 "u8))
             {
                 // 1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>
-                var parts = rec.Split(' ', 9);
-                if (parts.Length == 9 && parts[1].Length == 2)
-                {
-                    entries.Add(new PorcelainEntry(parts[8], parts[1][0].ToString(), parts[1][1].ToString(), false, false, null));
-                }
+                if (TryParseEntryRecord(record, 8, out var entry))
+                    entries.Add(entry);
             }
-            else if (rec.StartsWith("2 ", StringComparison.Ordinal))
+            else if (record.StartsWith("2 "u8))
             {
-                // 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path>\0<origPath>
-                var parts = rec.Split(' ', 10);
-                string? orig = (i + 1 < records.Count) ? records[++i] : null;
-                if (parts.Length == 10 && parts[1].Length == 2)
-                {
-                    entries.Add(new PorcelainEntry(parts[9], parts[1][0].ToString(), parts[1][1].ToString(), false, false, orig));
-                }
+                // 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path> NUL <origPath>
+                // Always consume the paired NUL-delimited <origPath> record so the stream stays aligned.
+                string? origPath = TryNextNullRecord(stdout, ref offset, out var origSpan)
+                    ? Encoding.UTF8.GetString(origSpan)
+                    : null;
+                if (TryParseEntryRecord(record, 9, out var entry))
+                    entries.Add(entry with { OrigPath = origPath });
             }
-            else if (rec.StartsWith("u ", StringComparison.Ordinal))
+            else if (record.StartsWith("u "u8))
             {
                 // u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
-                var parts = rec.Split(' ', 11);
-                if (parts.Length == 11 && parts[1].Length == 2)
-                {
-                    entries.Add(new PorcelainEntry(parts[10], parts[1][0].ToString(), parts[1][1].ToString(), false, true, null));
-                }
+                if (TryParseEntryRecord(record, 10, out var entry))
+                    entries.Add(entry with { IsConflicted = true });
             }
         }
 
         return new PorcelainResult(branchName, tracking, headRefType, ahead, behind, entries);
     }
 
+    /// <summary>
+    /// Parses a <c>1</c>/<c>2</c>/<c>u</c> porcelain v2 record: single-space delimited, the XY field
+    /// must be exactly two ASCII status bytes and <paramref name="pathFieldIndex"/> is the path.
+    /// </summary>
+    private static bool TryParseEntryRecord(ReadOnlySpan<byte> record, int pathFieldIndex, out PorcelainEntry entry)
+    {
+        entry = null!;
+        int field = 0;
+        int start = 0;
+        ReadOnlySpan<byte> xy = default;
+        for (int i = 0; i <= record.Length; i++)
+        {
+            if (field == pathFieldIndex)
+            {
+                if (xy.IsEmpty || start >= record.Length)
+                    return false;
+                // Remainder of the NUL-terminated record is the path (may contain spaces).
+                entry = new PorcelainEntry(
+                    Encoding.UTF8.GetString(record[start..]),
+                    ((char)xy[0]).ToString(),
+                    ((char)xy[1]).ToString(),
+                    IsUntracked: false,
+                    IsConflicted: false,
+                    OrigPath: null);
+                return true;
+            }
+
+            if (i == record.Length || record[i] == (byte)' ')
+            {
+                var segment = record[start..i];
+                if (field == 1)
+                {
+                    if (segment.Length != 2)
+                        return false;
+                    xy = segment;
+                }
+
+                field++;
+                start = i + 1;
+            }
+        }
+
+        return false;
+    }
+
+    private static ReadOnlySpan<byte> TrimUtf8(ReadOnlySpan<byte> value) =>
+        value.Trim(" \t\r\n\f\v"u8);
+
+    /// <summary>
+    /// Parses the <c>&lt;mode&gt; &lt;object&gt; &lt;stage&gt;</c> prefix of a <c>git ls-files --stage</c>
+    /// record (zero allocation).
+    /// </summary>
+    private static bool TryParseStagedMeta(ReadOnlySpan<byte> value, out string mode, out string hash, out ReadOnlySpan<byte> stage)
+    {
+        mode = hash = string.Empty;
+        stage = default;
+        for (int field = 0; field < 3; field++)
+        {
+            value = value.TrimStart((byte)' ');
+            int end = value.IndexOf((byte)' ');
+            var segment = end < 0 ? value : value[..end];
+            if (segment.IsEmpty)
+                return false;
+
+            if (field == 0)
+                mode = Encoding.UTF8.GetString(segment);
+            else if (field == 1)
+                hash = Encoding.UTF8.GetString(segment);
+            else
+                stage = segment;
+
+            value = end < 0 ? default : value[(end + 1)..];
+        }
+
+        return true;
+    }
+
     private static Dictionary<string, (long Added, long Removed)> ParseNumstat(byte[] stdout)
     {
         var map = new Dictionary<string, (long Added, long Removed)>(StringComparer.Ordinal);
-        var records = SplitNull(stdout);
-        for (int i = 0; i < records.Count; i++)
+        int offset = 0;
+        while (TryNextNullRecord(stdout, ref offset, out var record))
         {
-            var rec = records[i];
-            if (string.IsNullOrEmpty(rec))
-                continue;
-            var parts = rec.Split('\t');
-            if (parts.Length < 3)
+            if (record.IsEmpty)
                 continue;
 
-            long added = parts[0] == "-" ? 0 : long.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var a) ? a : 0;
-            long removed = parts[1] == "-" ? 0 : long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var r) ? r : 0;
-            string path = parts[2];
+            // "<added>\t<removed>\t<path>"; a rename record has an empty path and the next two
+            // NUL records carry oldPath, newPath.
+            int t1 = record.IndexOf((byte)'\t');
+            if (t1 < 0)
+                continue;
+            var addedField = record[..t1];
+            var rest = record[(t1 + 1)..];
+            int t2 = rest.IndexOf((byte)'\t');
+            if (t2 < 0)
+                continue;
+            var removedField = rest[..t2];
+            var pathBytes = rest[(t2 + 1)..];
 
-            if (string.IsNullOrEmpty(path))
+            long added = addedField.SequenceEqual("-"u8)
+                ? 0
+                : long.TryParse(addedField, NumberStyles.Integer, CultureInfo.InvariantCulture, out var a) ? a : 0;
+            long removed = removedField.SequenceEqual("-"u8)
+                ? 0
+                : long.TryParse(removedField, NumberStyles.Integer, CultureInfo.InvariantCulture, out var r) ? r : 0;
+
+            string path;
+            if (pathBytes.IsEmpty)
             {
                 // Rename record: next 2 NUL records are oldPath, newPath
-                if (i + 2 < records.Count)
-                {
-                    i += 2;
-                    path = records[i];
-                }
-                else
-                {
+                if (!TryNextNullRecord(stdout, ref offset, out _) || !TryNextNullRecord(stdout, ref offset, out var newPathBytes))
                     break;
-                }
+                path = Encoding.UTF8.GetString(newPathBytes);
+            }
+            else
+            {
+                path = Encoding.UTF8.GetString(pathBytes);
             }
 
             if (!string.IsNullOrEmpty(path))
@@ -1324,21 +1436,37 @@ public sealed class GitEngine
         return map;
     }
 
-    private static List<string> SplitNull(byte[] data)
+    /// <summary>
+    /// Zero-allocation <c>-z</c> record iteration: returns one UTF-8 span per NUL-terminated record
+    /// (a trailing record without a terminator is still yielded).
+    /// </summary>
+    private static bool TryNextNullRecord(ReadOnlySpan<byte> data, ref int offset, out ReadOnlySpan<byte> record)
     {
-        var result = new List<string>();
-        int start = 0;
-        for (int i = 0; i < data.Length; i++)
+        if (offset > data.Length)
         {
-            if (data[i] == 0)
-            {
-                result.Add(Encoding.UTF8.GetString(data, start, i - start));
-                start = i + 1;
-            }
+            record = default;
+            return false;
         }
-        if (start < data.Length)
-            result.Add(Encoding.UTF8.GetString(data, start, data.Length - start));
-        return result;
+
+        var rest = data[offset..];
+        int nul = rest.IndexOf((byte)0);
+        if (nul >= 0)
+        {
+            record = rest[..nul];
+            offset += nul + 1;
+            return true;
+        }
+
+        if (rest.IsEmpty)
+        {
+            offset = data.Length + 1;
+            record = default;
+            return false;
+        }
+
+        record = rest;
+        offset = data.Length + 1;
+        return true;
     }
 
     private static string InferKind(string statusChar) => statusChar switch

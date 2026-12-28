@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
@@ -12,16 +13,16 @@ public sealed class ProjectIconStore
 {
     public const int MaxIconChars = 8;
 
-    public static readonly HashSet<string> BuiltInIcons = new(StringComparer.Ordinal)
+    public static readonly FrozenSet<string> BuiltInIcons = new[]
     {
         "folder", "code", "star", "bolt", "terminal", "robot", "book", "bug",
         "chart", "rocket", "heart", "flag", "flask", "cloud", "database",
         "gamepad", "music", "palette", "shield", "wrench", "globe", "layers",
         "branch", "tag", "pin",
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     private readonly ZCodePaths _paths;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     public ProjectIconStore(ZCodePaths paths)
     {

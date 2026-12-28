@@ -104,7 +104,7 @@ public sealed class RpcSessionService : ISessionService, IDisposable
     private readonly IDisposable _frameSubscription;
     private readonly IDisposable _titleSubscription;
     private readonly IDisposable _indexSubscription;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _logEpochs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _subscribed = new(StringComparer.Ordinal);
     private readonly Dictionary<(string SessionId, long RowId), string> _rowParts = new();

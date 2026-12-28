@@ -21,7 +21,7 @@ public sealed class RemoteSshService : IAsyncDisposable
 {
     private readonly ZCodePaths _paths;
     private readonly IHostEventSink _events;
-    private readonly object _stateGate = new();
+    private readonly Lock _stateGate = new();
     private readonly ConcurrentDictionary<string, ActiveTunnel> _tunnels = new(StringComparer.Ordinal);
     private JsonObject _state;
     private int _disposed;

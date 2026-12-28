@@ -80,7 +80,7 @@ public sealed class AutonomousPermissionGate : IPermissionAutoGate, IDisposable
     private readonly IDecisionModelClient _client;
     private readonly bool _ownsClient;
     private readonly Func<string, PermissionGateContext> _contextProvider;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, int> _consecutiveDenies = new(StringComparer.Ordinal);
     private readonly Queue<DecisionAuditEntry> _auditTrail = new();
 

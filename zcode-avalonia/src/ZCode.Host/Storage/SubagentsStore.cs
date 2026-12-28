@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,11 +15,11 @@ namespace ZCode.Host.Storage;
 /// </summary>
 public sealed class SubagentsStore
 {
-    private static readonly HashSet<string> BuiltInNames = new(StringComparer.Ordinal)
+    private static readonly FrozenSet<string> BuiltInNames = new[]
     {
         "general-purpose",
         "Explore",
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     private readonly ZCodePaths _paths;
 

@@ -3,9 +3,11 @@
     <RootNamespace>ZCode.ViewModels</RootNamespace>
     <AssemblyName>ZCode.ViewModels</AssemblyName>
     <IsTrimmable>true</IsTrimmable>
+    <!-- Required by the source-generated [LibraryImport] P/Invoke marshalling (NativeAOT). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />

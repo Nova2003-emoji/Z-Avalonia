@@ -51,7 +51,7 @@ public sealed class OAuthClient
 
     private readonly CredentialStore _store;
     private readonly HttpClient _http;
-    private readonly object _flowGate = new();
+    private readonly Lock _flowGate = new();
     private PendingFlow? _pending;
 
     public OAuthClient(CredentialStore store, HttpClient? httpClient = null)

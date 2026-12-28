@@ -642,7 +642,7 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
         if (first.StartsWith("$ ", StringComparison.Ordinal)) first = first[2..];
         if (name is "Read" or "View" or "Open" or "Glob" or "List" or "LS")
         {
-            var fileCount = Regex.Match(text, @"(\d+)\s+files?", RegexOptions.IgnoreCase);
+            var fileCount = FileCountPattern().Match(text);
             if (fileCount.Success) first = $"{fileCount.Groups[1].Value} 个文件";
             else if (CountPathLines(text) > 1) first = $"{CountPathLines(text)} 个文件";
         }
@@ -722,13 +722,16 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
         var index = text.IndexOf('\n');
         return (index < 0 ? text : text[..index]).Trim();
     }
+
+    [GeneratedRegex(@"(\d+)\s+files?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FileCountPattern();
 }
 
 /// <summary>
 /// Splits the agent's leading `&gt; 🧠 Thinking · 7s` blockquote from the answer body so the shell can
 /// render it as a collapsed reasoning capsule.
 /// </summary>
-public static class ThinkingParser
+public static partial class ThinkingParser
 {
     public sealed record Result(bool HasThinking, string Thinking, string Body, string DurationLabel);
 
@@ -796,23 +799,25 @@ public static class ThinkingParser
 
     private static string ExtractDuration(string header)
     {
-        var match = Regex.Match(header, @"(\d+(?:\.\d+)?)\s*(ms|s|秒)");
+        var match = DurationPattern().Match(header);
         if (!match.Success) return string.Empty;
         var unit = match.Groups[2].Value;
         return unit == "ms" ? $"{match.Groups[1].Value}ms" : $"{match.Groups[1].Value}s";
     }
+
+    [GeneratedRegex(@"(\d+(?:\.\d+)?)\s*(ms|s|秒)", RegexOptions.CultureInvariant)]
+    internal static partial Regex DurationPattern();
 }
 
 /// <summary>Parses the compaction divider numbers (`before → after · duration`).</summary>
-public static class CompactionParser
+public static partial class CompactionParser
 {
     public sealed record Result(string Before, string After, string Duration);
 
     public static (string Before, string After, string Duration) Parse(string text)
     {
-        var arrow = Regex.Match(text,
-            @"([\d.,]+\s*[kKmM千]?)\s*(?:→|->|=>|至)\s*([\d.,]+\s*[kKmM千]?)");
-        var duration = Regex.Match(text, @"(\d+(?:\.\d+)?)\s*(ms|s|秒)");
+        var arrow = ArrowPattern().Match(text);
+        var duration = ThinkingParser.DurationPattern().Match(text);
         var durationLabel = duration.Success
             ? duration.Groups[2].Value == "ms"
                 ? $"{duration.Groups[1].Value}ms"
@@ -822,6 +827,9 @@ public static class CompactionParser
             ? (Compact(arrow.Groups[1].Value), Compact(arrow.Groups[2].Value), durationLabel)
             : (string.Empty, string.Empty, durationLabel);
     }
+
+    [GeneratedRegex(@"([\d.,]+\s*[kKmM千]?)\s*(?:→|->|=>|至)\s*([\d.,]+\s*[kKmM千]?)", RegexOptions.CultureInvariant)]
+    private static partial Regex ArrowPattern();
 
     private static string Compact(string value) =>
         value.Replace(" ", string.Empty, StringComparison.Ordinal)

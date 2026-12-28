@@ -10,11 +10,11 @@
     <AvaloniaResource Include="Themes\**" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.2" />
-    <PackageReference Include="TKCode.Arc" Version="1.3.4" />
-    <PackageReference Include="TKCode.Arc.StreamMark" Version="1.3.4" />
-    <PackageReference Include="TKCode.Arc.Markdown" Version="1.3.4" />
-    <PackageReference Include="TKCode.Arc.Highlighting" Version="1.3.4" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="TKCode.Arc" />
+    <PackageReference Include="TKCode.Arc.StreamMark" />
+    <PackageReference Include="TKCode.Arc.Markdown" />
+    <PackageReference Include="TKCode.Arc.Highlighting" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />

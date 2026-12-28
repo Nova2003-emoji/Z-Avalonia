@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace ZCode.Host.Agent;
@@ -9,7 +10,7 @@ namespace ZCode.Host.Agent;
 /// (Windows Job Object with <c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c>; Unix process-tree kill),
 /// plus cross-platform process RSS / private memory / thread sampling for <c>host.metrics</c>.
 /// </summary>
-public sealed class ProcessTreeGuard : IDisposable
+public sealed partial class ProcessTreeGuard : IDisposable
 {
     private nint _jobHandle;
     private int _disposed;
@@ -27,24 +28,16 @@ public sealed class ProcessTreeGuard : IDisposable
 
             var info = new NativeMethods.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
             info.BasicLimitInformation.LimitFlags = NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            int length = Marshal.SizeOf<NativeMethods.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
-            nint infoPtr = Marshal.AllocHGlobal(length);
-            try
+            // The struct is fully blittable, so it can be passed by read-only reference; the
+            // source-generated stub takes the address of the caller's (shadow) copy.
+            if (!NativeMethods.SetInformationJobObject(
+                    job,
+                    NativeMethods.JobObjectExtendedLimitInformation,
+                    in info,
+                    (uint)Unsafe.SizeOf<NativeMethods.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()))
             {
-                Marshal.StructureToPtr(info, infoPtr, false);
-                if (!NativeMethods.SetInformationJobObject(
-                        job,
-                        NativeMethods.JobObjectExtendedLimitInformation,
-                        infoPtr,
-                        (uint)length))
-                {
-                    NativeMethods.CloseHandle(job);
-                    return null;
-                }
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(infoPtr);
+                NativeMethods.CloseHandle(job);
+                return null;
             }
 
             if (!NativeMethods.AssignProcessToJobObject(job, process.Handle))
@@ -190,13 +183,18 @@ public sealed class ProcessTreeGuard : IDisposable
         return end > 0 && long.TryParse(span[..end], NumberStyles.Integer, CultureInfo.InvariantCulture, out kb);
     }
 
-    private static class NativeMethods
+    /// <summary>
+    /// Win32 Job Object bindings. Layout of every struct matches the native headers exactly
+    /// (<c>JOBOBJECT_EXTENDED_LIMIT_INFORMATION</c> is 144 bytes on 64-bit) and is regression-tested
+    /// by <c>Win32InteropLayoutTests</c>.
+    /// </summary>
+    internal static partial class NativeMethods
     {
         public const int JobObjectExtendedLimitInformation = 9;
         public const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
 
         [StructLayout(LayoutKind.Sequential)]
-        public struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+        internal struct JOBOBJECT_BASIC_LIMIT_INFORMATION
         {
             public long PerProcessUserTimeLimit;
             public long PerJobUserTimeLimit;
@@ -210,7 +208,7 @@ public sealed class ProcessTreeGuard : IDisposable
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public struct IO_COUNTERS
+        internal struct IO_COUNTERS
         {
             public ulong ReadOperationCount;
             public ulong WriteOperationCount;
@@ -221,7 +219,7 @@ public sealed class ProcessTreeGuard : IDisposable
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        internal struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
         {
             public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
             public IO_COUNTERS IoInfo;
@@ -231,23 +229,23 @@ public sealed class ProcessTreeGuard : IDisposable
             public nuint PeakJobMemoryUsed;
         }
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern nint CreateJobObjectW(nint lpJobAttributes, string? lpName);
+        [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        internal static partial nint CreateJobObjectW(nint lpJobAttributes, string? lpName);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool SetInformationJobObject(
+        internal static partial bool SetInformationJobObject(
             nint hJob,
             int jobObjectInfoClass,
-            nint lpJobObjectInfo,
+            in JOBOBJECT_EXTENDED_LIMIT_INFORMATION lpJobObjectInfo,
             uint cbJobObjectInfoLength);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool AssignProcessToJobObject(nint hJob, nint hProcess);
+        internal static partial bool AssignProcessToJobObject(nint hJob, nint hProcess);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool CloseHandle(nint hObject);
+        internal static partial bool CloseHandle(nint hObject);
     }
 }

@@ -47,7 +47,7 @@ public sealed class V4ProtocolTranslator
     private readonly AgentSupervisor _supervisor;
     private readonly IHostEventSink _events;
     private readonly NotificationHandlers _notifications;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     private readonly Dictionary<string, SubscriptionRecord> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonObject> _sessionModels = new(StringComparer.Ordinal);
