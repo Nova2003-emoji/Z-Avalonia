@@ -63,9 +63,16 @@ public sealed class ProtocolReplayTests
         Assert.Equal("e2e-mock/mock-model", state.Model);
 
         // Deltas: v4 ops are adapted to part-level events the ViewModel understands.
+        // TurnStart/TurnEnd come from the later `state.updated` frame, and the final text row is
+        // emitted by the same trailing frame. Waiting only for the part count let slower runners
+        // snapshot before the turn boundary arrived (Windows CI failed on the TurnEnd Contains).
         await WaitUntilAsync(() =>
         {
-            lock (deltas) return deltas.Count(d => d.Kind == TranscriptDeltaKind.PartDelta) >= 3;
+            lock (deltas)
+            {
+                return deltas.Count(d => d.Kind == TranscriptDeltaKind.PartDelta) >= 3
+                       && deltas.Any(d => d.Kind == TranscriptDeltaKind.TurnEnd);
+            }
         }, TimeSpan.FromSeconds(5));
 
         TranscriptDelta[] deltaSnapshot;
@@ -75,6 +82,11 @@ public sealed class ProtocolReplayTests
         Assert.Contains(deltaSnapshot, d => d.Kind == TranscriptDeltaKind.TurnStart);
         Assert.Contains(deltaSnapshot, d => d.Kind == TranscriptDeltaKind.TurnEnd);
         Assert.All(deltaSnapshot, d => Assert.Equal("sess_x", d.SessionId));
+
+        await WaitUntilAsync(() =>
+        {
+            lock (rows) return rows.Any(r => r.Kind == "text" && r.IsFinal);
+        }, TimeSpan.FromSeconds(5));
 
         TranscriptRow[] rowSnapshot;
         lock (rows) rowSnapshot = rows.ToArray();
