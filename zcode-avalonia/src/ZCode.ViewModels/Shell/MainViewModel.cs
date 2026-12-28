@@ -286,7 +286,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WorkspaceFeatureServices? workspace = null,
         SettingsFeatureServices? settings = null,
         IUiDispatcher? dispatcher = null,
-        IRpcLogger? logger = null)
+        IRpcLogger? logger = null,
+        string? layoutPath = null)
     {
         ArgumentNullException.ThrowIfNull(core);
         workspace ??= WorkspaceFeatureServices.Empty;
@@ -342,7 +343,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         _clientPlugins.PluginStateChanged += OnClientPluginStateChanged;
         ToolDetail = new ToolDetailViewModel();
-        Layout = new WorkbenchLayoutViewModel();
+        // Callers that must not touch the user's real profile (GUI tests) pass their own layout
+        // file; everything else keeps $ZCODE_HOME/avalonia-layout.json.
+        Layout = new WorkbenchLayoutViewModel(layoutPath);
         Layout.PropertyChanged += OnLayoutPropertyChanged;
         Layout.PinnedTasksChanged += OnPinnedTasksChanged;
         Tasks.ApplyPinnedIds(Layout.PinnedTaskIds);

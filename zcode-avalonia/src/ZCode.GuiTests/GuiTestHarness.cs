@@ -143,6 +143,10 @@ public sealed class GuiTestHarness : IAsyncDisposable
 
         var tempPluginDir = Path.Combine(Path.GetTempPath(), "zcode-gui-plugins-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempPluginDir);
+        // Each harness gets a private layout file: the production default is
+        // $ZCODE_HOME/avalonia-layout.json, so without this every GUI test would share (and rewrite)
+        // the developer's real layout, and parallel tests would race on the same file.
+        var tempLayoutPath = Path.Combine(tempPluginDir, "avalonia-layout.json");
         var clientPlugins = new ClientPluginRegistry(
             Path.Combine(tempPluginDir, "avalonia-plugins.json"),
             Path.Combine(tempPluginDir, "avalonia-plugins.secrets.json"));
@@ -180,7 +184,8 @@ public sealed class GuiTestHarness : IAsyncDisposable
                 WorkspacePreferences: workspacePrefs,
                 Telemetry: telemetry,
                 ClientPlugins: clientPlugins),
-            new AvaloniaUiDispatcher());
+            new AvaloniaUiDispatcher(),
+            layoutPath: tempLayoutPath);
 
         vm.Layout.ThemeModeChanged += ApplyThemeMode;
         ApplyThemeMode(vm.Layout.ThemeMode);
