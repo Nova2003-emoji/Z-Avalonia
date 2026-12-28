@@ -204,11 +204,33 @@ public sealed class ModelAndDeepLinkTests
         Assert.NotEmpty(main.Composer.Models);
 
         var target = main.Composer.Models.First(model => !model.Selected && model.Available);
-        main.Composer.SelectedModel = target;
 
-        await WaitUntilAsync(() => main.Session.Model.Contains(target.ModelId, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        Assert.Contains("模型已切换", main.StatusText);
+        // StatusText is a one-line "latest message" surface and the sidebar refresh scheduled by
+        // session.create can overwrite the switch notice right after it is written. Record the
+        // notifications instead of sampling the final value: the switch itself always raises one.
+        var sawSwitch = false;
+        void OnStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.StatusText)
+                && main.StatusText.Contains("模型已切换", StringComparison.Ordinal))
+            {
+                sawSwitch = true;
+            }
+        }
+
+        main.PropertyChanged += OnStatusChanged;
+        try
+        {
+            main.Composer.SelectedModel = target;
+
+            await WaitUntilAsync(() => main.Session.Model.Contains(target.ModelId, StringComparison.Ordinal),
+                TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => sawSwitch, TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            main.PropertyChanged -= OnStatusChanged;
+        }
     }
 
     [Fact]
