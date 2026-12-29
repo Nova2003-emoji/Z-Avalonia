@@ -17,6 +17,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private int _newModelResolveSeq;
     private bool _newModelContextEditedManually;
     private bool _newModelVisionEditedManually;
+    private bool _newModelCapabilitiesEditedManually;
     private bool _syncingNewModelSmartFields;
 
     [RelayCommand]
@@ -235,7 +236,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                         OnProviderModelRowEnabledToggled,
                         matchedSmartConfig: matchedSmart,
                         onEditModelIdChanged: OnEditModelRowIdChanged,
-                        configSource: fetched?.ConfigSource));
+                        configSource: fetched?.ConfigSource,
+                        displayName: fetched?.DisplayName,
+                        maxOutputTokens: fetched?.MaxOutputTokens,
+                        reasoningLevels: fetched?.ReasoningLevels,
+                        supportsPdf: matchedSmart && (fetched?.SupportsPdf ?? false),
+                        supportsAudio: matchedSmart && (fetched?.SupportsAudio ?? false),
+                        supportsVideo: matchedSmart && (fetched?.SupportsVideo ?? false),
+                        supportsToolCall: matchedSmart ? (fetched?.SupportsToolCall ?? true) : true,
+                        supportsJsonSchemaOutput: matchedSmart && (fetched?.SupportsJsonSchemaOutput ?? false),
+                        supportsNativeWebSearch: matchedSmart && (fetched?.SupportsNativeWebSearch ?? false),
+                        supportsMidConversationSystem: matchedSmart ? (fetched?.SupportsMidConversationSystem ?? true) : true));
                 }
             }
         }
@@ -271,8 +282,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static long? ParseContextWindowString(string? text)
-    {
+    private static long? ParseContextWindowString(string? text)    {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var s = text.Trim().ToUpperInvariant();
         if (s.EndsWith('M') && double.TryParse(s[..^1], out var m) && m > 0)
@@ -282,8 +292,68 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         return long.TryParse(s, out var v) && v > 0 ? v : null;
     }
 
-    private void SyncProviderModelCheckboxesFromText()
+    /// <summary>
+    /// Build the <c>provider.save</c> payload for one model row. Explicit capability edits are sent
+    /// as non-null values (partial patch); untouched fields stay null so hostd keeps the saved rule.
+    /// </summary>
+    private static ProviderModelInput BuildModelInput(
+        ProviderModelRowViewModel row,
+        long? contextWindow = null,
+        bool? supportsVisionFallback = null)
     {
+        var displayName = string.IsNullOrWhiteSpace(row.DisplayName) ? null : row.DisplayName.Trim();
+        return new ProviderModelInput
+        {
+            ModelId = row.ModelId,
+            ContextWindow = row.ContextWindow ?? contextWindow,
+            SupportsVision = supportsVisionFallback ?? row.SupportsVision,
+            Enabled = row.IsEnabled,
+            DisplayName = displayName,
+            MaxOutputTokens = row.MaxOutputTokens is > 0 ? row.MaxOutputTokens : null,
+            ReasoningLevels = row.ReasoningLevels is { Length: > 0 } ? row.ReasoningLevels : null,
+            SupportsPdf = row.SupportsPdf,
+            SupportsAudio = row.SupportsAudio,
+            SupportsVideo = row.SupportsVideo,
+            SupportsToolCall = row.SupportsToolCall,
+            SupportsJsonSchemaOutput = row.SupportsJsonSchemaOutput,
+            SupportsNativeWebSearch = row.SupportsNativeWebSearch,
+            SupportsMidConversationSystem = row.SupportsMidConversationSystem,
+        };
+    }
+
+    /// <summary>Clear the shared Add Model draft fields (Value semantics so nothing auto-resolves).</summary>
+    private void ResetNewModelDraft()
+    {
+        _syncingNewModelSmartFields = true;
+        try
+        {
+            Interlocked.Increment(ref _newModelResolveSeq);
+            NewModelId = string.Empty;
+            NewModelContextWindow = "200000";
+            NewModelSupportsVision = false;
+            NewModelDisplayName = string.Empty;
+            NewModelMaxOutputTokens = string.Empty;
+            NewModelReasoningLevelsText = string.Empty;
+            NewModelSupportsPdf = false;
+            NewModelSupportsAudio = false;
+            NewModelSupportsVideo = false;
+            NewModelSupportsToolCall = true;
+            NewModelSupportsJsonSchemaOutput = false;
+            NewModelSupportsNativeWebSearch = false;
+            NewModelSupportsMidConversationSystem = true;
+            IsNewModelSmartConfigMatched = false;
+            NewModelSmartConfigSource = null;
+            _newModelContextEditedManually = false;
+            _newModelVisionEditedManually = false;
+            _newModelCapabilitiesEditedManually = false;
+        }
+        finally
+        {
+            _syncingNewModelSmartFields = false;
+        }
+    }
+
+    private void SyncProviderModelCheckboxesFromText()    {
         var selected = new HashSet<string>(ParseModelIds(ProviderModelId), StringComparer.OrdinalIgnoreCase);
         _syncingProviderModels = true;
         try
@@ -406,12 +476,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             var models = await _auth.ListModelsAsync(_sessionId(), ct);
             Models.Clear();
             foreach (var model in models) Models.Add(model);
+            SyncAvailableModelChoices();
         }
         catch
         {
             // Best effort; provider list status already reports errors.
         }
         ModelsChanged?.Invoke();
+    }
+
+    /// <summary>Push the current model catalog into every friendly model dropdown.</summary>
+    private void SyncAvailableModelChoices()
+    {
+        Subagents.SyncAvailableModels(Models);
+        SettingsModelCatalogChanged?.Invoke(Models);
     }
 
     /// <summary>Reset the managed provider editor to create a brand-new provider (P1-1).</summary>
@@ -433,22 +511,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _fetchedModelMetadata.Clear();
         IsAddModelPanelOpen = false;
         IsFetchModelsPickerOpen = false;
-        _syncingNewModelSmartFields = true;
-        try
-        {
-            Interlocked.Increment(ref _newModelResolveSeq);
-            NewModelId = string.Empty;
-            NewModelContextWindow = "200000";
-            NewModelSupportsVision = false;
-            IsNewModelSmartConfigMatched = false;
-            NewModelSmartConfigSource = null;
-            _newModelContextEditedManually = false;
-            _newModelVisionEditedManually = false;
-        }
-        finally
-        {
-            _syncingNewModelSmartFields = false;
-        }
+        IsNewModelAdvancedOpen = false;
+        ResetNewModelDraft();
         _syncingSelectedProviderEnabled = true;
         SelectedProviderEnabled = true;
         _syncingSelectedProviderEnabled = false;
@@ -529,13 +593,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ProviderModelInput[] models;
         if (SelectedProviderModelRows.Count > 0)
         {
-            models = SelectedProviderModelRows.Select(r => new ProviderModelInput
-            {
-                ModelId = r.ModelId,
-                ContextWindow = r.ContextWindow ?? contextWindow,
-                SupportsVision = r.SupportsVision,
-                Enabled = r.IsEnabled,
-            }).ToArray();
+            models = SelectedProviderModelRows.Select(r => BuildModelInput(r, contextWindow)).ToArray();
         }
         else
         {
@@ -543,12 +601,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             models = modelIds.Select(id =>
             {
                 _fetchedModelMetadata.TryGetValue(id, out var fetched);
+                var matched = fetched?.MatchedSmartConfig == true;
                 return new ProviderModelInput
                 {
                     ModelId = id,
                     ContextWindow = fetched?.ContextWindow is > 0 ? fetched.ContextWindow : contextWindow,
                     SupportsVision = fetched?.SupportsVision,
                     Enabled = true,
+                    DisplayName = fetched?.DisplayName,
+                    MaxOutputTokens = fetched?.MaxOutputTokens,
+                    ReasoningLevels = fetched?.ReasoningLevels is { Length: > 0 } ? fetched.ReasoningLevels : null,
+                    SupportsPdf = matched ? fetched?.SupportsPdf : null,
+                    SupportsAudio = matched ? fetched?.SupportsAudio : null,
+                    SupportsVideo = matched ? fetched?.SupportsVideo : null,
+                    SupportsToolCall = matched ? fetched?.SupportsToolCall : null,
+                    SupportsJsonSchemaOutput = matched ? fetched?.SupportsJsonSchemaOutput : null,
+                    SupportsNativeWebSearch = matched ? fetched?.SupportsNativeWebSearch : null,
+                    SupportsMidConversationSystem = matched ? fetched?.SupportsMidConversationSystem : null,
                 };
             }).ToArray();
         }
@@ -720,10 +789,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (!IsAddModelPanelOpen)
         {
             Interlocked.Increment(ref _newModelResolveSeq);
+            IsNewModelAdvancedOpen = false;
             IsNewModelSmartConfigMatched = false;
             NewModelSmartConfigSource = null;
             _newModelContextEditedManually = false;
             _newModelVisionEditedManually = false;
+            _newModelCapabilitiesEditedManually = false;
         }
         else if (!string.IsNullOrWhiteSpace(NewModelId))
         {
@@ -741,6 +812,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             NewModelSmartConfigSource = null;
             _newModelContextEditedManually = false;
             _newModelVisionEditedManually = false;
+            _newModelCapabilitiesEditedManually = false;
             return;
         }
 
@@ -761,6 +833,34 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (!_syncingNewModelSmartFields && IsAddModelPanelOpen)
         {
             _newModelVisionEditedManually = true;
+        }
+    }
+
+    partial void OnNewModelDisplayNameChanged(string value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelMaxOutputTokensChanged(string value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelReasoningLevelsTextChanged(string value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsPdfChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsAudioChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsVideoChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsToolCallChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsJsonSchemaOutputChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsNativeWebSearchChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    partial void OnNewModelSupportsMidConversationSystemChanged(bool value) => MarkNewModelCapabilitiesEdited();
+
+    private void MarkNewModelCapabilitiesEdited()
+    {
+        if (!_syncingNewModelSmartFields && IsAddModelPanelOpen)
+        {
+            _newModelCapabilitiesEditedManually = true;
         }
     }
 
@@ -805,6 +905,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     if (!_newModelVisionEditedManually)
                     {
                         NewModelSupportsVision = res.SupportsVision;
+                    }
+                    if (!_newModelCapabilitiesEditedManually)
+                    {
+                        NewModelDisplayName = res.DisplayName ?? string.Empty;
+                        NewModelMaxOutputTokens = res.MaxOutputTokens is > 0
+                            ? res.MaxOutputTokens.Value.ToString()
+                            : string.Empty;
+                        NewModelReasoningLevelsText = ProviderModelRowViewModel.FormatReasoningLevelsText(res.ReasoningLevels);
+                        // A capability the catalog does not match starts from the conservative default.
+                        NewModelSupportsPdf = res.SupportsPdf;
+                        NewModelSupportsAudio = res.SupportsAudio;
+                        NewModelSupportsVideo = res.SupportsVideo;
+                        NewModelSupportsToolCall = res.SupportsToolCall;
+                        NewModelSupportsJsonSchemaOutput = res.SupportsJsonSchemaOutput;
+                        NewModelSupportsNativeWebSearch = res.SupportsNativeWebSearch;
+                        NewModelSupportsMidConversationSystem = res.SupportsMidConversationSystem;
                     }
                 }
                 finally
@@ -875,6 +991,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         var matchedSmart = IsNewModelSmartConfigMatched;
         var configSource = IsNewModelSmartConfigMatched ? NewModelSmartConfigSource : null;
         var supportsVision = NewModelSupportsVision;
+        var displayName = NewModelDisplayName?.Trim();
+        var maxOutputTokens = ParseContextWindowString(NewModelMaxOutputTokens);
+        var reasoningLevels = ProviderModelRowViewModel.ParseReasoningLevelsText(NewModelReasoningLevelsText);
+        bool supportsPdf = NewModelSupportsPdf, supportsAudio = NewModelSupportsAudio, supportsVideo = NewModelSupportsVideo;
+        bool supportsToolCall = NewModelSupportsToolCall, supportsJsonSchema = NewModelSupportsJsonSchemaOutput;
+        bool supportsNativeWebSearch = NewModelSupportsNativeWebSearch;
+        bool supportsMidConversationSystem = NewModelSupportsMidConversationSystem;
         if (_settingsProvider is not null && !matchedSmart)
         {
             try
@@ -894,6 +1017,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     {
                         supportsVision = resolved.SupportsVision;
                     }
+                    if (!_newModelCapabilitiesEditedManually)
+                    {
+                        if (string.IsNullOrWhiteSpace(displayName)) displayName = resolved.DisplayName;
+                        maxOutputTokens ??= resolved.MaxOutputTokens is > 0 ? resolved.MaxOutputTokens : null;
+                        reasoningLevels ??= resolved.ReasoningLevels is { Length: > 0 } ? resolved.ReasoningLevels : null;
+                        supportsPdf = resolved.SupportsPdf;
+                        supportsAudio = resolved.SupportsAudio;
+                        supportsVideo = resolved.SupportsVideo;
+                        supportsToolCall = resolved.SupportsToolCall;
+                        supportsJsonSchema = resolved.SupportsJsonSchemaOutput;
+                        supportsNativeWebSearch = resolved.SupportsNativeWebSearch;
+                        supportsMidConversationSystem = resolved.SupportsMidConversationSystem;
+                    }
                 }
             }
             catch
@@ -906,24 +1042,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             id, ctx, supportsVision, isEnabled: true, OnProviderModelRowEnabledToggled,
             matchedSmartConfig: matchedSmart,
             onEditModelIdChanged: OnEditModelRowIdChanged,
-            configSource: configSource));
+            configSource: configSource,
+            displayName: string.IsNullOrWhiteSpace(displayName) ? null : displayName,
+            maxOutputTokens: maxOutputTokens,
+            reasoningLevels: reasoningLevels,
+            supportsPdf: supportsPdf,
+            supportsAudio: supportsAudio,
+            supportsVideo: supportsVideo,
+            supportsToolCall: supportsToolCall,
+            supportsJsonSchemaOutput: supportsJsonSchema,
+            supportsNativeWebSearch: supportsNativeWebSearch,
+            supportsMidConversationSystem: supportsMidConversationSystem));
         SyncProviderModelTextFromRows();
-        _syncingNewModelSmartFields = true;
-        try
-        {
-            Interlocked.Increment(ref _newModelResolveSeq);
-            NewModelId = string.Empty;
-            NewModelContextWindow = "200000";
-            NewModelSupportsVision = false;
-            IsNewModelSmartConfigMatched = false;
-            NewModelSmartConfigSource = null;
-            _newModelContextEditedManually = false;
-            _newModelVisionEditedManually = false;
-        }
-        finally
-        {
-            _syncingNewModelSmartFields = false;
-        }
+        ResetNewModelDraft();
         IsAddModelPanelOpen = false;
         if (SelectedManagedProvider is not null && !string.IsNullOrWhiteSpace(ProviderName) && _settingsProvider is not null)
         {
@@ -969,6 +1100,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         row.EditSupportsVision = row.SupportsVision;
         row.EditMatchedSmartConfig = row.MatchedSmartConfig;
         row.EditConfigSource = row.ConfigSource;
+        row.EditDisplayName = row.DisplayName;
+        row.EditMaxOutputTokensText = row.MaxOutputTokens?.ToString() ?? string.Empty;
+        row.EditReasoningLevelsText = ProviderModelRowViewModel.FormatReasoningLevelsText(row.ReasoningLevels);
+        row.EditSupportsPdf = row.SupportsPdf;
+        row.EditSupportsAudio = row.SupportsAudio;
+        row.EditSupportsVideo = row.SupportsVideo;
+        row.EditSupportsToolCall = row.SupportsToolCall;
+        row.EditSupportsJsonSchemaOutput = row.SupportsJsonSchemaOutput;
+        row.EditSupportsNativeWebSearch = row.SupportsNativeWebSearch;
+        row.EditSupportsMidConversationSystem = row.SupportsMidConversationSystem;
         row.IsEditing = true;
         if (_settingsProvider is not null && !string.IsNullOrWhiteSpace(row.ModelId))
         {
@@ -987,6 +1128,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         row.SupportsVision = row.EditSupportsVision;
         row.MatchedSmartConfig = row.EditMatchedSmartConfig;
         row.ConfigSource = row.EditConfigSource;
+        row.DisplayName = row.EditDisplayName?.Trim() ?? string.Empty;
+        row.MaxOutputTokens = ParseContextWindowString(row.EditMaxOutputTokensText);
+        row.ReasoningLevels = ProviderModelRowViewModel.ParseReasoningLevelsText(row.EditReasoningLevelsText);
+        row.SupportsPdf = row.EditSupportsPdf;
+        row.SupportsAudio = row.EditSupportsAudio;
+        row.SupportsVideo = row.EditSupportsVideo;
+        row.SupportsToolCall = row.EditSupportsToolCall;
+        row.SupportsJsonSchemaOutput = row.EditSupportsJsonSchemaOutput;
+        row.SupportsNativeWebSearch = row.EditSupportsNativeWebSearch;
+        row.SupportsMidConversationSystem = row.EditSupportsMidConversationSystem;
         row.IsEditing = false;
         SyncProviderModelTextFromRows();
         if (SelectedManagedProvider is not null && _settingsProvider is not null)
@@ -1057,13 +1208,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         var provider = SelectedManagedProvider;
         if (_settingsProvider is null || provider is null) return;
-        var models = SelectedProviderModelRows.Select(r => new ProviderModelInput
-        {
-            ModelId = r.ModelId,
-            ContextWindow = r.ContextWindow,
-            SupportsVision = r.SupportsVision,
-            Enabled = r.IsEnabled,
-        }).ToArray();
+        var models = SelectedProviderModelRows.Select(r => BuildModelInput(r)).ToArray();
         try
         {
             var result = await _settingsProvider.SaveProviderAsync(new ProviderSaveParams
@@ -1118,7 +1263,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     OnProviderModelRowEnabledToggled,
                     matchedSmartConfig: model.MatchedSmartConfig,
                     onEditModelIdChanged: OnEditModelRowIdChanged,
-                    configSource: model.ConfigSource));
+                    configSource: model.ConfigSource,
+                    displayName: model.DisplayName,
+                    maxOutputTokens: model.MaxOutputTokens,
+                    reasoningLevels: model.ReasoningLevels,
+                    supportsPdf: model.SupportsPdf,
+                    supportsAudio: model.SupportsAudio,
+                    supportsVideo: model.SupportsVideo,
+                    supportsToolCall: model.SupportsToolCall,
+                    supportsJsonSchemaOutput: model.SupportsJsonSchemaOutput,
+                    supportsNativeWebSearch: model.SupportsNativeWebSearch,
+                    supportsMidConversationSystem: model.SupportsMidConversationSystem));
             }
             if (SelectedProviderModelRows.Count == 0)
             {
@@ -1138,22 +1293,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (value.DefaultContextWindow > 0) ProviderContextWindow = value.DefaultContextWindow.ToString();
             IsAddModelPanelOpen = false;
             IsFetchModelsPickerOpen = false;
-            _syncingNewModelSmartFields = true;
-            try
-            {
-                Interlocked.Increment(ref _newModelResolveSeq);
-                NewModelId = string.Empty;
-                NewModelContextWindow = "200000";
-                NewModelSupportsVision = false;
-                IsNewModelSmartConfigMatched = false;
-                NewModelSmartConfigSource = null;
-                _newModelContextEditedManually = false;
-                _newModelVisionEditedManually = false;
-            }
-            finally
-            {
-                _syncingNewModelSmartFields = false;
-            }
+            IsNewModelAdvancedOpen = false;
+            ResetNewModelDraft();
         }
         finally
         {

@@ -76,6 +76,28 @@
       <Setter Property="Background" Value="{DynamicResource StatusDangerBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource StatusDanger}"/>
     </Style>
+    <Style Selector="Button.modePill">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="MinHeight" Value="24"/>
+    </Style>
+    <Style Selector="Button.modePill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.modePill.active">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="TextBlock.fieldLabel">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+    </Style>
   </UserControl.Styles>
 
   <StackPanel Spacing="16">
@@ -122,12 +144,72 @@
 
     <Border Classes="resourceCard" Padding="18,16" IsVisible="{Binding IsEditorOpen}">
       <StackPanel Spacing="12">
-        <TextBlock Text="配置 MCP 服务器" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Grid.Column="0" Text="配置 MCP 服务器" FontSize="13.5" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+          <Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1" CornerRadius="7" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="modePill" Classes.active="{Binding IsFormMode}" Content="表单模式"
+                      Command="{Binding SwitchToFormModeCommand}"
+                      AutomationProperties.AutomationId="McpFormModeButton"/>
+              <Button Classes="modePill" Classes.active="{Binding IsJsonMode}" Content="原始 JSON"
+                      Command="{Binding SwitchToJsonModeCommand}"
+                      AutomationProperties.AutomationId="McpJsonModeButton"/>
+            </StackPanel>
+          </Border>
+        </Grid>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="服务名称（如 context7 / playwright）" FontSize="12.5"/>
           <CheckBox Grid.Column="1" Content="项目作用域" IsChecked="{Binding IsProjectScope, Mode=TwoWay}" FontSize="12.5" VerticalAlignment="Center"/>
         </Grid>
-        <TextBox Text="{Binding ConfigJson, Mode=TwoWay}" AcceptsReturn="True" MinHeight="180" MaxHeight="300" ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="Wrap" PlaceholderText="JSON 配置对象"/>
+
+        <!-- Structured quick-form -->
+        <StackPanel Spacing="10" IsVisible="{Binding IsFormMode}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <TextBlock Grid.Column="0" Classes="fieldLabel" Text="传输方式" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="240" FontSize="12.5"
+                      ItemsSource="{Binding TransportTypeOptions}"
+                      SelectedValue="{Binding TransportType, Mode=TwoWay}"
+                      SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+
+          <StackPanel Spacing="6" IsVisible="{Binding IsStdioTransport}">
+            <TextBlock Classes="fieldLabel" Text="启动命令"/>
+            <TextBox Text="{Binding Command, Mode=TwoWay}" FontSize="12.5"
+                     FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="npx"/>
+            <TextBlock Classes="fieldLabel" Text="参数（每行一个）"/>
+            <TextBox Text="{Binding ArgsText, Mode=TwoWay}" AcceptsReturn="True" MinHeight="64" MaxHeight="140"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="NoWrap"
+                     PlaceholderText="-y&#x0a;@modelcontextprotocol/server-filesystem"/>
+            <TextBlock Classes="fieldLabel" Text="环境变量（KEY=VALUE，每行一个，可选）"/>
+            <TextBox Text="{Binding EnvText, Mode=TwoWay}" AcceptsReturn="True" MinHeight="44" MaxHeight="120"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="NoWrap"
+                     PlaceholderText="API_KEY=sk-…"/>
+          </StackPanel>
+
+          <StackPanel Spacing="6" IsVisible="{Binding IsRemoteTransport}">
+            <TextBlock Classes="fieldLabel" Text="服务地址（http / sse）"/>
+            <TextBox Text="{Binding ServerUrl, Mode=TwoWay}" FontSize="12.5"
+                     FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="https://example.com/mcp"/>
+            <TextBlock Classes="fieldLabel" Text="请求头（Key: Value，每行一个，可选）"/>
+            <TextBox Text="{Binding HeadersText, Mode=TwoWay}" AcceptsReturn="True" MinHeight="44" MaxHeight="120"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="NoWrap"
+                     PlaceholderText="Authorization: Bearer …"/>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Raw JSON -->
+        <TextBox Text="{Binding ConfigJson, Mode=TwoWay}" IsVisible="{Binding IsJsonMode}"
+                 AcceptsReturn="True" MinHeight="180" MaxHeight="300" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="Wrap" PlaceholderText="JSON 配置对象"/>
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
           <Button Classes="subtleAction" Content="取消" Command="{Binding CancelEditorCommand}"/>
           <Button Classes="primaryAction" Content="保存" Command="{Binding SaveCommand}"/>

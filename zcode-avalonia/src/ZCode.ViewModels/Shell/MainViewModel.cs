@@ -389,10 +389,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Workflows = new WorkflowsViewModel(workspace.Workflows,
             () => Projects.SelectedProject?.PrimaryRoot);
         Settings = new SettingsViewModel(_host, _authModels, () => Session.SessionId,
-            settings with { ClientPlugins = _clientPlugins }, _dispatcher, decisionGate: _decisionGate)
+            settings with { ClientPlugins = _clientPlugins, AutomationOffPeak = workspace.AutomationOffPeak },
+            _dispatcher, decisionGate: _decisionGate)
         {
             ActiveWorkspacePath = () => Projects.SelectedProject?.PrimaryRoot,
         };
+        Settings.SettingsModelCatalogChanged += models => Automation.SyncAvailableModels(models);
         _clientPlugins.PluginStateChanged += OnClientPluginStateChanged;
         ToolDetail = new ToolDetailViewModel();
         // Callers that must not touch the user's real profile (GUI tests) pass their own layout

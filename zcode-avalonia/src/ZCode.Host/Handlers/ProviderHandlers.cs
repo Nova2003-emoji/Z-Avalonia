@@ -135,9 +135,11 @@ public sealed class ProviderHandlers
                 if (d.ContextWindow is > 0) w.WriteNumber("contextWindow", d.ContextWindow.Value);
                 w.WriteBoolean("supportsVision", d.SupportsVision);
                 w.WriteBoolean("matchedSmartConfig", d.MatchedSmartConfig);
-                if (d.MaxOutputTokens is > 0) w.WriteNumber("maxOutputTokens", d.MaxOutputTokens.Value);
                 if (d.ConfigSource is not null) w.WriteString("configSource", d.ConfigSource);
                 if (!string.IsNullOrWhiteSpace(d.DisplayName)) w.WriteString("displayName", d.DisplayName);
+                WriteCapabilities(w, d.MaxOutputTokens, d.ReasoningLevels, d.SupportsPdf, d.SupportsAudio,
+                    d.SupportsVideo, d.SupportsToolCall, d.SupportsJsonSchemaOutput,
+                    d.SupportsNativeWebSearch, d.SupportsMidConversationSystem);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -159,9 +161,12 @@ public sealed class ProviderHandlers
             if (resolved.MatchedPattern is not null) w.WriteString("matchedPattern", resolved.MatchedPattern);
             if (resolved.ContextWindow is > 0) w.WriteNumber("contextWindow", resolved.ContextWindow.Value);
             w.WriteBoolean("supportsVision", resolved.SupportsVision);
-            if (resolved.MaxOutputTokens is > 0) w.WriteNumber("maxOutputTokens", resolved.MaxOutputTokens.Value);
             if (resolved.ConfigSource is not null) w.WriteString("configSource", resolved.ConfigSource);
             if (!string.IsNullOrWhiteSpace(resolved.DisplayName)) w.WriteString("displayName", resolved.DisplayName);
+            WriteCapabilities(w, resolved.MaxOutputTokens, resolved.ReasoningLevels, resolved.SupportsPdf,
+                resolved.SupportsAudio, resolved.SupportsVideo, resolved.SupportsToolCall,
+                resolved.SupportsJsonSchemaOutput, resolved.SupportsNativeWebSearch,
+                resolved.SupportsMidConversationSystem);
         });
         return ValueTask.FromResult(bytes);
     }
@@ -294,9 +299,41 @@ public sealed class ProviderHandlers
             w.WriteBoolean("supportsVision", m.SupportsVision);
             w.WriteBoolean("matchedSmartConfig", m.MatchedSmartConfig);
             if (m.ConfigSource is not null) w.WriteString("configSource", m.ConfigSource);
+            WriteCapabilities(w, m.MaxOutputTokens, m.ReasoningLevels, m.SupportsPdf, m.SupportsAudio,
+                m.SupportsVideo, m.SupportsToolCall, m.SupportsJsonSchemaOutput,
+                m.SupportsNativeWebSearch, m.SupportsMidConversationSystem);
             w.WriteEndObject();
         }
         w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    private static void WriteCapabilities(
+        Utf8JsonWriter w,
+        long? maxOutputTokens,
+        string[]? reasoningLevels,
+        bool supportsPdf,
+        bool supportsAudio,
+        bool supportsVideo,
+        bool supportsToolCall,
+        bool supportsJsonSchemaOutput,
+        bool supportsNativeWebSearch,
+        bool supportsMidConversationSystem)
+    {
+        if (maxOutputTokens is > 0) w.WriteNumber("maxOutputTokens", maxOutputTokens.Value);
+        if (reasoningLevels is { Length: > 0 })
+        {
+            w.WritePropertyName("reasoningLevels");
+            w.WriteStartArray();
+            foreach (var level in reasoningLevels) w.WriteStringValue(level);
+            w.WriteEndArray();
+        }
+        w.WriteBoolean("supportsPdf", supportsPdf);
+        w.WriteBoolean("supportsAudio", supportsAudio);
+        w.WriteBoolean("supportsVideo", supportsVideo);
+        w.WriteBoolean("supportsToolCall", supportsToolCall);
+        w.WriteBoolean("supportsJsonSchemaOutput", supportsJsonSchemaOutput);
+        w.WriteBoolean("supportsNativeWebSearch", supportsNativeWebSearch);
+        w.WriteBoolean("supportsMidConversationSystem", supportsMidConversationSystem);
     }
 }

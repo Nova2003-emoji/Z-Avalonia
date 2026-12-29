@@ -57,6 +57,17 @@ public sealed record ProviderModelDto
     [JsonPropertyName("matchedSmartConfig")] public bool MatchedSmartConfig { get; init; }
     /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>null</c>.</summary>
     [JsonPropertyName("configSource")] public string? ConfigSource { get; init; }
+    /// <summary>Effective output token cap (saved rule, else smart config); null when unknown.</summary>
+    [JsonPropertyName("maxOutputTokens")] public long? MaxOutputTokens { get; init; }
+    /// <summary>Reasoning levels the model accepts (<c>disabled/low/high/max</c>); null when not a reasoning model.</summary>
+    [JsonPropertyName("reasoningLevels")] public string[]? ReasoningLevels { get; init; }
+    [JsonPropertyName("supportsPdf")] public bool SupportsPdf { get; init; }
+    [JsonPropertyName("supportsAudio")] public bool SupportsAudio { get; init; }
+    [JsonPropertyName("supportsVideo")] public bool SupportsVideo { get; init; }
+    [JsonPropertyName("supportsToolCall")] public bool SupportsToolCall { get; init; }
+    [JsonPropertyName("supportsJsonSchemaOutput")] public bool SupportsJsonSchemaOutput { get; init; }
+    [JsonPropertyName("supportsNativeWebSearch")] public bool SupportsNativeWebSearch { get; init; }
+    [JsonPropertyName("supportsMidConversationSystem")] public bool SupportsMidConversationSystem { get; init; }
 }
 
 public sealed record ProviderDto
@@ -77,12 +88,26 @@ public sealed record ProviderListResult
     [JsonPropertyName("defaultProviderId")] public string? DefaultProviderId { get; init; }
 }
 
+/// <summary>
+/// One <c>models[]</c> element of <c>provider.save</c>. Every capability beyond <see cref="ModelId"/>
+/// is optional and patched partially: a null field leaves the saved model rule untouched.
+/// </summary>
 public sealed record ProviderModelInput
 {
     [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
     [JsonPropertyName("contextWindow")] public long? ContextWindow { get; init; }
     [JsonPropertyName("supportsVision")] public bool? SupportsVision { get; init; }
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
+    [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
+    [JsonPropertyName("maxOutputTokens")] public long? MaxOutputTokens { get; init; }
+    [JsonPropertyName("reasoningLevels")] public string[]? ReasoningLevels { get; init; }
+    [JsonPropertyName("supportsPdf")] public bool? SupportsPdf { get; init; }
+    [JsonPropertyName("supportsAudio")] public bool? SupportsAudio { get; init; }
+    [JsonPropertyName("supportsVideo")] public bool? SupportsVideo { get; init; }
+    [JsonPropertyName("supportsToolCall")] public bool? SupportsToolCall { get; init; }
+    [JsonPropertyName("supportsJsonSchemaOutput")] public bool? SupportsJsonSchemaOutput { get; init; }
+    [JsonPropertyName("supportsNativeWebSearch")] public bool? SupportsNativeWebSearch { get; init; }
+    [JsonPropertyName("supportsMidConversationSystem")] public bool? SupportsMidConversationSystem { get; init; }
 }
 
 public sealed record ProviderSaveParams

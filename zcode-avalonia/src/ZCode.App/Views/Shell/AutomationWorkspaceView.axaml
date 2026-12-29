@@ -88,10 +88,20 @@
             <TextBox Grid.Column="2" Text="{Binding Automation.CronExpr, Mode=TwoWay}" PlaceholderText="Cron（分 时 日 月 周）"/>
           </Grid>
           <TextBox Text="{Binding Automation.Prompt, Mode=TwoWay}" PlaceholderText="提示词" AcceptsReturn="True" MinHeight="100" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
-          <Grid ColumnDefinitions="*,8,160,8,160">
+          <Grid ColumnDefinitions="*,200" ColumnSpacing="8">
             <TextBox Grid.Column="0" Text="{Binding Automation.WorkspacePath, Mode=TwoWay}" PlaceholderText="工作区路径（留空用默认）"/>
-            <TextBox Grid.Column="2" Text="{Binding Automation.ProviderId, Mode=TwoWay}" PlaceholderText="providerId（可选）"/>
-            <TextBox Grid.Column="4" Text="{Binding Automation.ModelId, Mode=TwoWay}" PlaceholderText="modelId（可选）"/>
+            <ComboBox Grid.Column="1" FontSize="12" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      ItemsSource="{Binding Automation.AvailableModelChoices}"
+                      SelectedItem="{Binding Automation.SelectedModelChoice, Mode=TwoWay}"
+                      DisplayMemberBinding="{Binding Label}"
+                      ToolTip.Tip="选择该定时任务使用的模型（默认跟随工作区）"
+                      AutomationProperties.AutomationId="AutomationModelPicker"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,8,*">
+            <TextBox Grid.Column="0" Text="{Binding Automation.ProviderId, Mode=TwoWay}" FontSize="11.5"
+                     PlaceholderText="providerId（可选，自定义覆盖）"/>
+            <TextBox Grid.Column="2" Text="{Binding Automation.ModelId, Mode=TwoWay}" FontSize="11.5"
+                     PlaceholderText="modelId（可选，自定义覆盖）"/>
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
             <Button Classes="subtleAction" Content="取消" Command="{Binding Automation.CancelEditorCommand}"/>

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Json;
@@ -15,8 +16,17 @@ namespace ZCode.ViewModels.Settings;
 /// </summary>
 public sealed partial class McpViewModel : ObservableObject
 {
+    private static readonly string[] KnownTransportFields = ["type", "transport", "command", "args", "env", "url", "headers"];
+
     private readonly IMcpService? _mcp;
     private readonly Func<string?>? _workspace;
+    /// <summary>
+    /// Server config keys outside the structured form (<c>disabled</c>, <c>disabledTools</c>,
+    /// <c>timeout</c>, <c>cwd</c>…). Round-tripped verbatim so the quick-form never destroys them.
+    /// </summary>
+    private JsonObject? _preservedExtraFields;
+    private bool _syncingFormAndJson;
+    private bool _configJsonEditedDirectly;
 
     public McpViewModel(IMcpService? mcp = null, Func<string?>? workspace = null)
     {
@@ -58,9 +68,23 @@ public sealed partial class McpViewModel : ObservableObject
     {
         SelectedServer = null;
         Name = string.Empty;
-        ConfigJson = "{\n  \"command\": \"npx\",\n  \"args\": []\n}";
         IsProjectScope = false;
+        ResetFormFields();
+        IsJsonMode = false;
         IsEditorOpen = true;
+    }
+
+    private void ResetFormFields()
+    {
+        _preservedExtraFields = null;
+        _configJsonEditedDirectly = false;
+        TransportType = "stdio";
+        Command = "npx";
+        ArgsText = string.Empty;
+        ServerUrl = string.Empty;
+        EnvText = string.Empty;
+        HeadersText = string.Empty;
+        SyncJsonFromForm();
     }
 
     [RelayCommand]
@@ -92,8 +116,309 @@ public sealed partial class McpViewModel : ObservableObject
     [ObservableProperty]
     public partial string ConfigJson { get; set; } = "{\n \"command\": \"npx\",\n \"args\": []\n}";
 
+    partial void OnConfigJsonChanged(string value)
+    {
+        // Our own form → JSON sync never flips the direct-edit flag.
+        if (_syncingFormAndJson)
+        {
+            _configJsonEditedDirectly = false;
+            return;
+        }
+        // Direct assignment (raw JSON typing, tests, scripted overrides) stays authoritative for
+        // SaveAsync without reformatting ConfigJson mid-keystroke; switching to Form Mode parses it.
+        _configJsonEditedDirectly = true;
+    }
+
     [ObservableProperty]
     public partial bool IsProjectScope { get; set; }
+
+    /// <summary>Raw JSON editor mode; <c>false</c> shows the structured quick-form.</summary>
+    [ObservableProperty]
+    public partial bool IsJsonMode { get; set; }
+
+    public bool IsFormMode => !IsJsonMode;
+
+    public LocalizedOption[] TransportTypeOptions { get; } =
+    [
+        new("stdio", "stdio (本地命令)"),
+        new("http", "http (Streamable HTTP)"),
+        new("sse", "sse (SSE 端点)"),
+    ];
+
+    [ObservableProperty]
+    public partial string TransportType { get; set; } = "stdio";
+
+    public bool IsStdioTransport => !string.Equals(TransportType, "http", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(TransportType, "sse", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsRemoteTransport => !IsStdioTransport;
+
+    [ObservableProperty]
+    public partial string Command { get; set; } = "npx";
+
+    /// <summary>One argument per line.</summary>
+    [ObservableProperty]
+    public partial string ArgsText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ServerUrl { get; set; } = string.Empty;
+
+    /// <summary><c>KEY=VALUE</c> lines for stdio servers.</summary>
+    [ObservableProperty]
+    public partial string EnvText { get; set; } = string.Empty;
+
+    /// <summary><c>Key: Value</c> lines for http/sse servers.</summary>
+    [ObservableProperty]
+    public partial string HeadersText { get; set; } = string.Empty;
+
+    partial void OnIsJsonModeChanged(bool value) => OnPropertyChanged(nameof(IsFormMode));
+
+    partial void OnTransportTypeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsStdioTransport));
+        OnPropertyChanged(nameof(IsRemoteTransport));
+        if (!_syncingFormAndJson) SyncJsonFromForm();
+    }
+
+    partial void OnCommandChanged(string value) { if (!_syncingFormAndJson) SyncJsonFromForm(); }
+
+    partial void OnArgsTextChanged(string value) { if (!_syncingFormAndJson) SyncJsonFromForm(); }
+
+    partial void OnServerUrlChanged(string value) { if (!_syncingFormAndJson) SyncJsonFromForm(); }
+
+    partial void OnEnvTextChanged(string value) { if (!_syncingFormAndJson) SyncJsonFromForm(); }
+
+    partial void OnHeadersTextChanged(string value) { if (!_syncingFormAndJson) SyncJsonFromForm(); }
+
+    [RelayCommand]
+    public void SwitchToFormMode()
+    {
+        if (!TryParseConfigObject(ConfigJson, out var root, out var error))
+        {
+            StatusText = "JSON 无效，请先修正后再切换表单：" + error;
+            return;
+        }
+
+        ApplyStructuredFromJson(root);
+        IsJsonMode = false;
+        StatusText = "已切换到表单模式";
+    }
+
+    [RelayCommand]
+    public void SwitchToJsonMode()
+    {
+        SyncJsonFromForm();
+        IsJsonMode = true;
+        StatusText = "已切换到原始 JSON 模式";
+    }
+
+    /// <summary>Build the config object from the structured form plus preserved extra keys.</summary>
+    private JsonObject BuildJsonFromFields()
+    {
+        var root = _preservedExtraFields?.DeepClone().AsObject() ?? new JsonObject();
+        var stdio = IsStdioTransport;
+        if (stdio)
+        {
+            // Only the active transport's keys are written; a stale url/headers pair must not survive.
+            root.Remove("url");
+            root.Remove("headers");
+            root["type"] = "stdio";
+            root.Remove("transport");
+            root["command"] = Command?.Trim() ?? string.Empty;
+            var args = new JsonArray();
+            foreach (var arg in SplitLines(ArgsText)) args.Add((JsonNode)JsonValue.Create(arg)!);
+            root["args"] = args;
+            var env = ParseKeyValueLines(EnvText, separator: '=');
+            var envJson = BuildStringObjectNode(env);
+            if (env.Count > 0) root["env"] = envJson;
+            else root.Remove("env");
+        }
+        else
+        {
+            root.Remove("command");
+            root.Remove("args");
+            root.Remove("env");
+            root.Remove("transport");
+            root["type"] = TransportType.Trim().ToLowerInvariant();
+            root["url"] = ServerUrl?.Trim() ?? string.Empty;
+            var headers = ParseKeyValueLines(HeadersText, separator: ':');
+            var headersJson = BuildStringObjectNode(headers);
+            if (headers.Count > 0) root["headers"] = headersJson;
+            else root.Remove("headers");
+        }
+        return root;
+    }
+
+    private void SyncJsonFromForm()
+    {
+        if (IsJsonMode && _configJsonEditedDirectly) return;
+        if (IsJsonMode) return;
+        _syncingFormAndJson = true;
+        try
+        {
+            ConfigJson = BuildJsonFromFields().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
+        finally
+        {
+            _syncingFormAndJson = false;
+        }
+    }
+
+    private void ApplyStructuredFromJson(JsonObject root)
+    {
+        _preservedExtraFields = null;
+        var type = root["type"] is JsonValue tv && tv.TryGetValue<string>(out var typeText)
+            ? typeText.Trim().ToLowerInvariant()
+            : (root["transport"] is JsonValue trv && trv.TryGetValue<string>(out var trText)
+                ? trText.Trim().ToLowerInvariant()
+                : (root["url"] is not null ? "http" : "stdio"));
+
+        _syncingFormAndJson = true;
+        try
+        {
+            TransportType = type switch
+            {
+                "http" or "streamable-http" or "streamable_http" or "streamablehttp" => "http",
+                "sse" => "sse",
+                _ => "stdio",
+            };
+            Command = root["command"] is JsonValue cv && cv.TryGetValue<string>(out var command) ? command : "npx";
+            ArgsText = JoinArgs(root["args"]);
+            ServerUrl = root["url"] is JsonValue uv && uv.TryGetValue<string>(out var url) ? url : string.Empty;
+            EnvText = JoinKeyValue(root["env"], separator: '=');
+            HeadersText = JoinKeyValue(root["headers"], separator: ':');
+
+            var extras = new JsonObject();
+            foreach (var (key, value) in root)
+            {
+                if (KnownTransportFields.Contains(key, StringComparer.Ordinal)) continue;
+                extras[key] = value?.DeepClone();
+            }
+            _preservedExtraFields = extras.Count > 0 ? extras : null;
+            _configJsonEditedDirectly = false;
+            ConfigJson = BuildJsonFromFields().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
+        finally
+        {
+            _syncingFormAndJson = false;
+        }
+    }
+
+    private static IEnumerable<string> SplitLines(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? []
+            : text.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string JoinArgs(JsonNode? argsNode)
+    {
+        if (argsNode is not JsonArray args) return string.Empty;
+        var lines = new List<string>(args.Count);
+        foreach (var arg in args)
+        {
+            if (arg is JsonValue v && v.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text))
+                lines.Add(text);
+        }
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// Wrap parsed string pairs into a JSON object. Built node-by-node (never by re-parenting an
+    /// existing <see cref="JsonObject"/> that already has a parent).
+    /// </summary>
+    private static JsonObject BuildStringObjectNode(JsonObject pairs)
+    {
+        var node = new JsonObject();
+        foreach (var (key, value) in pairs)
+        {
+            var text = value is JsonValue v && v.TryGetValue<string>(out var s) ? s : value?.ToJsonString() ?? string.Empty;
+            node[key] = text;
+        }
+        return node;
+    }
+
+    private static JsonObject ParseKeyValueLines(string? text, char separator)    {
+        var obj = new JsonObject();
+        foreach (var line in SplitLines(text))
+        {
+            var index = line.IndexOf(separator);
+            if (index <= 0) continue;
+            var key = line[..index].Trim();
+            var value = line[(index + 1)..].Trim();
+            if (key.Length == 0) continue;
+            obj[key] = value;
+        }
+        return obj;
+    }
+
+    private static string JoinKeyValue(JsonNode? node, char separator)
+    {
+        if (node is not JsonObject obj) return string.Empty;
+        var lines = new List<string>(obj.Count);
+        foreach (var (key, value) in obj)
+        {
+            var text = value is JsonValue v && v.TryGetValue<string>(out var s) ? s : value?.ToJsonString() ?? string.Empty;
+            lines.Add(separator == '=' ? $"{key}={text}" : $"{key}{separator} {text}");
+        }
+        return string.Join('\n', lines);
+    }
+
+    private static bool TryParseConfigObject(string? json, out JsonObject root, out string error)
+    {
+        root = new JsonObject();
+        error = string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                error = "配置必须是 JSON 对象";
+                return false;
+            }
+            root = JsonNode.Parse(document.RootElement.GetRawText()) as JsonObject ?? new JsonObject();
+            return true;
+        }
+        catch (JsonException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>Validate the form and sync it into <see cref="ConfigJson"/> before saving.</summary>
+    private bool TryCommitForm()
+    {
+        var stdio = IsStdioTransport;
+        if (stdio)
+        {
+            if (string.IsNullOrWhiteSpace(Command))
+            {
+                StatusText = "请填写启动命令（stdio，例如 npx）";
+                return false;
+            }
+        }
+        else
+        {
+            var url = ServerUrl?.Trim() ?? string.Empty;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                StatusText = "请填写有效的 http(s) 服务地址";
+                return false;
+            }
+        }
+
+        _syncingFormAndJson = true;
+        try
+        {
+            ConfigJson = BuildJsonFromFields().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            _configJsonEditedDirectly = false;
+        }
+        finally
+        {
+            _syncingFormAndJson = false;
+        }
+        return true;
+    }
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
@@ -129,6 +454,10 @@ public sealed partial class McpViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(Name))
         {
             StatusText = "请填写服务名称";
+            return;
+        }
+        if (!IsJsonMode && !_configJsonEditedDirectly && !TryCommitForm())
+        {
             return;
         }
         JsonElement config;
@@ -258,9 +587,27 @@ public sealed partial class McpViewModel : ObservableObject
         if (value is null) return;
         Name = value.Name;
         IsProjectScope = value.Scope == "project";
-        ConfigJson = value.Config.ValueKind == JsonValueKind.Undefined
+        var json = value.Config.ValueKind == JsonValueKind.Undefined
             ? "{}"
             : ZCodeJson.Serialize(value.Config);
+        _syncingFormAndJson = true;
+        try
+        {
+            ConfigJson = json;
+        }
+        finally
+        {
+            _syncingFormAndJson = false;
+        }
+        if (TryParseConfigObject(json, out var root, out _))
+        {
+            ApplyStructuredFromJson(root);
+        }
+        else
+        {
+            _preservedExtraFields = null;
+            IsJsonMode = true;
+        }
     }
 }
 

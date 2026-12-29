@@ -16,7 +16,15 @@ public sealed record ProviderModelSummary(
     bool SupportsVision = false,
     bool MatchedSmartConfig = false,
     string[]? ReasoningLevels = null,
-    string? ConfigSource = null);
+    string? ConfigSource = null,
+    long? MaxOutputTokens = null,
+    bool SupportsPdf = false,
+    bool SupportsAudio = false,
+    bool SupportsVideo = false,
+    bool SupportsToolCall = false,
+    bool SupportsJsonSchemaOutput = false,
+    bool SupportsNativeWebSearch = false,
+    bool SupportsMidConversationSystem = false);
 
 public sealed record FetchedRemoteModel(
     string ModelId,
@@ -25,7 +33,15 @@ public sealed record FetchedRemoteModel(
     bool MatchedSmartConfig,
     long? MaxOutputTokens,
     string? ConfigSource = null,
-    string? DisplayName = null);
+    string? DisplayName = null,
+    string[]? ReasoningLevels = null,
+    bool SupportsPdf = false,
+    bool SupportsAudio = false,
+    bool SupportsVideo = false,
+    bool SupportsToolCall = false,
+    bool SupportsJsonSchemaOutput = false,
+    bool SupportsNativeWebSearch = false,
+    bool SupportsMidConversationSystem = false);
 
 public sealed record ProviderSummaryRecord(
     string ProviderId,
@@ -120,13 +136,21 @@ public sealed partial class ProviderConfigStore : IDisposable
 
         if (builtin.Matched)
         {
-            // Builtin rules own the result; models.dev only fills the gaps it left null.
+            // Builtin rules own the result; models.dev only fills fields the builtin rule left unset.
+            var bProps = builtin.MergedConfig?["properties"];
+            var bInput = bProps?["inputFormat"];
             return builtin with
             {
                 ConfigSource = "builtin",
                 ContextWindow = builtin.ContextWindow ?? modelsDev?.ContextWindow,
                 MaxOutputTokens = builtin.MaxOutputTokens ?? modelsDev?.MaxOutputTokens,
-                DisplayName = modelsDev?.DisplayName,
+                DisplayName = builtin.DisplayName ?? modelsDev?.DisplayName,
+                ReasoningLevels = builtin.ReasoningLevels ?? modelsDev?.ReasoningLevels,
+                SupportsPdf = bInput?["supportsPdf"] is not null ? builtin.SupportsPdf : (modelsDev?.SupportsPdf ?? builtin.SupportsPdf),
+                SupportsAudio = bInput?["supportsAudio"] is not null ? builtin.SupportsAudio : (modelsDev?.SupportsAudio ?? builtin.SupportsAudio),
+                SupportsVideo = bInput?["supportsVideo"] is not null ? builtin.SupportsVideo : (modelsDev?.SupportsVideo ?? builtin.SupportsVideo),
+                SupportsToolCall = bProps?["supportsToolCall"] is not null ? builtin.SupportsToolCall : (modelsDev?.SupportsToolCall ?? builtin.SupportsToolCall),
+                SupportsJsonSchemaOutput = bProps?["supportsJsonSchemaOutput"] is not null ? builtin.SupportsJsonSchemaOutput : (modelsDev?.SupportsJsonSchemaOutput ?? builtin.SupportsJsonSchemaOutput),
             };
         }
 
@@ -142,7 +166,13 @@ public sealed partial class ProviderConfigStore : IDisposable
             MaxOutputTokens: modelsDev.MaxOutputTokens,
             MergedConfig: modelsDev.ToConfigJsonObject(),
             ConfigSource: "models.dev",
-            DisplayName: modelsDev.DisplayName);
+            DisplayName: modelsDev.DisplayName,
+            ReasoningLevels: modelsDev.ReasoningLevels,
+            SupportsPdf: modelsDev.SupportsPdf,
+            SupportsAudio: modelsDev.SupportsAudio,
+            SupportsVideo: modelsDev.SupportsVideo,
+            SupportsToolCall: modelsDev.SupportsToolCall ?? false,
+            SupportsJsonSchemaOutput: modelsDev.SupportsJsonSchemaOutput ?? false);
     }
 
     /// <summary>
@@ -256,7 +286,7 @@ public sealed partial class ProviderConfigStore : IDisposable
         var apiKey = HostDatabase.GetTrimmedString(req, "apiKey");
         var clearApiKey = HostDatabase.GetBool(req, "clearApiKey") ?? false;
 
-        var models = new List<(string ModelId, bool Enabled, long? ContextWindow, bool? SupportsVision)>();
+        var models = new List<ModelSaveInput>();
         if (obj.TryGetProperty("models", out var modelsEl) && modelsEl.ValueKind == JsonValueKind.Array)
         {
             foreach (var m in modelsEl.EnumerateArray())
@@ -268,8 +298,24 @@ public sealed partial class ProviderConfigStore : IDisposable
                 var mEnabled = HostDatabase.GetBool(m, "enabled") ?? true;
                 var cw = HostDatabase.GetInt64(m, "contextWindow");
                 if (cw is <= 0) cw = null;
-                var supportsVision = HostDatabase.GetBool(m, "supportsVision");
-                models.Add((mid, mEnabled, cw, supportsVision));
+                var maxOutput = HostDatabase.GetInt64(m, "maxOutputTokens");
+                if (maxOutput is <= 0) maxOutput = null;
+                var reasoningLevels = ParseReasoningLevels(m);
+                models.Add(new ModelSaveInput(
+                    mid,
+                    mEnabled,
+                    cw,
+                    HostDatabase.GetBool(m, "supportsVision"),
+                    HostDatabase.GetTrimmedString(m, "displayName"),
+                    maxOutput,
+                    reasoningLevels,
+                    HostDatabase.GetBool(m, "supportsPdf"),
+                    HostDatabase.GetBool(m, "supportsAudio"),
+                    HostDatabase.GetBool(m, "supportsVideo"),
+                    HostDatabase.GetBool(m, "supportsToolCall"),
+                    HostDatabase.GetBool(m, "supportsJsonSchemaOutput"),
+                    HostDatabase.GetBool(m, "supportsNativeWebSearch"),
+                    HostDatabase.GetBool(m, "supportsMidConversationSystem")));
             }
         }
 
@@ -368,17 +414,17 @@ public sealed partial class ProviderConfigStore : IDisposable
             RemoveProviderModelRules(manualModelRules, providerId);
 
             var writtenModels = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (mid, mEnabled, cw, supportsVision) in models)
+            foreach (var model in models)
             {
-                if (!writtenModels.Add(mid)) continue;
-                var smart = ResolveModelConfig(mid, apiType, baseUrl, providerName);
-                var effectiveCw = cw ?? smart.ContextWindow ?? 128000;
-                existingModelConfigs.TryGetValue(mid, out var existingCfg);
+                if (!writtenModels.Add(model.ModelId)) continue;
+                var smart = ResolveModelConfig(model.ModelId, apiType, baseUrl, providerName);
+                var effectiveCw = model.ContextWindow ?? smart.ContextWindow ?? 128000;
+                existingModelConfigs.TryGetValue(model.ModelId, out var existingCfg);
                 providerModelRules.Add((JsonNode)new JsonObject
                 {
                     ["providerId"] = providerId,
-                    ["modelId"] = mid,
-                    ["config"] = BuildPersonalModelConfig(mEnabled, effectiveCw, supportsVision, smart, existingCfg),
+                    ["modelId"] = model.ModelId,
+                    ["config"] = BuildPersonalModelConfig(model, effectiveCw, smart, existingCfg),
                 });
             }
 
@@ -574,8 +620,16 @@ public sealed partial class ProviderConfigStore : IDisposable
                     supportsVision,
                     smart.Matched,
                     smart.MaxOutputTokens,
-                    configSource,
-                    smart.DisplayName));
+                    ConfigSource: configSource,
+                    DisplayName: smart.DisplayName,
+                    ReasoningLevels: smart.ReasoningLevels,
+                    SupportsPdf: smart.SupportsPdf,
+                    SupportsAudio: smart.SupportsAudio,
+                    SupportsVideo: smart.SupportsVideo,
+                    SupportsToolCall: smart.SupportsToolCall,
+                    SupportsJsonSchemaOutput: smart.SupportsJsonSchemaOutput,
+                    SupportsNativeWebSearch: smart.SupportsNativeWebSearch,
+                    SupportsMidConversationSystem: smart.SupportsMidConversationSystem));
             }
             return (providerId, baseUrl, ids, details);
         }
@@ -775,8 +829,7 @@ public sealed partial class ProviderConfigStore : IDisposable
                 if (string.Equals(m.GetString(), "image", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
-            if (sawAny) return false;
-        }
+            if (sawAny) return false;        }
 
         return null;
     }
@@ -877,8 +930,9 @@ public sealed partial class ProviderConfigStore : IDisposable
             bool supportsVision = false;
             string displayName = mid;
             string[]? reasoningLevels = null;
+            JsonObject? modelCfg = null;
             var hasRule = modelRules.TryGetValue((pid, mid), out var mr);
-            if (mr is not null)
+            if (hasRule && mr is not null)
             {
                 mEnabled = TryGetBool(mr["enabled"])
                     ?? TryGetBool(mr["config"]?["enabled"])
@@ -887,20 +941,40 @@ public sealed partial class ProviderConfigStore : IDisposable
                 supportsVision = TryGetBool(mr["config"]?["properties"]?["inputFormat"]?["supportsImage"]) ?? false;
                 displayName = TryGetString(mr["config"]?["displayName"]) ?? mid;
                 reasoningLevels = ExtractReasoningLevels(mr["config"] as JsonObject);
+                modelCfg = mr["config"] as JsonObject;
             }
             var smart = ResolveModelConfig(mid, apiType, baseUrl, name);
             if (hasRule)
             {
-                // A saved rule keeps the user's own display name; models.dev only fills a bare ID.
+                // A saved rule keeps the user's own display name; smart config only fills a bare ID.
                 if (string.Equals(displayName, mid, StringComparison.Ordinal)
                     && !string.IsNullOrWhiteSpace(smart.DisplayName))
                 {
                     displayName = smart.DisplayName;
                 }
-                reasoningLevels ??= ExtractReasoningLevels(smart.MergedConfig);
             }
+            reasoningLevels ??= ExtractReasoningLevels(smart.MergedConfig) ?? smart.ReasoningLevels;
+            var props = modelCfg?["properties"] ?? smart.MergedConfig?["properties"];
+            var inputFormat = props?["inputFormat"];
+
             models.Add(new ProviderModelSummary(
-                mid, displayName, mEnabled, cw, supportsVision, smart.Matched, reasoningLevels, smart.ConfigSource));
+                mid,
+                displayName,
+                mEnabled,
+                cw,
+                supportsVision,
+                smart.Matched,
+                reasoningLevels,
+                ConfigSource: smart.ConfigSource,
+                MaxOutputTokens: TryGetLong(modelCfg?["optionSpecs"]?["maxOutputTokens"]?["max"])
+                    ?? smart.MaxOutputTokens,
+                SupportsPdf: TryGetBool(inputFormat?["supportsPdf"]) ?? smart.SupportsPdf,
+                SupportsAudio: TryGetBool(inputFormat?["supportsAudio"]) ?? smart.SupportsAudio,
+                SupportsVideo: TryGetBool(inputFormat?["supportsVideo"]) ?? smart.SupportsVideo,
+                SupportsToolCall: TryGetBool(props?["supportsToolCall"]) ?? smart.SupportsToolCall,
+                SupportsJsonSchemaOutput: TryGetBool(props?["supportsJsonSchemaOutput"]) ?? smart.SupportsJsonSchemaOutput,
+                SupportsNativeWebSearch: TryGetBool(props?["supportsNativeWebSearch"]) ?? smart.SupportsNativeWebSearch,
+                SupportsMidConversationSystem: TryGetBool(props?["supportsMidConversationSystem"]) ?? smart.SupportsMidConversationSystem));
         }
 
         return new ProviderSummaryRecord(pid, name, enabled, baseUrl, apiType, hasKey, models);
@@ -994,82 +1068,167 @@ public sealed partial class ProviderConfigStore : IDisposable
     };
 
     private static JsonObject BuildPersonalModelConfig(
-        bool enabled,
+        ModelSaveInput model,
         long contextWindow,
-        bool? supportsVision,
         ResolvedModelSmartConfig smart,
         JsonObject? existingConfig = null)
     {
+        JsonObject config;
         if (existingConfig is not null)
         {
-            var preserved = existingConfig.DeepClone().AsObject();
-            preserved["enabled"] = enabled;
-            var props = EnsureObject(preserved, "properties");
-            props["contextWindow"] = contextWindow;
-            if (supportsVision.HasValue)
+            config = existingConfig.DeepClone().AsObject();
+        }
+        else if (smart.Matched && smart.MergedConfig is not null)
+        {
+            // Seed every capability the built-in catalog knows so the editor shows real values
+            // instead of unchecked defaults; later patches below stay partial.
+            config = smart.MergedConfig.DeepClone().AsObject();
+            if (smart.DisplayName is { Length: > 0 } displayName
+                && TryGetString(config["displayName"]) is null)
             {
-                var inputFmt = EnsureObject(props, "inputFormat");
-                inputFmt["supportsImage"] = supportsVision.Value;
+                config["displayName"] = displayName;
             }
-            return preserved;
+            var seededProps = EnsureObject(config, "properties");
+            var seededInput = EnsureObject(seededProps, "inputFormat");
+            seededInput["supportsImage"] = model.SupportsVision ?? smart.SupportsVision;
+            seededInput["supportsPdf"] ??= smart.SupportsPdf;
+            seededInput["supportsAudio"] ??= smart.SupportsAudio;
+            seededInput["supportsVideo"] ??= smart.SupportsVideo;
+            seededProps["supportsToolCall"] ??= smart.SupportsToolCall;
+            seededProps["supportsJsonSchemaOutput"] ??= smart.SupportsJsonSchemaOutput;
+            seededProps["supportsNativeWebSearch"] ??= smart.SupportsNativeWebSearch;
+            seededProps["supportsMidConversationSystem"] ??= smart.SupportsMidConversationSystem;
+        }
+        else
+        {
+            config = new JsonObject
+            {
+                ["properties"] = new JsonObject
+                {
+                    ["requiresMfjsToolSchema"] = false,
+                    ["inputFormat"] = new JsonObject
+                    {
+                        ["supportsText"] = true,
+                        ["supportsVideo"] = false,
+                        ["supportsAudio"] = false,
+                        ["supportsPdf"] = false,
+                    },
+                    ["outputFormat"] = new JsonObject { ["supportsText"] = true },
+                    ["supportsToolCall"] = true,
+                    ["supportsJsonSchemaOutput"] = false,
+                    ["supportsNativeWebSearch"] = false,
+                    ["supportsMidConversationSystem"] = true,
+                },
+                ["optionSpecs"] = new JsonObject
+                {
+                    ["reasoningLevel"] = new JsonObject
+                    {
+                        ["values"] = new JsonArray("low", "high", "max"),
+                        ["map"] = "{\"reasoning_effort\": reasoningLevel}",
+                    },
+                    ["maxOutputTokens"] = new JsonObject { ["max"] = 8192 },
+                },
+            };
         }
 
-        if (smart.Matched && smart.MergedConfig is not null)
+        config["enabled"] = model.Enabled;
+        var props = EnsureObject(config, "properties");
+        props["contextWindow"] = contextWindow;
+        var inputFormat = EnsureObject(props, "inputFormat");
+
+        // Partial patch: only an explicitly supplied field overwrites the saved rule.
+        if (model.SupportsVision.HasValue) inputFormat["supportsImage"] = model.SupportsVision.Value;
+        if (model.SupportsPdf.HasValue) inputFormat["supportsPdf"] = model.SupportsPdf.Value;
+        if (model.SupportsAudio.HasValue) inputFormat["supportsAudio"] = model.SupportsAudio.Value;
+        if (model.SupportsVideo.HasValue) inputFormat["supportsVideo"] = model.SupportsVideo.Value;
+        if (model.SupportsToolCall.HasValue) props["supportsToolCall"] = model.SupportsToolCall.Value;
+        if (model.SupportsJsonSchemaOutput.HasValue) props["supportsJsonSchemaOutput"] = model.SupportsJsonSchemaOutput.Value;
+        if (model.SupportsNativeWebSearch.HasValue) props["supportsNativeWebSearch"] = model.SupportsNativeWebSearch.Value;
+        if (model.SupportsMidConversationSystem.HasValue) props["supportsMidConversationSystem"] = model.SupportsMidConversationSystem.Value;
+
+        if (model.DisplayName is { Length: > 0 } newDisplayName)
         {
-            var merged = smart.MergedConfig.DeepClone().AsObject();
-            merged["enabled"] = enabled;
-            var props = EnsureObject(merged, "properties");
-            props["contextWindow"] = contextWindow;
-            if (supportsVision.HasValue)
-            {
-                var inputFmt = EnsureObject(props, "inputFormat");
-                inputFmt["supportsImage"] = supportsVision.Value;
-            }
-
-            // models.dev supplies a human display name but no wire-level reasoning map; carry the
-            // name over while leaving optionSpecs (and thus reasoningLevel.map) untouched.
-            if (string.Equals(smart.ConfigSource, "models.dev", StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(smart.DisplayName)
-                && merged["displayName"] is null)
-            {
-                merged["displayName"] = smart.DisplayName;
-            }
-
-            return merged;
+            config["displayName"] = newDisplayName;
         }
 
-        return new JsonObject
+        // Never rewrite optionSpecs when nothing was supplied: the reasoningLevel.map expression and
+        // any other provider-specific option spec belong to the user/built-in catalog.
+        var optionSpecsTouched = model.MaxOutputTokens is > 0 || model.ReasoningLevels is { Length: > 0 };
+        if (optionSpecsTouched)
         {
-            ["enabled"] = enabled,
-            ["properties"] = new JsonObject
+            var optionSpecs = EnsureObject(config, "optionSpecs");
+            if (model.MaxOutputTokens is > 0)
             {
-                ["requiresMfjsToolSchema"] = false,
-                ["contextWindow"] = contextWindow,
-                ["inputFormat"] = new JsonObject
-                {
-                    ["supportsText"] = true,
-                    ["supportsImage"] = supportsVision ?? false,
-                    ["supportsVideo"] = false,
-                    ["supportsAudio"] = false,
-                    ["supportsPdf"] = false,
-                },
-                ["outputFormat"] = new JsonObject { ["supportsText"] = true },
-                ["supportsToolCall"] = true,
-                ["supportsJsonSchemaOutput"] = false,
-                ["supportsNativeWebSearch"] = false,
-                ["supportsMidConversationSystem"] = true,
-            },
-            ["optionSpecs"] = new JsonObject
+                EnsureObject(optionSpecs, "maxOutputTokens")["max"] = model.MaxOutputTokens.Value;
+            }
+
+            if (model.ReasoningLevels is { Length: > 0 } levels)
             {
-                ["reasoningLevel"] = new JsonObject
-                {
-                    ["values"] = new JsonArray("low", "high", "max"),
-                    ["map"] = "{\"reasoning_effort\": reasoningLevel}",
-                },
-                ["maxOutputTokens"] = new JsonObject { ["max"] = 8192 },
-            },
-        };
+                var reasoning = EnsureObject(optionSpecs, "reasoningLevel");
+                var values = new JsonArray();
+                foreach (var level in levels) values.Add((JsonNode)JsonValue.Create(level)!);
+                reasoning["values"] = values;
+            }
+        }
+
+        // models.dev supplies a human display name without a wire-level reasoning map; carry the
+        // name over if the saved config doesn't already have one.
+        if (string.Equals(smart.ConfigSource, "models.dev", StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(smart.DisplayName)
+            && config["displayName"] is null)
+        {
+            config["displayName"] = smart.DisplayName;
+        }
+
+        return config;
     }
+
+    internal static string[]? ParseReasoningLevels(JsonElement model)
+    {
+        if (!model.TryGetProperty("reasoningLevels", out var el)) return null;
+        var levels = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.Array:
+                foreach (var item in el.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String) continue;
+                    AddLevel(item.GetString(), levels, seen);
+                }
+                break;
+            case JsonValueKind.String:
+                foreach (var part in el.GetString()!.Split([',', ';', ' ', '\t', '\n', '\r'],
+                             StringSplitOptions.RemoveEmptyEntries))
+                {
+                    AddLevel(part, levels, seen);
+                }
+                break;
+        }
+        return levels.Count > 0 ? levels.ToArray() : null;
+
+        static void AddLevel(string? raw, List<string> target, HashSet<string> seen)
+        {
+            var token = raw?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(token) && seen.Add(token)) target.Add(token);
+        }
+    }
+
+    private sealed record ModelSaveInput(
+        string ModelId,
+        bool Enabled,
+        long? ContextWindow,
+        bool? SupportsVision,
+        string? DisplayName,
+        long? MaxOutputTokens,
+        string[]? ReasoningLevels,
+        bool? SupportsPdf,
+        bool? SupportsAudio,
+        bool? SupportsVideo,
+        bool? SupportsToolCall,
+        bool? SupportsJsonSchemaOutput,
+        bool? SupportsNativeWebSearch,
+        bool? SupportsMidConversationSystem);
 
     private static JsonObject EnsureConfigObject(JsonObject root) => EnsureObject(root, "config");
 

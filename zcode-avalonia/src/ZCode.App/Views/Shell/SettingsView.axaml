@@ -670,7 +670,7 @@
                   <!-- Collapsible Add Model Inline Panel -->
                   <Border Classes="resourceCard" Padding="12" IsVisible="{Binding IsAddModelPanelOpen}">
                     <StackPanel Spacing="8">
-                      <Grid ColumnDefinitions="*,110,Auto,Auto,Auto" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="*,110,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                         <TextBox Grid.Column="0" Text="{Binding NewModelId, Mode=TwoWay}" FontSize="12"
                                  FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="模型 ID（例如 gpt-5.4）"/>
                         <TextBox Grid.Column="1" Text="{Binding NewModelContextWindow, Mode=TwoWay}" FontSize="12"
@@ -679,11 +679,47 @@
                           <TextBlock Text="视觉" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                           <ToggleSwitch Classes="sm" IsChecked="{Binding NewModelSupportsVision, Mode=TwoWay}"/>
                         </StackPanel>
-                        <Button Grid.Column="3" Classes="primaryAction" Content="添加" Padding="10,5"
+                        <ToggleButton Grid.Column="3" Classes="pill" Padding="8,4" FontSize="11.5"
+                                      Content="高级" IsChecked="{Binding IsNewModelAdvancedOpen, Mode=TwoWay}"
+                                      ToolTip.Tip="展开显示名称、输出上限、思考档位与多模态等高级能力"
+                                      AutomationProperties.AutomationId="NewModelAdvancedToggle"/>
+                        <Button Grid.Column="4" Classes="primaryAction" Content="添加" Padding="10,5"
                                 Command="{Binding ConfirmAddModelCommand}"/>
-                        <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="10,5"
+                        <Button Grid.Column="5" Classes="subtleAction" Content="取消" Padding="10,5"
                                 Command="{Binding ToggleAddModelPanelCommand}"/>
                       </Grid>
+                      <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                              BorderThickness="1" CornerRadius="8" Padding="10,8" IsVisible="{Binding IsNewModelAdvancedOpen}">
+                        <StackPanel Spacing="8">
+                          <Grid ColumnDefinitions="*,110,*" ColumnSpacing="8">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                              <TextBlock Text="显示名称" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                              <TextBox Text="{Binding NewModelDisplayName, Mode=TwoWay}" FontSize="12"
+                                       PlaceholderText="可选，留空使用模型 ID"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="3">
+                              <TextBlock Text="最大输出 (K/M)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                              <TextBox Text="{Binding NewModelMaxOutputTokens, Mode=TwoWay}" FontSize="12"
+                                       PlaceholderText="64K"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="3">
+                              <TextBlock Text="思考档位 (逗号分隔)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                              <TextBox Text="{Binding NewModelReasoningLevelsText, Mode=TwoWay}" FontSize="12"
+                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                       PlaceholderText="disabled, low, high, max"/>
+                            </StackPanel>
+                          </Grid>
+                          <WrapPanel Orientation="Horizontal">
+                            <CheckBox Content="PDF" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding NewModelSupportsPdf, Mode=TwoWay}"/>
+                            <CheckBox Content="音频" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding NewModelSupportsAudio, Mode=TwoWay}"/>
+                            <CheckBox Content="视频" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding NewModelSupportsVideo, Mode=TwoWay}"/>
+                            <CheckBox Content="工具调用" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding NewModelSupportsToolCall, Mode=TwoWay}"/>
+                            <CheckBox Content="JSON Schema" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding NewModelSupportsJsonSchemaOutput, Mode=TwoWay}"/>
+                            <CheckBox Content="原生联网" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding NewModelSupportsNativeWebSearch, Mode=TwoWay}"/>
+                            <CheckBox Content="中段系统提示" FontSize="11.5" Margin="0,0,0,4" IsChecked="{Binding NewModelSupportsMidConversationSystem, Mode=TwoWay}"/>
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
                       <Border Classes="smartConfigBadge" IsVisible="{Binding IsNewModelSmartConfigMatched}"
                               AutomationProperties.AutomationId="NewModelSmartConfigBadge">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -723,6 +759,15 @@
                                       <TextBlock Text="视觉" FontSize="10.5"
                                                  Foreground="{DynamicResource TextSecondary}"/>
                                     </Border>
+                                    <Border Classes="badgeChip" IsVisible="{Binding HasMaxOutputTokens}">
+                                      <TextBlock Text="{Binding MaxOutputTokensLabel}" FontSize="10.5"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
+                                    <Border Classes="badgeChip" IsVisible="{Binding HasReasoningLevels}"
+                                            ToolTip.Tip="支持思考档位（reasoningLevel）">
+                                      <TextBlock Text="思考" FontSize="10.5"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
                                     <Border Classes="smartConfigChip" IsVisible="{Binding MatchedSmartConfig}"
                                             AutomationProperties.AutomationId="ProviderModelRowSmartConfigChip"
                                             ToolTip.Tip="{Binding SmartConfigToolTip}">
@@ -760,7 +805,7 @@
 
                                 <!-- Inline edit sub-row -->
                                 <StackPanel Spacing="6" IsVisible="{Binding IsEditing}">
-                                  <Grid ColumnDefinitions="*,100,Auto,Auto,Auto" ColumnSpacing="6">
+                                  <Grid ColumnDefinitions="*,100,Auto,Auto,Auto,Auto" ColumnSpacing="6">
                                     <TextBox Grid.Column="0" Text="{Binding EditModelId, Mode=TwoWay}" FontSize="12"
                                              FontFamily="{DynamicResource MonoFontFamily}"/>
                                     <TextBox Grid.Column="1" Text="{Binding EditContextWindowText, Mode=TwoWay}" FontSize="12"
@@ -769,13 +814,49 @@
                                       <TextBlock Text="视觉" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                       <ToggleSwitch Classes="sm" IsChecked="{Binding EditSupportsVision, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <Button Grid.Column="3" Classes="primaryAction" Content="保存" Padding="8,4"
+                                    <ToggleButton Grid.Column="3" Classes="pill" Padding="7,3" FontSize="11"
+                                                  Content="高级" IsChecked="{Binding IsAdvancedExpanded, Mode=TwoWay}"
+                                                  ToolTip.Tip="展开显示名称、输出上限、思考档位与多模态等高级能力"
+                                                  AutomationProperties.AutomationId="EditModelAdvancedToggle"/>
+                                    <Button Grid.Column="4" Classes="primaryAction" Content="保存" Padding="8,4"
                                             Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).SaveEditModelRowCommand}"
                                             CommandParameter="{Binding}"/>
-                                    <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="8,4"
+                                    <Button Grid.Column="5" Classes="subtleAction" Content="取消" Padding="8,4"
                                             Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).CancelEditModelRowCommand}"
                                             CommandParameter="{Binding}"/>
                                   </Grid>
+                                  <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                                          BorderThickness="1" CornerRadius="8" Padding="10,8" IsVisible="{Binding IsAdvancedExpanded}">
+                                    <StackPanel Spacing="8">
+                                      <Grid ColumnDefinitions="*,110,*" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                          <TextBlock Text="显示名称" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                          <TextBox Text="{Binding EditDisplayName, Mode=TwoWay}" FontSize="12"
+                                                   PlaceholderText="可选，留空使用模型 ID"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                          <TextBlock Text="最大输出 (K/M)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                          <TextBox Text="{Binding EditMaxOutputTokensText, Mode=TwoWay}" FontSize="12"
+                                                   PlaceholderText="64K"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                          <TextBlock Text="思考档位 (逗号分隔)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                          <TextBox Text="{Binding EditReasoningLevelsText, Mode=TwoWay}" FontSize="12"
+                                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                                   PlaceholderText="disabled, low, high, max"/>
+                                        </StackPanel>
+                                      </Grid>
+                                      <WrapPanel Orientation="Horizontal">
+                                        <CheckBox Content="PDF" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding EditSupportsPdf, Mode=TwoWay}"/>
+                                        <CheckBox Content="音频" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding EditSupportsAudio, Mode=TwoWay}"/>
+                                        <CheckBox Content="视频" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding EditSupportsVideo, Mode=TwoWay}"/>
+                                        <CheckBox Content="工具调用" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding EditSupportsToolCall, Mode=TwoWay}"/>
+                                        <CheckBox Content="JSON Schema" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding EditSupportsJsonSchemaOutput, Mode=TwoWay}"/>
+                                        <CheckBox Content="原生联网" FontSize="11.5" Margin="0,0,12,4" IsChecked="{Binding EditSupportsNativeWebSearch, Mode=TwoWay}"/>
+                                        <CheckBox Content="中段系统提示" FontSize="11.5" Margin="0,0,0,4" IsChecked="{Binding EditSupportsMidConversationSystem, Mode=TwoWay}"/>
+                                      </WrapPanel>
+                                    </StackPanel>
+                                  </Border>
                                   <Border Classes="smartConfigBadge" IsVisible="{Binding EditMatchedSmartConfig}">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                       <Border Width="14" Height="14" CornerRadius="7"
@@ -961,18 +1042,55 @@
             </Border>
           </StackPanel>
 
-          <!-- ═══ 6. 快捷键 ═══ -->
+          <!-- ═══ 6. 快捷键（可自定义且持久化） ═══ -->
           <StackPanel Spacing="14" IsVisible="{Binding IsShortcutsPage}">
             <Border Classes="rowCard">
               <StackPanel>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="命令面板（搜索命令 / 会话 / 文件）"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+K" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="显示 / 隐藏左侧栏"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+B" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="显示 / 隐藏右侧检查器"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+Alt+B" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="显示 / 隐藏底部终端"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+J" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="打开设置"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+," FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="新建会话"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+N" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRow"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="切换深 / 浅主题"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+Shift+L" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
-                <Border Classes="settingRowLast"><Grid ColumnDefinitions="*,Auto"><TextBlock Classes="rowLabel" Text="打开工作区"/><Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,3"><TextBlock Text="Ctrl+O" FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/></Border></Grid></Border>
+                <Border Classes="settingRow" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                      <TextBlock Classes="hint"
+                                 Text="点击快捷键按钮后按下组合键即可修改（Esc 取消，Backspace 恢复默认）"/>
+                      <TextBlock Text="{Binding Shortcuts.StatusText}" FontSize="11.5"
+                                 Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
+                                 AutomationProperties.AutomationId="ShortcutStatusText"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="subtleAction" Content="恢复全部默认"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="ShortcutResetAllButton"
+                            Command="{Binding Shortcuts.ResetAllCommand}"/>
+                  </Grid>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Shortcuts.Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShortcutRowViewModel">
+                      <Border Classes="settingRow">
+                        <Grid ColumnDefinitions="*,Auto,Auto,28" ColumnSpacing="10">
+                          <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Classes="rowLabel" Text="{Binding Description}"/>
+                            <TextBlock Classes="hint" Text="{Binding Label}"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="subtleAction" MinWidth="150"
+                                  Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).Shortcuts.StartRecordingCommand}"
+                                  CommandParameter="{Binding}"
+                                  AutomationProperties.AutomationId="ShortcutKeycapButton">
+                            <TextBlock Text="{Binding KeycapLabel}" FontSize="11.5"
+                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondary}"/>
+                          </Button>
+                          <Button Grid.Column="2" Classes="ghost-icon" VerticalAlignment="Center"
+                                  ToolTip.Tip="重置为默认快捷键"
+                                  IsVisible="{Binding IsCustomized}"
+                                  Command="{Binding ResetCommand}">
+                            <TextBlock Text="重置" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                          </Button>
+                          <Panel Grid.Column="3"/>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -1077,6 +1195,12 @@
                   <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,4,0,0">
                     <StackPanel Spacing="6">
                       <TextBlock Text="内置子代理模型覆盖" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <ComboBox ItemsSource="{Binding Subagents.AvailableModelChoices}"
+                                SelectedItem="{Binding Subagents.SelectedBuiltInModelChoice, Mode=TwoWay}"
+                                DisplayMemberBinding="{Binding Label}"
+                                FontSize="12" HorizontalAlignment="Stretch"
+                                ToolTip.Tip="选择后自动填入 providerId 与 modelId"
+                                AutomationProperties.AutomationId="SubagentsModelPicker"/>
                       <TextBox Text="{Binding Subagents.BuiltInAgentName, Mode=TwoWay}" PlaceholderText="general-purpose / Explore" FontSize="12"/>
                       <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                         <TextBox Grid.Column="0" Text="{Binding Subagents.BuiltInProviderId, Mode=TwoWay}" PlaceholderText="providerId" FontSize="12"/>

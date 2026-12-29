@@ -257,8 +257,33 @@
     <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
   </Style>
 
-  <!-- ── Button.primary: crisp high-contrast CTA ────────────────────────────── -->
-  <Style Selector="Button.primary">
+  <!-- ── ToggleButton.pill: checked state accent for "高级" style expanders ─── -->
+  <Style Selector="ToggleButton.pill">
+    <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="Padding" Value="8,3"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="ToggleButton.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+  </Style>
+  <Style Selector="ToggleButton.pill:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+  </Style>
+  <Style Selector="ToggleButton.pill:checked">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+  </Style>
+
+  <!-- ── Button.primary: crisp high-contrast CTA ────────────────────────────── -->  <Style Selector="Button.primary">
     <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
     <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
     <Setter Property="BorderBrush" Value="Transparent"/>

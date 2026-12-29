@@ -9,6 +9,7 @@ using ZCode.App.Composition;
 using ZCode.App.Platform;
 using ZCode.Domain.Rpc;
 using ZCode.ViewModels.Session;
+using ZCode.ViewModels.Settings;
 using ZCode.ViewModels.Shell;
 
 namespace ZCode.App.Views;
@@ -362,44 +363,43 @@ public partial class MainWindow : Window
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
 
-        // M7.1 global shortcuts (before transcript/composer text handling).
-        if (control)
+        // Customizable shortcuts: while recording, the next key chord becomes the binding.
+        var shortcuts = _viewModel.Settings.Shortcuts;
+        if (shortcuts.IsRecording)
         {
-            switch (e.Key)
+            // Pressing a modifier key on Windows/Linux already sets its corresponding KeyModifiers
+            // bit, so ignore any modifier key regardless of e.KeyModifiers and wait for the chord key.
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift
+                or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
             {
-                case Key.K when !shift && !alt:
-                    e.Handled = true;
-                    _viewModel.CommandPalette.Toggle();
-                    return;
-                case Key.B when alt:
-                    e.Handled = true;
-                    _viewModel.Layout.ToggleRightDrawerCommand.Execute(null);
-                    return;
-                case Key.B when !shift:
-                    e.Handled = true;
-                    _viewModel.Layout.ToggleSidebarCommand.Execute(null);
-                    return;
-                case Key.J when !shift:
-                    e.Handled = true;
-                    _viewModel.Layout.ToggleTerminalCommand.Execute(null);
-                    return;
-                case Key.OemComma when !shift:
-                    e.Handled = true;
-                    _viewModel.OpenSettingsAtCommand.Execute("basics");
-                    return;
-                case Key.N when !shift && !alt:
-                    e.Handled = true;
-                    _viewModel.NewSessionCommand.Execute(null);
-                    return;
-                case Key.L when shift:
-                    e.Handled = true;
-                    _viewModel.ToggleLightDarkThemeCommand.Execute(null);
-                    return;
-                case Key.O when !shift && !alt:
-                    e.Handled = true;
-                    OnOpenWorkspaceRequested();
-                    return;
+                return;
             }
+
+            if (!control && !shift && !alt && e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                shortcuts.CancelRecording();
+                return;
+            }
+
+            if (!control && !shift && !alt && e.Key is Key.Back or Key.Delete)
+            {
+                e.Handled = true;
+                shortcuts.ResetRecordingAction();
+                return;
+            }
+
+            e.Handled = true;
+            shortcuts.HandleCapturedGesture(FormatAvaloniaGesture(e.Key, e.KeyModifiers));
+            return;
+        }
+
+        // User-customizable global shortcuts (persisted in avalonia-shortcuts.json).
+        if (shortcuts.TryResolveAction(FormatAvaloniaGesture(e.Key, e.KeyModifiers), out var actionId)
+            && HandleShortcutAction(actionId))
+        {
+            e.Handled = true;
+            return;
         }
 
         if (_viewModel.CommandPalette.IsOpen)
@@ -459,6 +459,78 @@ public partial class MainWindow : Window
             await Transcript.Renderer.CopySelectionAsync();
             _viewModel.StatusText = "已复制选中内容";
         }
+    }
+
+    /// <summary>Dispatch one customizable shortcut action; false when the action is unknown.</summary>
+    private bool HandleShortcutAction(string actionId)
+    {
+        switch (actionId)
+        {
+            case ShortcutActionIds.CommandPalette:
+                _viewModel.CommandPalette.Toggle();
+                return true;
+            case ShortcutActionIds.ToggleSidebar:
+                _viewModel.Layout.ToggleSidebarCommand.Execute(null);
+                return true;
+            case ShortcutActionIds.ToggleRightDrawer:
+                _viewModel.Layout.ToggleRightDrawerCommand.Execute(null);
+                return true;
+            case ShortcutActionIds.ToggleTerminal:
+                _viewModel.Layout.ToggleTerminalCommand.Execute(null);
+                return true;
+            case ShortcutActionIds.OpenSettings:
+                _viewModel.OpenSettingsAtCommand.Execute("basics");
+                return true;
+            case ShortcutActionIds.NewSession:
+                _viewModel.NewSessionCommand.Execute(null);
+                return true;
+            case ShortcutActionIds.ToggleTheme:
+                _viewModel.ToggleLightDarkThemeCommand.Execute(null);
+                return true;
+            case ShortcutActionIds.OpenWorkspace:
+                OnOpenWorkspaceRequested();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Canonical shortcut string (<c>Ctrl+Alt+B</c>) matching <c>ShortcutsViewModel</c>.</summary>
+    internal static string? FormatAvaloniaGesture(Key key, KeyModifiers modifiers)
+    {
+        var keyToken = key switch
+        {
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.OemQuestion => "/",
+            Key.OemSemicolon => ";",
+            Key.OemMinus => "-",
+            Key.OemPlus => "=",
+            Key.Space => "Space",
+            Key.Return => "Enter",
+            Key.Tab => "Tab",
+            Key.Escape => "Escape",
+            Key.Back => "Backspace",
+            Key.Delete => "Delete",
+            Key.Insert => "Insert",
+            Key.Home => "Home",
+            Key.End => "End",
+            Key.PageUp => "PageUp",
+            Key.PageDown => "PageDown",
+            Key.Up => "Up",
+            Key.Down => "Down",
+            Key.Left => "Left",
+            Key.Right => "Right",
+            Key.None => null,
+            _ => key.ToString(),
+        };
+        if (keyToken is null) return null;
+        return ShortcutsViewModel.NormalizeGesture(
+            ctrl: modifiers.HasFlag(KeyModifiers.Control),
+            shift: modifiers.HasFlag(KeyModifiers.Shift),
+            alt: modifiers.HasFlag(KeyModifiers.Alt),
+            meta: modifiers.HasFlag(KeyModifiers.Meta),
+            keyToken);
     }
 
     private async void OnCopyRequested(object? sender, EventArgs e)

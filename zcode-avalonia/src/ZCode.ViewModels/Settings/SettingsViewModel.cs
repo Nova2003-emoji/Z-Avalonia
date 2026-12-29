@@ -216,6 +216,40 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool NewModelSupportsVision { get; set; }
 
+    /// <summary>Reveals the Add Model 「高级」 sub-panel (display name, output cap, reasoning, modalities).</summary>
+    [ObservableProperty]
+    public partial bool IsNewModelAdvancedOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string NewModelDisplayName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NewModelMaxOutputTokens { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NewModelReasoningLevelsText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsPdf { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsAudio { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsVideo { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsToolCall { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsJsonSchemaOutput { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsNativeWebSearch { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewModelSupportsMidConversationSystem { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NewModelSmartConfigLabel))]
     public partial bool IsNewModelSmartConfigMatched { get; set; }
@@ -497,6 +531,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedPageKeyChanged(string value)
     {
+        if (!string.Equals(value, "shortcuts", StringComparison.Ordinal))
+        {
+            Shortcuts.CancelRecording();
+        }
         if (!_syncingNav)
         {
             _syncingNav = true;
@@ -727,6 +765,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Memory = new MemoryViewModel(features.Memory, () => ActiveWorkspacePath?.Invoke());
         Diagnostics = new DiagnosticsViewModel(features.Diagnostics);
         SystemEditors = new SystemEditorsViewModel(features.SystemEditors);
+        Shortcuts = new ShortcutsViewModel();
+        Automation = new AutomationOffPeakViewModel(features.AutomationOffPeak);
         _preferences = features.WorkspacePreferences;
         WorkspacePreferencesStatusText = features.WorkspacePreferences is null
             ? "本地服务未就绪（工作区偏好不可用）"
@@ -754,6 +794,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public DiagnosticsViewModel Diagnostics { get; }
 
     public SystemEditorsViewModel SystemEditors { get; }
+
+    /// <summary>Customizable, persisted keyboard shortcuts (dispatched by the shell window).</summary>
+    public ShortcutsViewModel Shortcuts { get; }
+
+    /// <summary>Automation / Off-Peak management surface (also rendered by the standalone Automation workspace).</summary>
+    public AutomationOffPeakViewModel Automation { get; }
+
+    /// <summary>Raised after <see cref="Models"/> refresh so other surfaces can sync friendly model pickers.</summary>
+    public event Action<IReadOnlyList<ModelDescriptor>>? SettingsModelCatalogChanged;
 
     private readonly IWorkspacePreferencesService? _preferences;
 
@@ -788,6 +837,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             var models = await _auth.ListModelsAsync(_sessionId(), ct);
             Models.Clear();
             foreach (var model in models) Models.Add(model);
+            SyncAvailableModelChoices();
 
             await RefreshMetricsAsync(ct);
             StartMetricsPolling();
@@ -1079,6 +1129,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Shortcuts.CancelRecording();
         _metricsCts?.Cancel();
         _metricsCts?.Dispose();
         _metricsCts = null;

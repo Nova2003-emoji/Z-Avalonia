@@ -53,7 +53,8 @@ public sealed record SettingsFeatureServices(
     IWorkspacePreferencesService? WorkspacePreferences = null,
     ITelemetryService? Telemetry = null,
     ClientPluginRegistry? ClientPlugins = null,
-    IDecisionModelClient? DecisionModelClient = null)
+    IDecisionModelClient? DecisionModelClient = null,
+    IAutomationOffPeakService? AutomationOffPeak = null)
 {
     public static SettingsFeatureServices Empty { get; } = new();
 }

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
 
@@ -53,6 +54,91 @@ public sealed partial class SubagentsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string BuiltInModelId { get; set; } = string.Empty;
+
+    /// <summary>Friendly dropdown that fills <see cref="BuiltInProviderId"/>/<see cref="BuiltInModelId"/> in one click.</summary>
+    public ObservableCollection<ModelChoiceOption> AvailableModelChoices { get; } = [ModelChoiceOption.Default];
+
+    private ModelChoiceOption? _selectedBuiltInModelChoice = ModelChoiceOption.Default;
+    private bool _syncingBuiltInModelChoice;
+
+    public ModelChoiceOption? SelectedBuiltInModelChoice
+    {
+        get => _selectedBuiltInModelChoice;
+        set
+        {
+            if (ReferenceEquals(_selectedBuiltInModelChoice, value)) return;
+            _selectedBuiltInModelChoice = value;
+            OnPropertyChanged();
+            if (_syncingBuiltInModelChoice || value is null) return;
+            _syncingBuiltInModelChoice = true;
+            try
+            {
+                BuiltInProviderId = value.ProviderId;
+                BuiltInModelId = value.ModelId;
+            }
+            finally
+            {
+                _syncingBuiltInModelChoice = false;
+            }
+        }
+    }
+
+    partial void OnBuiltInProviderIdChanged(string value) => SyncBuiltInModelChoiceFromIds();
+
+    partial void OnBuiltInModelIdChanged(string value) => SyncBuiltInModelChoiceFromIds();
+
+    /// <summary>Refresh the dropdown from the settings model catalog (called on every catalog refresh).</summary>
+    public void SyncAvailableModels(IEnumerable<ModelDescriptor> models)
+    {
+        var current = _selectedBuiltInModelChoice;
+        AvailableModelChoices.Clear();
+        AvailableModelChoices.Add(ModelChoiceOption.Default);
+        var seen = new HashSet<(string, string)>();
+        foreach (var model in models)
+        {
+            if (string.IsNullOrWhiteSpace(model.ModelId)) continue;
+            var providerId = model.ProviderId ?? string.Empty;
+            if (!seen.Add((providerId, model.ModelId))) continue;
+            AvailableModelChoices.Add(new ModelChoiceOption(
+                model.HasProviderDisplayLabel ? $"{model.DisplayName} · {model.ProviderDisplayLabel}" : model.DisplayName,
+                providerId,
+                model.ModelId));
+        }
+
+        var match = FindChoice(BuiltInProviderId, BuiltInModelId) ?? FindChoice(current?.ProviderId, current?.ModelId);
+        _selectedBuiltInModelChoice = match ?? ModelChoiceOption.Default;
+        OnPropertyChanged(nameof(SelectedBuiltInModelChoice));
+    }
+
+    private void SyncBuiltInModelChoiceFromIds()
+    {
+        if (_syncingBuiltInModelChoice) return;
+        _syncingBuiltInModelChoice = true;
+        try
+        {
+            _selectedBuiltInModelChoice = FindChoice(BuiltInProviderId, BuiltInModelId) ?? ModelChoiceOption.Default;
+            OnPropertyChanged(nameof(SelectedBuiltInModelChoice));
+        }
+        finally
+        {
+            _syncingBuiltInModelChoice = false;
+        }
+    }
+
+    private ModelChoiceOption? FindChoice(string? providerId, string? modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId)) return null;
+        foreach (var choice in AvailableModelChoices)
+        {
+            if (!string.Equals(choice.ModelId, modelId, StringComparison.Ordinal)) continue;
+            if (string.IsNullOrEmpty(providerId)
+                || string.Equals(choice.ProviderId, providerId, StringComparison.Ordinal))
+            {
+                return choice;
+            }
+        }
+        return null;
+    }
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;

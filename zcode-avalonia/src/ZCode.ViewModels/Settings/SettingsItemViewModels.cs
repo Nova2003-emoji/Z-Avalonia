@@ -149,3 +149,14 @@ public sealed record LocalizedOption(string Value, string Label)
 {
     public override string ToString() => Label;
 }
+
+/// <summary>
+/// Friendly model dropdown entry. <see cref="Default"/> (<c>("默认（跟随工作区）", "", "")</c>) always
+/// leads the list and means "no explicit provider/model override".
+/// </summary>
+public sealed record ModelChoiceOption(string Label, string ProviderId, string ModelId)
+{
+    public static readonly ModelChoiceOption Default = new("默认（跟随工作区）", string.Empty, string.Empty);
+
+    public override string ToString() => Label;
+}

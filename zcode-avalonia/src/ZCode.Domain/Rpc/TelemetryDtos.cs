@@ -215,6 +215,14 @@ public sealed record ProviderFetchedModelDto
     /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>"upstream"</c> | <c>null</c>.</summary>
     [JsonPropertyName("configSource")] public string? ConfigSource { get; init; }
     [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
+    [JsonPropertyName("reasoningLevels")] public string[]? ReasoningLevels { get; init; }
+    [JsonPropertyName("supportsPdf")] public bool SupportsPdf { get; init; }
+    [JsonPropertyName("supportsAudio")] public bool SupportsAudio { get; init; }
+    [JsonPropertyName("supportsVideo")] public bool SupportsVideo { get; init; }
+    [JsonPropertyName("supportsToolCall")] public bool SupportsToolCall { get; init; }
+    [JsonPropertyName("supportsJsonSchemaOutput")] public bool SupportsJsonSchemaOutput { get; init; }
+    [JsonPropertyName("supportsNativeWebSearch")] public bool SupportsNativeWebSearch { get; init; }
+    [JsonPropertyName("supportsMidConversationSystem")] public bool SupportsMidConversationSystem { get; init; }
 }
 
 public sealed record ProviderListModelsResult
@@ -244,6 +252,14 @@ public sealed record ProviderResolveModelConfigResult
     /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>null</c>.</summary>
     [JsonPropertyName("configSource")] public string? ConfigSource { get; init; }
     [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
+    [JsonPropertyName("reasoningLevels")] public string[]? ReasoningLevels { get; init; }
+    [JsonPropertyName("supportsPdf")] public bool SupportsPdf { get; init; }
+    [JsonPropertyName("supportsAudio")] public bool SupportsAudio { get; init; }
+    [JsonPropertyName("supportsVideo")] public bool SupportsVideo { get; init; }
+    [JsonPropertyName("supportsToolCall")] public bool SupportsToolCall { get; init; }
+    [JsonPropertyName("supportsJsonSchemaOutput")] public bool SupportsJsonSchemaOutput { get; init; }
+    [JsonPropertyName("supportsNativeWebSearch")] public bool SupportsNativeWebSearch { get; init; }
+    [JsonPropertyName("supportsMidConversationSystem")] public bool SupportsMidConversationSystem { get; init; }
 }
 
 /// <summary><c>provider.refreshModelsCatalog</c>: sync the models.dev smart model catalog.</summary>

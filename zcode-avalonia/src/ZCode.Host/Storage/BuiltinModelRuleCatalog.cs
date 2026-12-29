@@ -18,7 +18,15 @@ public sealed record ResolvedModelSmartConfig(
     long? MaxOutputTokens,
     JsonObject? MergedConfig,
     string? ConfigSource = null,
-    string? DisplayName = null)
+    string? DisplayName = null,
+    string[]? ReasoningLevels = null,
+    bool SupportsPdf = false,
+    bool SupportsAudio = false,
+    bool SupportsVideo = false,
+    bool SupportsToolCall = false,
+    bool SupportsJsonSchemaOutput = false,
+    bool SupportsNativeWebSearch = false,
+    bool SupportsMidConversationSystem = false)
 {
     public static ResolvedModelSmartConfig Unmatched(string modelId) =>
         new(modelId, Matched: false, MatchedPattern: null, ContextWindow: null,
@@ -109,6 +117,8 @@ public sealed class BuiltinModelRuleCatalog
         long? contextWindow = TryReadPositiveLong(merged["properties"]?["contextWindow"]);
         bool supportsVision = TryReadBool(merged["properties"]?["inputFormat"]?["supportsImage"]) ?? false;
         long? maxOutputTokens = TryReadPositiveLong(merged["optionSpecs"]?["maxOutputTokens"]?["max"]);
+        var properties = merged["properties"];
+        var inputFormat = properties?["inputFormat"];
 
         return new ResolvedModelSmartConfig(
             trimmed,
@@ -117,7 +127,17 @@ public sealed class BuiltinModelRuleCatalog
             ContextWindow: contextWindow,
             SupportsVision: supportsVision,
             MaxOutputTokens: maxOutputTokens,
-            MergedConfig: merged);
+            MergedConfig: merged,
+            DisplayName: merged["displayName"] is JsonValue dn && dn.TryGetValue<string>(out var dnText)
+                && !string.IsNullOrWhiteSpace(dnText) ? dnText.Trim() : null,
+            ReasoningLevels: ProviderConfigStore.ExtractReasoningLevels(merged),
+            SupportsPdf: TryReadBool(inputFormat?["supportsPdf"]) ?? false,
+            SupportsAudio: TryReadBool(inputFormat?["supportsAudio"]) ?? false,
+            SupportsVideo: TryReadBool(inputFormat?["supportsVideo"]) ?? false,
+            SupportsToolCall: TryReadBool(properties?["supportsToolCall"]) ?? false,
+            SupportsJsonSchemaOutput: TryReadBool(properties?["supportsJsonSchemaOutput"]) ?? false,
+            SupportsNativeWebSearch: TryReadBool(properties?["supportsNativeWebSearch"]) ?? false,
+            SupportsMidConversationSystem: TryReadBool(properties?["supportsMidConversationSystem"]) ?? false);
     }
 
     private RuleSnapshot GetSnapshot()

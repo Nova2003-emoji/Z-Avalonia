@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
 
@@ -64,6 +65,7 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
         WorkspacePath = string.Empty;
         ProviderId = string.Empty;
         ModelId = string.Empty;
+        SelectedModelChoice = ModelChoiceOption.Default;
         IsEditorOpen = true;
     }
 
@@ -179,6 +181,91 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string ModelId { get; set; } = string.Empty;
+
+    /// <summary>Friendly model dropdown synced from the settings catalog; the first entry follows the workspace.</summary>
+    public ObservableCollection<ModelChoiceOption> AvailableModelChoices { get; } = [ModelChoiceOption.Default];
+
+    private ModelChoiceOption? _selectedModelChoice = ModelChoiceOption.Default;
+    private bool _syncingModelChoice;
+
+    public ModelChoiceOption? SelectedModelChoice
+    {
+        get => _selectedModelChoice;
+        set
+        {
+            if (ReferenceEquals(_selectedModelChoice, value)) return;
+            _selectedModelChoice = value;
+            OnPropertyChanged();
+            if (_syncingModelChoice || value is null) return;
+            _syncingModelChoice = true;
+            try
+            {
+                ProviderId = value.ProviderId;
+                ModelId = value.ModelId;
+            }
+            finally
+            {
+                _syncingModelChoice = false;
+            }
+        }
+    }
+
+    partial void OnProviderIdChanged(string value) => SyncModelChoiceFromIds();
+
+    partial void OnModelIdChanged(string value) => SyncModelChoiceFromIds();
+
+    /// <summary>Refresh the dropdown from the settings model catalog (called on every catalog refresh).</summary>
+    public void SyncAvailableModels(IEnumerable<ModelDescriptor> models)
+    {
+        var current = _selectedModelChoice;
+        AvailableModelChoices.Clear();
+        AvailableModelChoices.Add(ModelChoiceOption.Default);
+        var seen = new HashSet<(string, string)>();
+        foreach (var model in models)
+        {
+            if (string.IsNullOrWhiteSpace(model.ModelId)) continue;
+            var providerId = model.ProviderId ?? string.Empty;
+            if (!seen.Add((providerId, model.ModelId))) continue;
+            AvailableModelChoices.Add(new ModelChoiceOption(
+                model.HasProviderDisplayLabel ? $"{model.DisplayName} · {model.ProviderDisplayLabel}" : model.DisplayName,
+                providerId,
+                model.ModelId));
+        }
+
+        var match = FindChoice(ProviderId, ModelId) ?? FindChoice(current?.ProviderId, current?.ModelId);
+        _selectedModelChoice = match ?? ModelChoiceOption.Default;
+        OnPropertyChanged(nameof(SelectedModelChoice));
+    }
+
+    private void SyncModelChoiceFromIds()
+    {
+        if (_syncingModelChoice) return;
+        _syncingModelChoice = true;
+        try
+        {
+            _selectedModelChoice = FindChoice(ProviderId, ModelId) ?? ModelChoiceOption.Default;
+            OnPropertyChanged(nameof(SelectedModelChoice));
+        }
+        finally
+        {
+            _syncingModelChoice = false;
+        }
+    }
+
+    private ModelChoiceOption? FindChoice(string? providerId, string? modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId)) return null;
+        foreach (var choice in AvailableModelChoices)
+        {
+            if (!string.Equals(choice.ModelId, modelId, StringComparison.Ordinal)) continue;
+            if (string.IsNullOrEmpty(providerId)
+                || string.Equals(choice.ProviderId, providerId, StringComparison.Ordinal))
+            {
+                return choice;
+            }
+        }
+        return null;
+    }
 
     [ObservableProperty]
     public partial AutomationRowViewModel? SelectedAutomation { get; set; }
@@ -407,15 +494,62 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
             AutomationRunLines.Clear();
             foreach (var run in runs.Runs)
             {
-                AutomationRunLines.Add(
-                    $"{AutomationRowViewModel.FormatTime(run.CreatedAt)} · {run.Trigger} · " +
-                    $"{run.DispatchStatus}/{run.Outcome ?? "—"} · {run.SessionId ?? "—"}");
+                AutomationRunLines.Add(FormatRunLine(run));
             }
         }
         catch (Exception ex)
         {
             StatusText = "运行历史读取失败：" + ex.Message;
         }
+    }
+
+    /// <summary>One localized run-history line, e.g. <c>01-02 09:30 · 定时触发 · 成功 · 已关联会话</c>.</summary>
+    public static string FormatRunLine(AutomationRunDto run)
+    {
+        var time = AutomationRowViewModel.FormatTime(run.CreatedAt);
+        var trigger = LocalizeTrigger(run.Trigger);
+        var dispatch = LocalizeStatus(run.DispatchStatus);
+        var outcome = LocalizeStatus(run.Outcome);
+
+        // Never print "成功/成功" or "成功/—": collapse a duplicate or empty outcome into one status.
+        var status = string.IsNullOrEmpty(outcome) || string.Equals(outcome, dispatch, StringComparison.Ordinal)
+            ? dispatch
+            : $"{dispatch}/{outcome}";
+
+        var parts = new List<string>(4) { time, trigger, status };
+        // Internal sess_* ids are debug data: only say the run is linked to a session.
+        if (!string.IsNullOrWhiteSpace(run.SessionId)) parts.Add("已关联会话");
+        if (!string.IsNullOrWhiteSpace(run.Error)) parts.Add(run.Error.Trim());
+        return string.Join(" · ", parts);
+    }
+
+    private static string LocalizeTrigger(string? trigger)
+    {
+        var trimmed = trigger?.Trim() ?? string.Empty;
+        return trimmed.ToLowerInvariant() switch
+        {
+            "schedule" or "cron" => "定时触发",
+            "manual" => "手动触发",
+            _ => trimmed,
+        };
+    }
+
+    private static string LocalizeStatus(string? status)
+    {
+        var trimmed = status?.Trim() ?? string.Empty;
+        return trimmed.ToLowerInvariant() switch
+        {
+            "queued" => "排队中",
+            "running" or "in_progress" => "运行中",
+            "dispatched" => "已派发",
+            "succeeded" or "completed" => "成功",
+            "failed" => "失败",
+            "dispatch_failed" => "派发失败",
+            "paused" => "已暂停",
+            "skipped" => "已跳过",
+            "cancelled" or "canceled" => "已取消",
+            _ => trimmed,
+        };
     }
 
     [RelayCommand]
@@ -609,6 +743,21 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
         OffPeakTitle = value.Task.Title;
         OffPeakProviderId = value.Task.ModelSelection?.ProviderId ?? string.Empty;
         OffPeakModelId = value.Task.ModelSelection?.ModelId ?? string.Empty;
+    }
+
+    /// <summary>Sync the model dropdown from Off-Peak rows edited elsewhere (same catalog on both).</summary>
+    internal void SyncOffPeakModelChoice()
+    {
+        _syncingModelChoice = true;
+        try
+        {
+            _selectedModelChoice = FindChoice(OffPeakProviderId, OffPeakModelId) ?? ModelChoiceOption.Default;
+            OnPropertyChanged(nameof(SelectedModelChoice));
+        }
+        finally
+        {
+            _syncingModelChoice = false;
+        }
     }
 
     private static ModelSelectionDto? BuildSelection(string providerId, string modelId)

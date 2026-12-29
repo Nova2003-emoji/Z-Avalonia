@@ -416,6 +416,7 @@ namespace ZCode.Domain.Json;
 [JsonSerializable(typeof(Dictionary<string, System.Text.Json.JsonElement>))]
 // M7.0 local workbench layout (persisted by the Avalonia shell, not an RPC payload).
 [JsonSerializable(typeof(WorkbenchLayoutState))]
+[JsonSerializable(typeof(ShortcutConfigDocument))]
 // Native client extension plugins + OpenAI-compatible POST /v1/decisions DTOs.
 [JsonSerializable(typeof(ClientPluginEntryState))]
 [JsonSerializable(typeof(Dictionary<string, ClientPluginEntryState>))]

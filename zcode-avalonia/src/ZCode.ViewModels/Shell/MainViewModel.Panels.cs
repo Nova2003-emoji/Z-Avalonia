@@ -18,6 +18,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     partial void OnActiveWorkspacePageChanged(string value)
     {
+        if (!string.Equals(value, "settings", StringComparison.Ordinal))
+        {
+            Settings.Shortcuts.CancelRecording();
+        }
         OnPropertyChanged(nameof(IsChatVisible));
         OnPropertyChanged(nameof(IsSettingsOpen));
         OnPropertyChanged(nameof(IsAutomationPageOpen));
