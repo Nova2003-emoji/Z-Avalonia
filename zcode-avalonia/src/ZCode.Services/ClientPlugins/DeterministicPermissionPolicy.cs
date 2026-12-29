@@ -176,7 +176,17 @@ public static class DeterministicPermissionPolicy
                 "疑似向外部网络外传敏感凭证");
         }
 
-        // 3. Irreversible remote or destructive repo operations always ask the user.
+        // 3a. Shell chaining is never auto-approved and always needs a human: `git status & evil`
+        // must not fall through to the decision model with a "trusted" left half. Judged on the
+        // command only (the question text may legitimately quote with backticks/pipes/arrows).
+        if (!string.IsNullOrEmpty(cmdNorm) && HasShellChaining(cmdNorm))
+        {
+            return new DeterministicPolicyResult(
+                DeterministicDecisionKind.RequireUserConfirmation,
+                "命令包含管道/串接/重定向等 shell 组合操作，需人工确认");
+        }
+
+        // 3b. Irreversible remote or destructive repo operations always ask the user.
         if (HasAlwaysAsk(lower, tokens, trimmedCmd, out var askReason))
         {
             return new DeterministicPolicyResult(

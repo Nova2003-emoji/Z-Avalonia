@@ -6,7 +6,7 @@ using ZCode.Host.Host;
 namespace ZCode.Host.Storage;
 
 /// <summary>
-/// Manages <c>&lt;home&gt;/.zcode/v2/setting.json</c> (with directory lock, checked read,
+/// Manages <c>&lt;home&gt;/.zcode/v2/setting.json</c> (with an atomic OS file lock, checked read,
 /// deep object merge, and atomic write) and <c>&lt;home&gt;/.zcode/AGENTS.md</c>.
 /// Mirrors <c>hostsvc.rs::try_update_settings</c> and <c>methods/setting.rs</c>.
 /// </summary>
@@ -187,44 +187,61 @@ public sealed class SettingsStore
         }
     }
 
-    private static DirectoryLock AcquireDirectoryLock(string lockDir)
+    internal static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Takes an exclusive OS-level lock on <paramref name="lockPath"/> — an atomic
+    /// <c>FileShare.None</c> open. Unlike a "check then create directory" scheme this cannot race:
+    /// the kernel grants the handle to exactly one opener, and the OS releases it if the holder
+    /// crashes (so a stale lock can never wedge future updates). The lock file itself is deliberately
+    /// left on disk and reused; deleting it would reintroduce a create/delete race.
+    /// </summary>
+    internal static IDisposable AcquireDirectoryLock(string lockPath)
     {
-        var deadline = Environment.TickCount64 + 5000;
+        var deadline = Environment.TickCount64 + (long)LockTimeout.TotalMilliseconds;
+        var directory = Path.GetDirectoryName(lockPath);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+
+        // Upgrade safety: earlier releases used `setting.json.lock` as a directory lock. If a
+        // leftover directory sits at `lockPath`, remove it if empty or fall back to a sibling file
+        // so FileStream open never fails with UnauthorizedAccessException on Windows.
+        if (Directory.Exists(lockPath))
+        {
+            try { Directory.Delete(lockPath, recursive: false); }
+            catch { lockPath += ".file"; }
+        }
+
         while (true)
         {
             try
             {
-                if (!Directory.Exists(lockDir))
+                var stream = new FileStream(
+                    lockPath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.None);
+                if (!OperatingSystem.IsWindows())
                 {
-                    Directory.CreateDirectory(lockDir);
-                    return new DirectoryLock(lockDir);
+                    try { File.SetUnixFileMode(lockPath, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
                 }
-
-                // Reclaim stale locks older than 30s.
-                var age = DateTime.UtcNow - Directory.GetLastWriteTimeUtc(lockDir);
-                if (age > TimeSpan.FromSeconds(30))
-                {
-                    try { Directory.Delete(lockDir, recursive: true); } catch { }
-                    continue;
-                }
+                return stream;
             }
-            catch
+            catch (IOException)
             {
-                // Contended; retry until deadline.
+                // Held by another writer (or a transient sharing violation); retry until deadline.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw HostRpcException.StorageError($"settings.lock-denied: {lockPath}");
             }
 
             if (Environment.TickCount64 >= deadline)
-                throw HostRpcException.StorageError($"settings.lock-timeout: {lockDir}");
+                throw HostRpcException.StorageError($"settings.lock-timeout: {lockPath}");
 
-            Thread.Sleep(25);
-        }
-    }
-
-    private sealed class DirectoryLock(string dir) : IDisposable
-    {
-        public void Dispose()
-        {
-            try { Directory.Delete(dir, recursive: true); } catch { }
+            Thread.Sleep(20);
         }
     }
 }

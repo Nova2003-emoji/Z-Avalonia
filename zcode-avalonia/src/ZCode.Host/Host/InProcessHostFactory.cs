@@ -182,7 +182,14 @@ public static class InProcessHostFactory
         new PluginsHandlers(supervisor, workspace).RegisterAll(dispatcher);
         new WorkflowsHandlers(supervisor, workspace).RegisterAll(dispatcher);
         var automationHandlers = new AutomationHandlers(
-            automationStore, supervisor, modelHandlers, workspace, eventBus, notificationHandlers, enableAutomationScheduler);
+            automationStore,
+            supervisor,
+            modelHandlers,
+            workspace,
+            eventBus,
+            notificationHandlers,
+            enableAutomationScheduler,
+            translator);
         automationHandlers.RegisterAll(dispatcher);
         new OffPeakHandlers(offPeakStore, eventBus).RegisterAll(dispatcher);
 

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ZCode.Host.Host;
+using ZCode.Host.SystemIo;
 
 namespace ZCode.Host.Storage;
 
@@ -82,6 +83,8 @@ public sealed class SkillsStore
         if (!File.Exists(filePath))
             throw SkillsError($"skill file missing: {filePath}");
 
+        EnsureUnderManagedRoots(workspacePath, filePath);
+
         var fi = new FileInfo(filePath);
         if (fi.Length > MaxSkillBytes)
             throw SkillsError($"skill exceeds {MaxSkillBytes} bytes");
@@ -136,8 +139,11 @@ public sealed class SkillsStore
             var baseDir = effectiveScope == "workspace"
                 ? Path.Combine(workspacePath, ".zcode", "skills", name)
                 : Path.Combine(ResolveStorageDir(), "skills", name);
+            if (effectiveScope == "workspace" && GitEngine.HasEscapingAncestor(Path.GetFullPath(workspacePath), baseDir))
+                throw SkillsError("workspace skill directory escapes the workspace root");
             Directory.CreateDirectory(baseDir);
             targetFile = Path.Combine(baseDir, "SKILL.md");
+            EnsureUnderManagedRoots(workspacePath, targetFile);
         }
 
         string finalContent;
@@ -164,6 +170,9 @@ public sealed class SkillsStore
         var tmpPath = Path.Combine(parentDir, $".SKILL.md.{Environment.ProcessId}-{DateTimeOffset.UtcNow.Ticks}.tmp");
         try
         {
+            // Re-check right before the rename: the containing directory may have been swapped for a
+            // symlink between the earlier check and now (TOCTOU).
+            EnsureUnderManagedRoots(workspacePath, targetFile);
             File.WriteAllBytes(tmpPath, bytes);
             File.Move(tmpPath, targetFile, overwrite: true);
         }
@@ -221,7 +230,7 @@ public sealed class SkillsStore
         // 1. Workspace roots (walk up to .git)
         foreach (var wsRoot in CollectWorkspaceSkillRoots(workspacePath))
         {
-            ScanRoot(wsRoot, "workspace", readOnly: false, disabledPaths, items, seenIds, diagnostics);
+            ScanRoot(wsRoot, Path.GetFullPath(workspacePath), "workspace", readOnly: false, disabledPaths, items, seenIds, diagnostics);
         }
 
         // 2. User roots (<storage_dir>/skills wins over ~/.agents/skills by folder name)
@@ -230,7 +239,7 @@ public sealed class SkillsStore
         if (Directory.Exists(storageSkills))
         {
             var before = items.Count;
-            ScanRoot(storageSkills, "user", readOnly: false, disabledPaths, items, seenIds, diagnostics);
+            ScanRoot(storageSkills, Path.GetFullPath(storageSkills), "user", readOnly: false, disabledPaths, items, seenIds, diagnostics);
             for (int i = before; i < items.Count; i++)
             {
                 var folder = Path.GetFileName(Path.GetDirectoryName(items[i].Path) ?? string.Empty);
@@ -242,7 +251,7 @@ public sealed class SkillsStore
         if (Directory.Exists(agentsSkills))
         {
             var temp = new List<SkillItem>();
-            ScanRoot(agentsSkills, "user", readOnly: false, disabledPaths, temp, seenIds, diagnostics);
+            ScanRoot(agentsSkills, Path.GetFullPath(agentsSkills), "user", readOnly: false, disabledPaths, temp, seenIds, diagnostics);
             foreach (var s in temp)
             {
                 var folder = Path.GetFileName(Path.GetDirectoryName(s.Path) ?? string.Empty);
@@ -256,6 +265,7 @@ public sealed class SkillsStore
 
     private void ScanRoot(
         string rootDir,
+        string jailRoot,
         string scope,
         bool readOnly,
         HashSet<string> disabledPaths,
@@ -264,11 +274,12 @@ public sealed class SkillsStore
         JsonArray diagnostics)
     {
         if (!Directory.Exists(rootDir)) return;
-        ScanDirRecursive(rootDir, 0, scope, readOnly, disabledPaths, target, seenIds, diagnostics);
+        ScanDirRecursive(rootDir, jailRoot, 0, scope, readOnly, disabledPaths, target, seenIds, diagnostics);
     }
 
     private void ScanDirRecursive(
         string dir,
+        string jailRoot,
         int depth,
         string scope,
         bool readOnly,
@@ -284,20 +295,43 @@ public sealed class SkillsStore
         {
             try
             {
-                var fi = new FileInfo(skillFile);
-                if (fi.Length <= MaxSkillBytes)
+                // A SKILL.md that is a symlink, or reached through a symlinked ancestor that leaves
+                // the workspace/user jail, is never read (it could point at any host file).
+                if (IsUnsafeSkillFile(jailRoot, skillFile))
                 {
-                    var raw = File.ReadAllText(skillFile, Encoding.UTF8);
-                    var (fmName, fmDesc, body) = ParseFrontmatter(raw);
-                    var folderName = Path.GetFileName(dir);
-                    var finalName = !string.IsNullOrWhiteSpace(fmName) ? fmName : folderName;
-                    var finalDesc = fmDesc.Length > MaxDescriptionChars ? fmDesc[..MaxDescriptionChars] : fmDesc;
-                    var normPath = ZCodePaths.Normalize(Path.GetFullPath(skillFile));
-                    var id = ComputeSkillId(scope, finalName, normPath);
-                    if (seenIds.Add(id))
+                    diagnostics.Add((JsonNode)new JsonObject
                     {
-                        bool enabled = !disabledPaths.Contains(normPath);
-                        target.Add(new SkillItem(id, finalName, finalDesc, normPath, scope, enabled, readOnly, normPath, body));
+                        ["code"] = "skill.unsafe_path",
+                        ["message"] = "refusing symlinked or escaping SKILL.md",
+                        ["path"] = skillFile,
+                    });
+                }
+                else
+                {
+                    var fi = new FileInfo(skillFile);
+                    if (fi.Length > MaxSkillBytes)
+                    {
+                        diagnostics.Add((JsonNode)new JsonObject
+                        {
+                            ["code"] = "skill.too_large",
+                            ["message"] = $"skill exceeds {MaxSkillBytes} bytes",
+                            ["path"] = skillFile,
+                        });
+                    }
+                    else
+                    {
+                        var raw = File.ReadAllText(skillFile, Encoding.UTF8);
+                        var (fmName, fmDesc, body) = ParseFrontmatter(raw);
+                        var folderName = Path.GetFileName(dir);
+                        var finalName = !string.IsNullOrWhiteSpace(fmName) ? fmName : folderName;
+                        var finalDesc = fmDesc.Length > MaxDescriptionChars ? fmDesc[..MaxDescriptionChars] : fmDesc;
+                        var normPath = ZCodePaths.Normalize(Path.GetFullPath(skillFile));
+                        var id = ComputeSkillId(scope, finalName, normPath);
+                        if (seenIds.Add(id))
+                        {
+                            bool enabled = !disabledPaths.Contains(normPath);
+                            target.Add(new SkillItem(id, finalName, finalDesc, normPath, scope, enabled, readOnly, normPath, body));
+                        }
                     }
                 }
             }
@@ -321,7 +355,37 @@ public sealed class SkillsStore
             var name = Path.GetFileName(sub);
             if (ExcludedDirs.Contains(name)) continue;
             if (name.StartsWith('.') && !string.Equals(name, ".system", StringComparison.Ordinal)) continue;
-            ScanDirRecursive(sub, depth + 1, scope, readOnly, disabledPaths, target, seenIds, diagnostics);
+            // Never descend into a symlinked directory: it can reintroduce escape/loops.
+            if (IsSymlinkedDirectory(sub)) continue;
+            ScanDirRecursive(sub, jailRoot, depth + 1, scope, readOnly, disabledPaths, target, seenIds, diagnostics);
+        }
+    }
+
+    private static bool IsSymlinkedDirectory(string dir)
+    {
+        try
+        {
+            var info = new DirectoryInfo(dir);
+            return info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static bool IsUnsafeSkillFile(string jailRoot, string file)
+    {
+        try
+        {
+            FileSystemInfo info = new FileInfo(file);
+            if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return true;
+            return GitEngine.HasEscapingAncestor(jailRoot, file);
+        }
+        catch
+        {
+            return true;
         }
     }
 
@@ -348,17 +412,37 @@ public sealed class SkillsStore
         return roots;
     }
 
+    /// <summary>
+    /// Demands that <paramref name="filePath"/>, both lexically and after resolving every symlinked
+    /// ancestor, lives under one of the managed skill roots and does not escape that root through a
+    /// symlink. Workspace roots are additionally jailed to the workspace itself.
+    /// </summary>
     private void EnsureUnderManagedRoots(string workspacePath, string filePath)
     {
         var fullFile = Path.GetFullPath(filePath);
-        var roots = CollectWorkspaceSkillRoots(workspacePath);
-        roots.Add(Path.Combine(ResolveStorageDir(), "skills"));
-        roots.Add(Path.Combine(_paths.HomeDir, ".agents", "skills"));
+        var realFile = Path.GetFullPath(GitEngine.RealPathOrSelf(fullFile));
 
-        foreach (var r in roots)
+        var roots = new List<(string Lexical, string Real)>();
+        if (!string.IsNullOrWhiteSpace(workspacePath))
         {
-            if (ZCodePaths.PathWithin(fullFile, Path.GetFullPath(r)))
-                return;
+            var wsReal = Path.GetFullPath(workspacePath);
+            foreach (var r in CollectWorkspaceSkillRoots(workspacePath))
+                roots.Add((Path.GetFullPath(r), wsReal));
+        }
+        foreach (var r in new[] { Path.Combine(ResolveStorageDir(), "skills"), Path.Combine(_paths.HomeDir, ".agents", "skills") })
+        {
+            var full = Path.GetFullPath(r);
+            roots.Add((full, Path.GetFullPath(GitEngine.RealPathOrSelf(full))));
+        }
+
+        foreach (var (lexical, jail) in roots)
+        {
+            var realRoot = Path.GetFullPath(GitEngine.RealPathOrSelf(lexical));
+            if (!ZCodePaths.PathWithin(fullFile, lexical) || !ZCodePaths.PathWithin(realFile, realRoot))
+                continue;
+            if (GitEngine.HasEscapingAncestor(jail, realFile) || GitEngine.HasEscapingAncestor(realRoot, realFile))
+                continue;
+            return;
         }
 
         throw SkillsError($"skill path is outside managed roots: {filePath}");

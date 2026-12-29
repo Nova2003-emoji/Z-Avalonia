@@ -1,10 +1,12 @@
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 using ZCode.Domain.Rpc;
+using ZCode.Host.Agent;
 using ZCode.Host.Host;
 
 namespace ZCode.Host.SystemIo;
@@ -62,7 +64,9 @@ public sealed partial class PtyManager : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            throw PtyFailed($"{ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}");
+            // Never leak host stack traces to the client surface: the type + message is enough to
+            // diagnose a failed terminal open, and the full trace stays in the host log.
+            throw PtyFailed(ex.Message);
         }
     }
 
@@ -315,7 +319,12 @@ public sealed partial class PtyManager : IAsyncDisposable
         private const int O_NOCTTY = 0x100; // Linux; macOS is 0x20000
         private const int WNOHANG = 1;
         private const int SIGHUP = 1;
+        private const int SIGTERM = 15;
         private const int SIGKILL = 9;
+
+        /// <summary>Grace period between <c>SIGTERM</c> to the process group and the follow-up <c>SIGKILL</c>.</summary>
+        private static readonly TimeSpan TermGrace = TimeSpan.FromMilliseconds(250);
+        private static readonly TimeSpan ReapTimeout = TimeSpan.FromSeconds(2);
 
         private readonly string _ptyId;
         private readonly int _masterFd;
@@ -325,7 +334,11 @@ public sealed partial class PtyManager : IAsyncDisposable
         private readonly Lock _writeGate = new();
         private readonly Action<string, long, string> _onData;
         private readonly Action<string, int?> _onExit;
+
+        /// <summary>Completed by <see cref="WaitLoop"/> once the shell has been reaped (no Dispose race).</summary>
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _closed;
+        private int _treeKilled;
         private long _chunkSeq;
 
         public string Cwd { get; }
@@ -479,10 +492,54 @@ public sealed partial class PtyManager : IAsyncDisposable
             if (Interlocked.Exchange(ref _closed, 1) != 0)
                 return;
 
-            try { kill(_childPid, SIGHUP); } catch { }
-            try { kill(_childPid, SIGKILL); } catch { }
+            // The child was spawned with POSIX_SPAWN_SETSID, so it leads its own session and process
+            // group with pgid == _childPid. Killing the *group* reaps grandchildren (build daemons,
+            // watchers, nested shells) that would otherwise be re-parented to init and leak.
+            KillProcessTree();
+
             try { _stream.Dispose(); } catch { }
             try { _masterHandle.Dispose(); } catch { }
+        }
+
+        /// <summary>
+        /// Terminates the whole process group: <c>SIGHUP</c>/<c>SIGTERM</c> to <c>-pgid</c>, a short grace
+        /// period, then <c>SIGKILL</c>. Because the child may have been reaped already (and its pid
+        /// recycled by an unrelated process), the group is only signalled while the leader is still
+        /// a live member; signals to a dead group simply fail with <c>ESRCH</c> and are ignored.
+        /// </summary>
+        private void KillProcessTree()
+        {
+            // Never signal pid <= 1: kill(0, sig) signals the host's own group and kill(-1, sig)
+            // signals every process owned by the current user!
+            if (_childPid <= 1)
+                return;
+            if (Interlocked.Exchange(ref _treeKilled, 1) != 0)
+                return;
+
+            void Signal(int sig)
+            {
+                // Process-group form: a negative pid targets every member of pgid == |pid|.
+                if (kill(-_childPid, sig) != 0)
+                {
+                    // Group already gone (no zombies left) or the pid was never a group leader:
+                    // fall back to the leader pid itself so at least the direct child dies.
+                    try { kill(_childPid, sig); } catch { }
+                }
+            }
+
+            Signal(SIGHUP);
+            Signal(SIGTERM);
+
+            if (!_exited.Task.Wait(TermGrace))
+            {
+                Signal(SIGKILL);
+                _exited.Task.Wait(ReapTimeout);
+            }
+            else
+            {
+                // Leader reaped, but grandchildren in the same group may still be alive.
+                Signal(SIGKILL);
+            }
         }
 
         private void ReadLoop()
@@ -552,6 +609,7 @@ public sealed partial class PtyManager : IAsyncDisposable
             }
             finally
             {
+                _exited.TrySetResult();
                 bool wasAlreadyClosed = Interlocked.Exchange(ref _closed, 1) != 0;
                 try { _stream.Dispose(); } catch { }
                 try { _masterHandle.Dispose(); } catch { }
@@ -677,6 +735,13 @@ public sealed partial class PtyManager : IAsyncDisposable
         private readonly string _ptyId;
         private nint _hPC;
         private readonly SafeWaitHandle _processHandle;
+
+        /// <summary>
+        /// Kill-on-close job object assigned to the shell process. Closing a terminal (or the host
+        /// crashing) closes the job handle and takes the whole tree — <c>pwsh</c> → <c>node</c>/<c>dotnet</c>
+        /// grandchildren — with it. <c>null</c> everywhere except Windows / when the job cannot be created.
+        /// </summary>
+        private readonly ProcessTreeGuard? _treeGuard;
         private readonly FileStream _inStream;
         private readonly FileStream _outStream;
         private readonly Lock _writeGate = new();
@@ -693,6 +758,7 @@ public sealed partial class PtyManager : IAsyncDisposable
             string cwd,
             nint hPC,
             nint hProcess,
+            ProcessTreeGuard? treeGuard,
             SafeFileHandle hPipeInWrite,
             SafeFileHandle hPipeOutRead,
             Action<string, long, string> onData,
@@ -701,6 +767,7 @@ public sealed partial class PtyManager : IAsyncDisposable
             _ptyId = ptyId;
             Cwd = cwd;
             _hPC = hPC;
+            _treeGuard = treeGuard;
             _processHandle = new SafeWaitHandle(hProcess, ownsHandle: true);
             _inStream = new FileStream(hPipeInWrite, FileAccess.Write, bufferSize: 4096, isAsync: false);
             _outStream = new FileStream(hPipeOutRead, FileAccess.Read, bufferSize: 8192, isAsync: false);
@@ -807,11 +874,26 @@ public sealed partial class PtyManager : IAsyncDisposable
                 }
 
                 CloseHandle(pi.hThread);
+
+                // Attach the freshly created shell (still suspended-free, not yet spawned children)
+                // to a kill-on-close job so its grandchildren die with the terminal or the host.
+                ProcessTreeGuard? treeGuard = null;
+                try
+                {
+                    using var shellProcess = Process.GetProcessById(pi.dwProcessId);
+                    treeGuard = ProcessTreeGuard.TryAttach(shellProcess);
+                }
+                catch
+                {
+                    // Best-effort: a shell that already exited needs no guard.
+                }
+
                 return new WindowsConPtySession(
                     ptyId,
                     cwd,
                     hPC,
                     pi.hProcess,
+                    treeGuard,
                     new SafeFileHandle(hPipeInWrite, ownsHandle: true),
                     new SafeFileHandle(hPipeOutRead, ownsHandle: true),
                     onData,
@@ -902,6 +984,10 @@ public sealed partial class PtyManager : IAsyncDisposable
             }
             try { _inStream.Dispose(); } catch { }
             try { _outStream.Dispose(); } catch { }
+
+            // Closing the job (kill-on-close) reaps every descendant that the TerminateProcess above
+            // left behind: editors, language servers, `node`/`dotnet` grandchildren of the shell.
+            _treeGuard?.Dispose();
             try { _processHandle.Dispose(); } catch { }
         }
 

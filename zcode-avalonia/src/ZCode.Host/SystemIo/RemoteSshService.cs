@@ -6,7 +6,9 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 using ZCode.Domain.Rpc;
+using ZCode.Host.Agent;
 using ZCode.Host.Host;
 
 namespace ZCode.Host.SystemIo;
@@ -19,6 +21,12 @@ namespace ZCode.Host.SystemIo;
 /// </summary>
 public sealed class RemoteSshService : IAsyncDisposable
 {
+    /// <summary>Hard cap on each captured stream of a one-shot probe (<c>ssh …</c>), in chars.</summary>
+    internal const int MaxProbeStreamChars = 256 * 1024;
+
+    /// <summary>How many chars of tunnel stdout/stderr are retained for diagnostics (the rest is drained and dropped).</summary>
+    internal const int MaxTunnelTailChars = 8 * 1024;
+
     private readonly ZCodePaths _paths;
     private readonly IHostEventSink _events;
     private readonly Lock _stateGate = new();
@@ -168,6 +176,7 @@ public sealed class RemoteSshService : IAsyncDisposable
         var spec = ParseSpec(target);
         // Probe remote Linux host via OpenSSH CLI (30s timeout)
         var probeArgs = BuildSshBaseArgs(spec);
+        probeArgs.Add("--");
         probeArgs.Add(spec.Destination);
         probeArgs.Add("sh -lc 'printf \"%s\\n%s\\n%s\\n\" \"$(uname -s)\" \"$(uname -m)\" \"$HOME\"'");
 
@@ -189,6 +198,7 @@ public sealed class RemoteSshService : IAsyncDisposable
         tunnelArgs.Add("-N");
         tunnelArgs.Add("-L");
         tunnelArgs.Add($"127.0.0.1:{localPort}:127.0.0.1:22");
+        tunnelArgs.Add("--");
         tunnelArgs.Add(spec.Destination);
 
         var tunnelProc = StartSshBackground(tunnelArgs);
@@ -545,8 +555,10 @@ public sealed class RemoteSshService : IAsyncDisposable
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(timeoutMs);
 
-            var outTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
-            var errTask = proc.StandardError.ReadToEndAsync(cts.Token);
+            // Bounded reads: a hostile/broken remote that floods stdout or stderr must not be able to
+            // exhaust host memory before the 30 s timeout fires.
+            var outTask = ReadBoundedAsync(proc.StandardOutput, MaxProbeStreamChars, cts.Token);
+            var errTask = ReadBoundedAsync(proc.StandardError, MaxProbeStreamChars, cts.Token);
             try
             {
                 await Task.WhenAll(outTask, errTask).ConfigureAwait(false);
@@ -554,12 +566,32 @@ public sealed class RemoteSshService : IAsyncDisposable
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { }
+                ProcessTreeGuard.KillProcessTree(proc);
                 throw RemoteError("remote.timeout", $"SSH command timed out after {timeoutMs}ms");
             }
 
             return (proc.ExitCode, await outTask.ConfigureAwait(false), await errTask.ConfigureAwait(false));
         }
+    }
+
+    /// <summary>
+    /// Reads a text stream to EOF but keeps at most <paramref name="maxChars"/> characters. The
+    /// remainder is still drained (so the child never blocks on a full pipe) and dropped.
+    /// </summary>
+    internal static async Task<string> ReadBoundedAsync(StreamReader reader, int maxChars, CancellationToken ct)
+    {
+        var buf = new char[8192];
+        var sb = new StringBuilder(Math.Min(maxChars, 8192));
+        while (true)
+        {
+            int n = await reader.ReadAsync(buf.AsMemory(), ct).ConfigureAwait(false);
+            if (n <= 0)
+                break;
+            int room = maxChars - sb.Length;
+            if (room > 0)
+                sb.Append(buf, 0, Math.Min(room, n));
+        }
+        return sb.ToString();
     }
 
     private static Process StartSshBackground(List<string> args)
@@ -782,10 +814,33 @@ public sealed class RemoteSshService : IAsyncDisposable
     private void PersistStateLocked()
     {
         Directory.CreateDirectory(_paths.ZCodeHome);
-        var tmp = StatePath + ".tmp";
-        var json = _state.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(tmp, json, Encoding.UTF8);
-        File.Move(tmp, StatePath, overwrite: true);
+        // A unique temp name keeps two host instances (or a crashed write) from sharing/truncating
+        // the same scratch file; the rename stays atomic on the same volume.
+        var tmp = StatePath + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            var json = _state.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var fs = new FileStream(tmp, options))
+            {
+                var bytes = Encoding.UTF8.GetBytes(json);
+                fs.Write(bytes);
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(tmp, StatePath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
     }
 
     public static string StableUuid(string seed)
@@ -827,13 +882,29 @@ public sealed class RemoteSshService : IAsyncDisposable
     private static HostRpcException RemoteError(string domainCode, string message) =>
         new(HostErrorCodes.RemoteError, message, domainCode.StartsWith("remote.", StringComparison.Ordinal) ? domainCode : "remote.error", retryable: false);
 
+    /// <summary>
+    /// A long-lived <c>ssh -N -L</c> port-forward. Owns the ssh process, a kill-on-close job object
+    /// (Windows) and two drain tasks reading the redirected pipes.
+    /// </summary>
     private sealed class ActiveTunnel : IDisposable
     {
+        private readonly ProcessTreeGuard? _treeGuard;
+        private readonly StringBuilder _stderrTail = new();
+        private readonly Lock _tailGate = new();
+        private readonly CancellationTokenSource _drainCts = new();
+        private int _disposed;
+
         public ActiveTunnel(string hostId, int localPort, Process process)
         {
             HostId = hostId;
             LocalPort = localPort;
             Process = process;
+
+            // Never leave redirected stdout/stderr unread: ssh diagnostics are chatty and a full pipe
+            // would block the tunnel. Both streams are drained continuously; stderr keeps a bounded tail.
+            _treeGuard = ProcessTreeGuard.TryAttach(process);
+            _ = DrainingLoop(process.StandardOutput, keepTail: false);
+            _ = DrainingLoop(process.StandardError, keepTail: true);
         }
 
         public string HostId { get; }
@@ -848,16 +919,49 @@ public sealed class RemoteSshService : IAsyncDisposable
             }
         }
 
-        public void Dispose()
+        public string StderrTail
         {
+            get
+            {
+                lock (_tailGate) return _stderrTail.ToString();
+            }
+        }
+
+        private async Task DrainingLoop(StreamReader reader, bool keepTail)
+        {
+            var buf = new char[4096];
             try
             {
-                if (!Process.HasExited)
-                    Process.Kill(entireProcessTree: true);
+                while (true)
+                {
+                    int n = await reader.ReadAsync(buf.AsMemory(), _drainCts.Token).ConfigureAwait(false);
+                    if (n <= 0)
+                        break;
+                    if (!keepTail)
+                        continue;
+                    lock (_tailGate)
+                    {
+                        _stderrTail.Append(buf, 0, n);
+                        if (_stderrTail.Length > MaxTunnelTailChars)
+                            _stderrTail.Remove(0, _stderrTail.Length - MaxTunnelTailChars);
+                    }
+                }
             }
             catch
             {
+                // Pipe closed with the tunnel (or the reader disposed); nothing to report.
             }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
+            ProcessTreeGuard.KillProcessTree(Process);
+            _treeGuard?.Dispose();
+            try { _drainCts.Cancel(); } catch { }
+            try { _drainCts.Dispose(); } catch { }
             try { Process.Dispose(); } catch { }
         }
     }

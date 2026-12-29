@@ -11,10 +11,12 @@ namespace ZCode.Host.Handlers;
 /// Registers Phase 4 <c>automation.*</c> RPC handlers and runs the optional 15s local
 /// automation scheduler. Mirrors <c>zcode-hostd/src/methods/automation.rs</c> and <c>host.rs</c>.
 /// </summary>
-public sealed class AutomationHandlers : IAsyncDisposable
+public sealed class AutomationHandlers : IAsyncDisposable, IUnattendedInteractionHandler
 {
     private static readonly TimeSpan SchedulerTickInterval = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan MaxRunDuration = TimeSpan.FromHours(2);
+    private static readonly TimeSpan MaxRunDuration = TimeSpan.FromMinutes(AutomationStore.MaxRunDurationMinutes);
+
+    internal const string UnattendedPromptError = "unattended automation cannot answer interactive prompt";
 
     private readonly AutomationStore _store;
     private readonly AgentSupervisor _supervisor;
@@ -22,9 +24,21 @@ public sealed class AutomationHandlers : IAsyncDisposable
     private readonly WorkspaceResolver _workspace;
     private readonly IHostEventSink _events;
     private readonly NotificationHandlers _notifications;
+    private readonly V4ProtocolTranslator? _translator;
     private readonly CancellationTokenSource _schedulerCts = new();
     private readonly Task? _schedulerTask;
     private int _disposed;
+
+    /// <summary>
+    /// Active unattended automation sessions: sessionId → (owning agent, run that started it). A
+    /// prompt from one of these fails the run instead of parking for up to two hours.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ActiveRun> _activeRuns = new(StringComparer.Ordinal);
+
+    private readonly record struct ActiveRun(
+        IAgentClient Agent,
+        ClaimedAutomationRun Run,
+        TaskCompletionSource<string> SettledTcs);
 
     public AutomationHandlers(
         AutomationStore store,
@@ -33,7 +47,8 @@ public sealed class AutomationHandlers : IAsyncDisposable
         WorkspaceResolver workspace,
         IHostEventSink events,
         NotificationHandlers notifications,
-        bool enableScheduler = false)
+        bool enableScheduler = false,
+        V4ProtocolTranslator? translator = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _supervisor = supervisor ?? throw new ArgumentNullException(nameof(supervisor));
@@ -41,6 +56,10 @@ public sealed class AutomationHandlers : IAsyncDisposable
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
+        _translator = translator;
+
+        // Register before the scheduler can claim anything so no prompt can slip through unhandled.
+        _translator?.SetUnattendedInteractionHandler(this);
 
         if (enableScheduler)
         {
@@ -204,6 +223,39 @@ public sealed class AutomationHandlers : IAsyncDisposable
         string outcome = "failed";
         string? error = null;
 
+        // Settled by whichever comes first: the terminal control phase, agent exit, a human-only
+        // prompt we cannot answer, or the max-run timeout.
+        var settledTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void OnNotif(AgentNotification notif)
+        {
+            if (notif.Method == "agent/exited")
+            {
+                settledTcs.TrySetResult("stopped");
+                return;
+            }
+            if (notif.Method != "v4/conversation/frame" || notif.Params is not JsonObject pObj)
+                return;
+
+            var topic = pObj["topic"]?.GetValue<string>();
+            if (!string.Equals(topic, $"conversation/{sessionId}", StringComparison.Ordinal))
+                return;
+            var source = pObj["frame"] as JsonObject ?? pObj;
+            var payload = source["payload"] ?? source;
+            if (payload?["deltas"] is not JsonArray deltas)
+                return;
+
+            foreach (var d in deltas)
+            {
+                if (d is not JsonObject dObj) continue;
+                if (!string.Equals(dObj["op"]?.GetValue<string>(), "state.updated", StringComparison.Ordinal))
+                    continue;
+                var phase = dObj["patch"]?["control"]?["phase"]?.GetValue<string>();
+                if (phase is null or "" or "draft" or "running") continue;
+                settledTcs.TrySetResult(phase == "completedSuccess" ? "succeeded" : "failed");
+            }
+        }
+
         try
         {
             var ws = !string.IsNullOrWhiteSpace(run.WorkspacePath) ? run.WorkspacePath : _workspace.LaunchWorkspace;
@@ -225,35 +277,8 @@ public sealed class AutomationHandlers : IAsyncDisposable
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidOperationException("createSession ACK missing sessionId");
 
-            var settledTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            void OnNotif(AgentNotification notif)
-            {
-                if (notif.Method == "agent/exited")
-                {
-                    settledTcs.TrySetResult("stopped");
-                    return;
-                }
-                if (notif.Method == "v4/conversation/frame" && notif.Params is JsonObject pObj)
-                {
-                    var topic = pObj["topic"]?.GetValue<string>();
-                    if (!string.Equals(topic, $"conversation/{sessionId}", StringComparison.Ordinal))
-                        return;
-                    var source = pObj["frame"] as JsonObject ?? pObj;
-                    var payload = source["payload"] ?? source;
-                    if (payload?["deltas"] is JsonArray deltas)
-                    {
-                        foreach (var d in deltas)
-                        {
-                            if (d is not JsonObject dObj) continue;
-                            if (!string.Equals(dObj["op"]?.GetValue<string>(), "state.updated", StringComparison.Ordinal))
-                                continue;
-                            var phase = dObj["patch"]?["control"]?["phase"]?.GetValue<string>();
-                            if (phase is null or "" or "draft" or "running") continue;
-                            settledTcs.TrySetResult(phase == "completedSuccess" ? "succeeded" : "failed");
-                        }
-                    }
-                }
-            }
+            // Register the session as unattended before any prompt can be raised for it.
+            _activeRuns[sessionId] = new ActiveRun(agent, run, settledTcs);
 
             agent.NotificationReceived += OnNotif;
             try
@@ -287,6 +312,18 @@ public sealed class AutomationHandlers : IAsyncDisposable
             }
             outcome = "failed";
         }
+        finally
+        {
+            if (sessionId is not null)
+                _activeRuns.TryRemove(sessionId, out _);
+        }
+
+        // A run stopped by an interactive prompt already failed through FailRun; avoid overwriting it.
+        if (string.Equals(outcome, "unattended_prompt", StringComparison.Ordinal))
+        {
+            EmitUpdated(run.AutomationId, "finished");
+            return;
+        }
 
         _store.CompleteRun(run.AutomationId, run.RunId, outcome, error);
         EmitUpdated(run.AutomationId, "finished");
@@ -302,6 +339,61 @@ public sealed class AutomationHandlers : IAsyncDisposable
                 sessionId,
                 run.RunId);
         }
+    }
+
+    // ── Unattended interaction guard (IUnattendedInteractionHandler) ────────────────────────────
+
+    /// <inheritdoc />
+    public bool Handles(IAgentClient agent, string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId)
+        && _activeRuns.TryGetValue(sessionId, out var active)
+        && ReferenceEquals(active.Agent, agent);
+
+    /// <inheritdoc />
+    public void OnInteractivePrompt(IAgentClient agent, string? sessionId, string interactionId, string kind)
+    {
+        if (!Handles(agent, sessionId))
+            return;
+
+        // Handles() proved the key exists; a concurrent removal between the two lookups simply means
+        // the run is already finishing, so there is nothing to fail.
+        if (!_activeRuns.TryGetValue(sessionId!, out var active))
+            return;
+
+        // Fail the run (release the claim + bounded history) immediately so the scheduler can retry
+        // on its own cadence instead of holding the automation "running" until the 2h timeout.
+        try
+        {
+            _store.FailRun(active.Run.AutomationId, active.Run.RunId,
+                $"{UnattendedPromptError} (kind={kind})");
+        }
+        catch
+        {
+            // Best-effort: the timeout path still bounds the run.
+        }
+
+        _activeRuns.TryRemove(sessionId!, out _);
+        // Unblock RunAutomationAsync immediately so it never hangs up to MaxRunDuration (2h).
+        active.SettledTcs.TrySetResult("unattended_prompt");
+
+        // Cancel the pending interaction so the agent stops waiting on it, then tell the run to stop.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var payload = new JsonObject { ["interactionId"] = interactionId };
+                var ws = active.Run.WorkspacePath;
+                if (string.IsNullOrWhiteSpace(ws)) ws = _workspace.LaunchWorkspace;
+                var env = CasCommandRunner.BuildEnvelope(agent, sessionId, "resolveInteraction", payload, ws);
+                await CasCommandRunner.SendWithRetryAsync(agent, env, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The agent may already have exited; nothing else to do.
+            }
+        });
+
+        EmitUpdated(active.Run.AutomationId, "unattended_prompt");
     }
 
     private async Task SchedulerLoopAsync()

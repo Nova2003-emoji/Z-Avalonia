@@ -27,7 +27,22 @@ public sealed record ClaimedAutomationRun(
 public sealed class AutomationStore
 {
     public const int AutomationLimit = 20;
-    public const long StaleClaimMs = 10 * 60 * 1000L;
+
+    /// <summary>Upper bound on how long a single dispatched run may occupy its claim.</summary>
+    public const long MaxRunDurationMinutes = 120;
+
+    /// <summary>
+    /// Slack added on top of <see cref="MaxRunDurationMs"/> before a claim is considered abandoned.
+    /// It must strictly exceed the maximum run duration, otherwise a legitimate long run would be
+    /// "recovered" (released) while still executing and a duplicate run would start alongside it.
+    /// </summary>
+    public const long StaleClaimSlackMinutes = 5;
+
+    public const long MaxRunDurationMs = MaxRunDurationMinutes * 60 * 1000L;
+    public const long StaleClaimMs = MaxRunDurationMs + StaleClaimSlackMinutes * 60 * 1000L;
+
+    /// <summary>How many of the newest <c>automation_runs</c> rows are retained per automation.</summary>
+    public const int MaxRetainedRuns = 200;
 
     private const string SchemaSql = """
         CREATE TABLE IF NOT EXISTS automations (
@@ -486,7 +501,7 @@ public sealed class AutomationStore
                 return null;
         }
 
-        var runId = $"run_{Guid.NewGuid():N}";
+        var runId = NewRunId();
         using (var ins = conn.CreateCommand())
         {
             ins.Transaction = tx;
@@ -518,7 +533,7 @@ public sealed class AutomationStore
         var claimed = new List<ClaimedAutomationRun>();
         using var conn = Open();
 
-        // Release stale claims older than 10 min
+        // Release abandoned claims only once they outlive the longest possible run (see StaleClaimMs).
         using (var stale = conn.CreateCommand())
         {
             stale.CommandText = "UPDATE automations SET running=0, claimed_at=NULL WHERE running=1 AND claimed_at < $cutoff;";
@@ -574,7 +589,7 @@ public sealed class AutomationStore
                 }
             }
 
-            var runId = $"run_{Guid.NewGuid():N}";
+            var runId = NewRunId();
             using (var ins = conn.CreateCommand())
             {
                 ins.Transaction = tx;
@@ -674,6 +689,7 @@ public sealed class AutomationStore
             rCmd.Parameters.AddWithValue("$rid", runId);
             rCmd.ExecuteNonQuery();
         }
+        PruneRunHistory(conn, tx, automationId);
         using (var aCmd = conn.CreateCommand())
         {
             aCmd.Transaction = tx;
@@ -718,7 +734,38 @@ public sealed class AutomationStore
             aCmd.Parameters.AddWithValue("$id", run.AutomationId);
             aCmd.ExecuteNonQuery();
         }
+        PruneRunHistory(conn, tx, run.AutomationId);
         tx.Commit();
+    }
+
+    /// <summary>
+    /// Marks a run failed and releases the claim. Called when an unattended run cannot proceed
+    /// (e.g. it hit an interactive prompt no human can answer).
+    /// </summary>
+    public void FailRun(string automationId, string runId, string error) =>
+        CompleteRun(automationId, runId, "failed", error);
+
+    /// <summary>
+    /// Deletes everything but the newest <see cref="MaxRetainedRuns"/> history rows for one
+    /// automation, so <c>tasks-index.sqlite</c> cannot grow without bound under a frequent schedule.
+    /// </summary>
+    private static void PruneRunHistory(SqliteConnection conn, SqliteTransaction tx, string automationId)
+    {
+        using var prune = conn.CreateCommand();
+        prune.Transaction = tx;
+        prune.CommandText = """
+            DELETE FROM automation_runs
+            WHERE automation_id = $id
+              AND run_id NOT IN (
+                SELECT run_id FROM automation_runs
+                WHERE automation_id = $id
+                ORDER BY created_at DESC, run_id DESC
+                LIMIT $keep
+              );
+            """;
+        prune.Parameters.AddWithValue("$id", automationId);
+        prune.Parameters.AddWithValue("$keep", MaxRetainedRuns);
+        prune.ExecuteNonQuery();
     }
 
     // ── Schedule & Cron Evaluation ──────────────────────────────────────────────────────────────
@@ -772,14 +819,14 @@ public sealed class AutomationStore
             case "hourly":
             {
                 long interval = Math.Clamp(rawInterval, 1, 10_000);
-                var cand = new DateTimeOffset(afterLocal.Year, afterLocal.Month, afterLocal.Day, afterLocal.Hour, minute, 0, afterLocal.Offset);
+                var cand = SafeLocalDateTimeOffset(afterLocal.Year, afterLocal.Month, afterLocal.Day, afterLocal.Hour, minute);
                 if (cand <= afterLocal) cand = cand.AddHours(interval);
                 return cand.ToUnixTimeMilliseconds();
             }
             case "daily":
             {
                 long interval = Math.Clamp(rawInterval, 1, 10_000);
-                var cand = new DateTimeOffset(afterLocal.Year, afterLocal.Month, afterLocal.Day, hour, minute, 0, afterLocal.Offset);
+                var cand = SafeLocalDateTimeOffset(afterLocal.Year, afterLocal.Month, afterLocal.Day, hour, minute);
                 if (cand <= afterLocal) cand = cand.AddDays(interval);
                 return cand.ToUnixTimeMilliseconds();
             }
@@ -798,7 +845,7 @@ public sealed class AutomationStore
                 {
                     var day = afterLocal.Date.AddDays(d);
                     if (!weekdays.Contains((int)day.DayOfWeek)) continue;
-                    var cand = new DateTimeOffset(day.Year, day.Month, day.Day, hour, minute, 0, afterLocal.Offset);
+                    var cand = SafeLocalDateTimeOffset(day.Year, day.Month, day.Day, hour, minute);
                     if (cand > afterLocal) return cand.ToUnixTimeMilliseconds();
                 }
                 return null;
@@ -811,7 +858,7 @@ public sealed class AutomationStore
                 for (int i = 0; i < 24; i++)
                 {
                     int actualDay = Math.Min(dayOfMonth, DateTime.DaysInMonth(cur.Year, cur.Month));
-                    var cand = new DateTimeOffset(cur.Year, cur.Month, actualDay, hour, minute, 0, afterLocal.Offset);
+                    var cand = SafeLocalDateTimeOffset(cur.Year, cur.Month, actualDay, hour, minute);
                     if (cand > afterLocal) return cand.ToUnixTimeMilliseconds();
                     cur = cur.AddMonths((int)Math.Min(interval, 12));
                 }
@@ -826,7 +873,7 @@ public sealed class AutomationStore
                 for (int i = 0; i < 5; i++)
                 {
                     int actualDay = Math.Min(day, DateTime.DaysInMonth(year, month));
-                    var cand = new DateTimeOffset(year, month, actualDay, hour, minute, 0, afterLocal.Offset);
+                    var cand = SafeLocalDateTimeOffset(year, month, actualDay, hour, minute);
                     if (cand > afterLocal) return cand.ToUnixTimeMilliseconds();
                     year += (int)Math.Min(interval, 10);
                 }
@@ -852,9 +899,18 @@ public sealed class AutomationStore
         var start = DateTimeOffset.FromUnixTimeMilliseconds(afterMs).ToLocalTime();
         var cursor = new DateTime(start.Year, start.Month, start.Day, start.Hour, start.Minute, 0, DateTimeKind.Local).AddMinutes(1);
         var limit = cursor.AddDays(366);
+        var zone = TimeZoneInfo.Local;
 
         while (cursor <= limit)
         {
+            // Local wall-clock time that does not exist (DST spring-forward gap): advance minute by
+            // minute and skip it. Converting such a DateTime to DateTimeOffset would throw.
+            if (zone.IsInvalidTime(cursor))
+            {
+                cursor = cursor.AddMinutes(1);
+                continue;
+            }
+
             if (!months.Contains(cursor.Month))
             {
                 cursor = new DateTime(cursor.Year, cursor.Month, 1, 0, 0, 0, DateTimeKind.Local).AddMonths(1);
@@ -866,7 +922,7 @@ public sealed class AutomationStore
             bool dayMatch = (!domWild && !dowWild) ? (domMatch || dowMatch) : (domMatch && dowMatch);
             if (!dayMatch)
             {
-                cursor = cursor.Date.AddDays(1);
+                cursor = new DateTime(cursor.Year, cursor.Month, cursor.Day, 0, 0, 0, DateTimeKind.Local).AddDays(1);
                 continue;
             }
 
@@ -877,12 +933,42 @@ public sealed class AutomationStore
             }
 
             if (minutes.Contains(cursor.Minute))
-                return new DateTimeOffset(cursor).ToUnixTimeMilliseconds();
+                return ToLocalUnixMs(cursor);
 
             cursor = cursor.AddMinutes(1);
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Converts an unambiguous local wall-clock time to epoch milliseconds. Ambiguous times (DST
+    /// fall-back) take the standard offset as .NET does; invalid times are never passed in.
+    /// </summary>
+    private static long ToLocalUnixMs(DateTime local) => new DateTimeOffset(local).ToUnixTimeMilliseconds();
+
+    /// <summary>
+    /// Builds a <see cref="DateTimeOffset"/> from local wall-clock components without ever throwing.
+    /// A time inside the DST spring-forward gap does not exist locally; it is mapped to the first
+    /// instant after the transition instead of raising <see cref="ArgumentException"/>.
+    /// </summary>
+    internal static DateTimeOffset SafeLocalDateTimeOffset(int year, int month, int day, int hour, int minute)
+    {
+        var local = new DateTime(year, month, day, hour, minute, 0, DateTimeKind.Local);
+        var zone = TimeZoneInfo.Local;
+        if (zone.IsInvalidTime(local))
+        {
+            // Walk forward one minute at a time until wall time exists again (gaps are ≤ 2h; we
+            // bound the walk so a pathological zone can never spin).
+            for (int i = 0; i < 240; i++)
+            {
+                local = local.AddMinutes(1);
+                if (!zone.IsInvalidTime(local))
+                    return new DateTimeOffset(local);
+            }
+            return new DateTimeOffset(local);
+        }
+        return new DateTimeOffset(local);
     }
 
     private static HashSet<int> ParseCronField(string field, int min, int max, bool isDow, out bool isWildcard)
@@ -1047,6 +1133,10 @@ public sealed class AutomationStore
         p.Value.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.Array
             ? JsonNode.Parse(prop.GetRawText()) as JsonArray
             : null;
+
+    /// <summary>Monotonic, unique run id: a hex tick prefix makes same-millisecond ordering stable.</summary>
+    private static string NewRunId() =>
+        $"run_{DateTime.UtcNow.Ticks:x16}_{Guid.NewGuid():N}";
 
     private static void Exec(SqliteConnection conn, string sql)
     {

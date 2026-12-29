@@ -22,6 +22,19 @@ public sealed class AgentProcess : IAgentClient
     private const int StderrTailLimit = 16_000;
     private const int StderrTailKeep = 12_000;
 
+    /// <summary>
+    /// Hard cap on a single stdout NDJSON frame. The agent stream protocol carries large inline
+    /// payloads (diffs, base64 images), so the cap is generous — but a buggy/adversarial agent
+    /// emitting an endless line must never be able to allocate host memory without bound.
+    /// </summary>
+    internal const int MaxStdoutLineChars = 16 * 1024 * 1024;
+
+    /// <summary>Hard cap on a single stderr diagnostic line (the tail buffer itself keeps only 16 KiB).</summary>
+    internal const int MaxStderrLineChars = 64 * 1024;
+
+    /// <summary>Bounded outbound queue: back-pressure instead of unbounded memory when the agent stops reading.</summary>
+    internal const int WriteChannelCapacity = 4096;
+
     private readonly Process _process;
     private readonly ProcessTreeGuard? _jobGuard;
     private readonly CredentialStore _credentials;
@@ -57,10 +70,11 @@ public sealed class AgentProcess : IAgentClient
         ClientId = $"tauri-host-{msHex}";
         ConnectionId = $"host-conn-{msHex}";
 
-        _writeChannel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
+        _writeChannel = Channel.CreateBounded<string>(new BoundedChannelOptions(WriteChannelCapacity)
         {
             SingleReader = true,
             SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
         });
 
         _writeLoopTask = Task.Run(WriteLoopAsync);
@@ -270,18 +284,22 @@ public sealed class AgentProcess : IAgentClient
             ["params"] = parameters?.DeepClone() ?? new JsonObject(),
         };
 
-        if (!_writeChannel.Writer.TryWrite(frame.ToJsonString()))
-        {
-            _pending.TryRemove(id, out _);
-            throw HostRpcException.AgentUnavailable("agent stdin channel is closed");
-        }
-
         var effectiveTimeout = timeout ?? DefaultRequestTimeout;
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetimeCts.Token);
         timeoutCts.CancelAfter(effectiveTimeout);
 
         try
         {
+            // Bounded channel: when the agent stops draining stdin, wait (up to the request timeout)
+            // instead of growing host memory without bound. A closed channel surfaces as a failure
+            // only if the frame was definitely NOT queued; if it was queued we must honour the reply.
+            var queued = await EnqueueAsync(frame.ToJsonString(), timeoutCts.Token).ConfigureAwait(false);
+            if (!queued && !tcs.Task.IsCompleted)
+            {
+                _pending.TryRemove(id, out _);
+                throw HostRpcException.AgentUnavailable("agent stdin channel is closed");
+            }
+
             return await tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -465,12 +483,13 @@ public sealed class AgentProcess : IAgentClient
     {
         try
         {
+            var lineReader = new BoundedLineReader(_process.StandardOutput, MaxStdoutLineChars);
             while (!_lifetimeCts.IsCancellationRequested)
             {
-                var line = await _process.StandardOutput.ReadLineAsync(_lifetimeCts.Token).ConfigureAwait(false);
+                var line = await lineReader.ReadLineAsync(_lifetimeCts.Token).ConfigureAwait(false);
                 if (line is null)
                     break;
-                if (string.IsNullOrWhiteSpace(line))
+                if (line.Length == 0 || string.IsNullOrWhiteSpace(line))
                     continue;
 
                 JsonNode? node;
@@ -667,6 +686,45 @@ public sealed class AgentProcess : IAgentClient
         }
     }
 
+    /// <summary>
+    /// Writes one frame into the bounded outbound queue. Returns <c>true</c> when the frame was
+    /// accepted (or may still be delivered), <c>false</c> when the channel is already closed.
+    /// </summary>
+    private async ValueTask<bool> EnqueueAsync(string frame, CancellationToken ct = default)
+    {
+        try
+        {
+            await _writeChannel.Writer.WriteAsync(frame, ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            // The frame was never queued; the request loop reports the timeout.
+            return false;
+        }
+        catch (ChannelClosedException)
+        {
+            // Shutdown raced the write. If the request already settled, the reply won the race.
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Fire-and-forget reply from the stdout reader thread: never blocks the read loop. If the
+    /// bounded queue is momentarily full the write is parked on the thread pool and ordered by the
+    /// channel's FIFO semantics once capacity frees up.
+    /// </summary>
+    private void EnqueueFromReader(string frame)
+    {
+        if (_writeChannel.Writer.TryWrite(frame))
+            return;
+        _ = Task.Run(() => EnqueueAsync(frame, _lifetimeCts.Token).AsTask());
+    }
+
     private void SendServerReply(JsonNode idNode, JsonNode result)
     {
         var frame = new JsonObject
@@ -674,7 +732,7 @@ public sealed class AgentProcess : IAgentClient
             ["id"] = idNode.DeepClone(),
             ["result"] = result,
         };
-        _writeChannel.Writer.TryWrite(frame.ToJsonString());
+        EnqueueFromReader(frame.ToJsonString());
     }
 
     private void SendServerError(JsonNode idNode, int code, string message)
@@ -688,18 +746,21 @@ public sealed class AgentProcess : IAgentClient
                 ["message"] = message,
             },
         };
-        _writeChannel.Writer.TryWrite(frame.ToJsonString());
+        EnqueueFromReader(frame.ToJsonString());
     }
 
     private async Task ReadStderrLoopAsync()
     {
         try
         {
+            var lineReader = new BoundedLineReader(_process.StandardError, MaxStderrLineChars);
             while (!_lifetimeCts.IsCancellationRequested)
             {
-                var line = await _process.StandardError.ReadLineAsync(_lifetimeCts.Token).ConfigureAwait(false);
+                var line = await lineReader.ReadLineAsync(_lifetimeCts.Token).ConfigureAwait(false);
                 if (line is null)
                     break;
+                if (line.Length == 0)
+                    continue;
 
                 lock (_stderrGate)
                 {
@@ -714,6 +775,72 @@ public sealed class AgentProcess : IAgentClient
         catch
         {
             // Stream closed or cancelled.
+        }
+    }
+
+    /// <summary>
+    /// Stateful <c>\n</c>-delimited line reader with a hard character cap and a persistent residual
+    /// buffer across calls so multi-line pipe reads never lose trailing frames. Oversized lines are
+    /// drained straight through the pipe and skipped transparently; <c>null</c> strictly means EOF.
+    /// </summary>
+    internal sealed class BoundedLineReader(StreamReader reader, int maxChars)
+    {
+        private readonly char[] _buf = new char[4096];
+        private int _pos;
+        private int _len;
+
+        public async Task<string?> ReadLineAsync(CancellationToken ct)
+        {
+            var sb = new StringBuilder(Math.Min(maxChars, 1024));
+
+            while (true)
+            {
+                sb.Clear();
+                var overflow = false;
+                var sawAny = false;
+
+                while (true)
+                {
+                    if (_pos >= _len)
+                    {
+                        _pos = 0;
+                        _len = await reader.ReadAsync(_buf.AsMemory(), ct).ConfigureAwait(false);
+                        if (_len <= 0)
+                        {
+                            if (!sawAny) return null;
+                            if (overflow) return null;
+                            if (sb.Length > 0 && sb[^1] == '\r') sb.Length--;
+                            return sb.ToString();
+                        }
+                    }
+
+                    sawAny = true;
+                    var newline = Array.IndexOf(_buf, '\n', _pos, _len - _pos);
+                    var count = newline >= 0 ? (newline - _pos) : (_len - _pos);
+
+                    if (!overflow)
+                    {
+                        if (sb.Length + count <= maxChars)
+                        {
+                            sb.Append(_buf, _pos, count);
+                        }
+                        else
+                        {
+                            overflow = true;
+                            sb.Clear();
+                        }
+                    }
+
+                    _pos = newline >= 0 ? newline + 1 : _len;
+                    if (newline >= 0) break;
+                }
+
+                // Oversized line was completely drained up to its '\n': skip it and read the next line.
+                if (overflow) continue;
+
+                if (sb.Length > 0 && sb[^1] == '\r') sb.Length--;
+                return sb.ToString();
+            }
         }
     }
 

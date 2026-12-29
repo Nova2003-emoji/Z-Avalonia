@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using ZCode.Host.Host;
+using ZCode.Host.SystemIo;
 
 namespace ZCode.Host.Storage;
 
@@ -33,6 +34,14 @@ public sealed class MemoryStore
         {
             var dir = RootDir(workspacePath, scope, createIfMissing: false);
             if (!Directory.Exists(dir)) continue;
+
+            // A symlinked `<ws>/.zcode` or `<ws>/.zcode/memories` must not be enumerated: it could
+            // point at any directory on the host.
+            if (IsUnsafeScopeRoot(ScopeJail(workspacePath, scope), dir, out var reason))
+            {
+                warnings.Add((JsonNode)JsonValue.Create($"memory: skipped {scope} root: {reason}")!);
+                continue;
+            }
 
             IEnumerable<string> files;
             try { files = Directory.EnumerateFiles(dir, "*.md", SearchOption.TopDirectoryOnly); }
@@ -99,7 +108,7 @@ public sealed class MemoryStore
         var scope = NormalizeScope(rawScope);
         var name = NormalizeName(rawName);
         var root = RootDir(workspacePath, scope, createIfMissing: false);
-        var path = ResolveSafePath(root, name, mustExist: true);
+        var path = ResolveSafePath(root, name, mustExist: true, ScopeJail(workspacePath, scope));
 
         var fi = new FileInfo(path);
         if (fi.Length > MaxMemoryBytes)
@@ -126,15 +135,23 @@ public sealed class MemoryStore
             throw MemoryError("memory.too-large", $"memory content exceeds {MaxMemoryBytes} bytes");
 
         var root = RootDir(workspacePath, scope, createIfMissing: true);
-        var path = ResolveSafePath(root, name, mustExist: false);
+        var path = ResolveSafePath(root, name, mustExist: false, ScopeJail(workspacePath, scope));
 
-        var tmpPath = Path.Combine(root, $".{name}.{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.tmp");
-        using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        var tmpPath = Path.Combine(root, $".{name}.{Guid.NewGuid():N}.tmp");
+        try
         {
-            fs.Write(bytes);
-            fs.Flush();
+            using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes);
+                fs.Flush();
+            }
+            File.Move(tmpPath, path, overwrite: true);
         }
-        File.Move(tmpPath, path, overwrite: true);
+        catch
+        {
+            try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            throw;
+        }
 
         var fi = new FileInfo(path);
         long updatedAt = new DateTimeOffset(fi.LastWriteTimeUtc).ToUnixTimeMilliseconds();
@@ -156,7 +173,7 @@ public sealed class MemoryStore
         var scope = NormalizeScope(rawScope);
         var name = NormalizeName(rawName);
         var root = RootDir(workspacePath, scope, createIfMissing: false);
-        var path = ResolveSafePath(root, name, mustExist: false);
+        var path = ResolveSafePath(root, name, mustExist: false, ScopeJail(workspacePath, scope));
 
         if (!File.Exists(path))
             throw MemoryError("memory.not-found", $"memory: not found ({name})");
@@ -215,13 +232,110 @@ public sealed class MemoryStore
         return Path.GetFullPath(dir);
     }
 
-    private static string ResolveSafePath(string root, string name, bool mustExist)
+    /// <summary>
+    /// Jail root for a scope: <c>&lt;ws&gt;/.zcode</c> for workspace memories, <c>&lt;home&gt;/.zcode</c>
+    /// for global ones. Every component from here down to the memory file must stay real.
+    /// </summary>
+    private string ScopeJail(string workspacePath, string scope) =>
+        scope == "global"
+            ? Path.GetFullPath(Path.Combine(_paths.HomeDir, ".zcode"))
+            : Path.GetFullPath(Path.Combine(workspacePath, ".zcode"));
+
+    /// <summary>
+    /// True when the scope root (or any ancestor between the jail and the root) is a symlink, or
+    /// the root resolves outside the jail. Used before enumerating a directory.
+    /// </summary>
+    private static bool IsUnsafeScopeRoot(string jail, string root, out string reason)
+    {
+        reason = string.Empty;
+        try
+        {
+            var fullJail = Path.GetFullPath(jail);
+
+            // The jail itself (`<ws>/.zcode`) is normally created by us: if it is a symlink or is
+            // hidden behind a symlinked ancestor that leaves the jail, nothing below it is trusted.
+            if (IsSymlink(fullJail) || GitEngine.HasEscapingAncestor(fullJail, root))
+            {
+                reason = "symlinked ancestor directory";
+                return true;
+            }
+
+            var realJail = Path.GetFullPath(GitEngine.RealPathOrSelf(fullJail));
+            var realRoot = Path.GetFullPath(GitEngine.RealPathOrSelf(root));
+            if (!ZCodePaths.PathWithin(realRoot, realJail))
+            {
+                reason = "root resolves outside the workspace jail";
+                return true;
+            }
+
+            // Any remaining component between the jail and the root must also be a real directory.
+            if (HasSymlinkedComponent(Path.GetFullPath(root), fullJail))
+            {
+                reason = "symlinked ancestor directory";
+                return true;
+            }
+
+            return false;
+        }
+        catch (Exception ex)
+        {
+            reason = ex.Message;
+            return true;
+        }
+    }
+
+    private static bool IsSymlink(string path)
+    {
+        try
+        {
+            FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+            if (!info.Exists && info.LinkTarget is null)
+                return false;
+            return info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Walks from <paramref name="fromJail"/> down to <paramref name="target"/> (lexical paths) and
+    /// returns true when any existing component along the way is a symlink / reparse point. The
+    /// loop compares full path strings so a lexical path that equals the jail is handled uniformly.
+    /// </summary>
+    private static bool HasSymlinkedComponent(string target, string fromJail)
+    {
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var normJail = GitEngine.NormalizePath(Path.GetFullPath(fromJail)).TrimEnd('/');
+        var normTarget = GitEngine.NormalizePath(Path.GetFullPath(target)).TrimEnd('/');
+        if (!normTarget.StartsWith(normJail, cmp))
+            return false;
+
+        var current = normJail;
+        foreach (var segment in normTarget[(normJail.Length == 0 ? 0 : normJail.Length + 1)..]
+                     .Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            current += "/" + segment;
+            FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+            if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return true;
+        }
+        return false;
+    }
+
+    private static string ResolveSafePath(string root, string name, bool mustExist, string? jail = null)
     {
         var fullRoot = Path.GetFullPath(root);
         var fullPath = Path.GetFullPath(Path.Combine(fullRoot, name));
         var parent = Path.GetDirectoryName(fullPath);
         if (parent is null || !ZCodePaths.SamePath(parent, fullRoot))
             throw MemoryError("memory.unsafe-path", $"memory path escapes root: {name}");
+
+        // The scope root must not be reached through a symlinked `.zcode` ancestor, and the root
+        // itself must resolve back inside the jail.
+        if (jail is not null && IsUnsafeScopeRoot(jail, fullRoot, out var why))
+            throw MemoryError("memory.unsafe-path", $"memory refuses unsafe root: {why}");
 
         if (File.Exists(fullPath))
         {

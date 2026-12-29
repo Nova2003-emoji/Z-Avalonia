@@ -39,6 +39,18 @@ public sealed class SessionProjection
 }
 
 /// <summary>
+/// Receives prompts that can only be answered by a human, for sessions owned by an unattended
+/// caller (e.g. a scheduled automation). Implementations must return quickly and never block the
+/// agent reader thread.
+/// </summary>
+public interface IUnattendedInteractionHandler
+{
+    bool Handles(IAgentClient agent, string? sessionId);
+
+    void OnInteractivePrompt(IAgentClient agent, string? sessionId, string interactionId, string kind);
+}
+
+/// <summary>
 /// Translates v4 NDJSON notifications and server requests from <see cref="IAgentClient"/> into
 /// Domain RPC v1 <c>evt.*</c> notifications, maintains per-session runtime state (<c>session_models</c>,
 /// <c>pending_titles</c>, subscriptions, projections, pending interactions, turn metrics), and
@@ -54,6 +66,8 @@ public sealed class V4ProtocolTranslator
     private readonly IHostEventSink _events;
     private readonly NotificationHandlers _notifications;
     private readonly Lock _gate = new();
+
+    private IUnattendedInteractionHandler? _unattendedHandler;
 
     private readonly Dictionary<string, SubscriptionRecord> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonObject> _sessionModels = new(StringComparer.Ordinal);
@@ -415,6 +429,17 @@ public sealed class V4ProtocolTranslator
         }
     }
 
+    /// <summary>
+    /// Registers (or clears with <c>null</c>) the handler that intercepts human-only prompts for
+    /// unattended sessions. Decoupled from the automation scheduler so this translator has no
+    /// dependency on it.
+    /// </summary>
+    public void SetUnattendedInteractionHandler(IUnattendedInteractionHandler? handler) =>
+        _unattendedHandler = handler;
+
+    /// <summary>Currently registered unattended-prompt handler, if any.</summary>
+    public IUnattendedInteractionHandler? GetUnattendedInteractionHandler() => _unattendedHandler;
+
     public void HandleServerRequest(IAgentClient agent, AgentServerRequest req)
     {
         string kind;
@@ -461,6 +486,25 @@ public sealed class V4ProtocolTranslator
 
         if (!added)
             return;
+
+        var unattended = _unattendedHandler;
+        if (unattended is not null)
+        {
+            try
+            {
+                if (unattended.Handles(agent, sessionId))
+                {
+                    // Remove from _pendingInteractions so it never leaks until agent exit, then fail fast.
+                    lock (_gate) _pendingInteractions.Remove(interactionId);
+                    unattended.OnInteractivePrompt(agent, sessionId, interactionId, kind);
+                    return;
+                }
+            }
+            catch
+            {
+                // A misbehaving handler must not swallow the prompt: fall through to normal routing.
+            }
+        }
 
         _supervisor.BeginInteraction();
 

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ZCode.Host.Host;
 
 namespace ZCode.Host.Security;
 
@@ -29,6 +30,9 @@ public sealed class OAuthClient
     public const string DefaultBusinessLoginUrl = "https://api.z.ai/api/auth/z/login";
     public const string DefaultWebsiteOrigin = "https://zcode.z.ai";
     public const string DefaultAppVersion = "4.0.0";
+
+    /// <summary>Hard cap on any OAuth response body parsed by this client.</summary>
+    public const int MaxOAuthResponseBytes = 256 * 1024;
 
     public static readonly OAuthProviderMeta[] SupportedProviders =
     [
@@ -57,7 +61,12 @@ public sealed class OAuthClient
     public OAuthClient(CredentialStore store, HttpClient? httpClient = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMilliseconds(HttpTimeoutMs) };
+        // Only the default client gets the hardened handler (no redirects, bounded reads); an
+        // injected client is respected verbatim.
+        _http = httpClient ?? new HttpClient(BoundedHttp.CreateDefaultHandler())
+        {
+            Timeout = TimeSpan.FromMilliseconds(HttpTimeoutMs),
+        };
     }
 
     public string ApiBase =>
@@ -136,7 +145,7 @@ public sealed class OAuthClient
             "application/json");
 
         using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var body = await BoundedHttp.ReadBodyAsync(resp, MaxOAuthResponseBytes, ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException($"oauth init failed: HTTP {(int)resp.StatusCode}");
 
@@ -227,7 +236,7 @@ public sealed class OAuthClient
             if (codeInt is >= 500 or 408 or 429)
                 return null;
 
-            var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var body = await BoundedHttp.ReadBodyAsync(resp, MaxOAuthResponseBytes, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 ClearPending(flow.FlowId);
@@ -307,22 +316,66 @@ public sealed class OAuthClient
         _store.UpdateMany(updates);
     }
 
+    /// <summary>
+    /// Fail-closed JWT expiry check: anything that is not a well-formed JWT carrying a numeric
+    /// <c>exp</c> claim is reported as expired, so a malformed or hostile token never keeps a session
+    /// "signed in".
+    /// </summary>
     public static bool IsJwtExpired(string jwt)
     {
+        if (string.IsNullOrWhiteSpace(jwt))
+            return true;
+
         var parts = jwt.Split('.');
-        if (parts.Length != 3) return false;
+        if (parts.Length != 3)
+            return true;
+
         try
         {
             var payloadBytes = Base64Url.DecodeFromChars(parts[1]);
             using var doc = JsonDocument.Parse(payloadBytes);
-            if (doc.RootElement.TryGetProperty("exp", out var expEl) && expEl.TryGetInt64(out var expSec))
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return true;
+            if (!doc.RootElement.TryGetProperty("exp", out var expEl))
+                return true;
+
+            // exp may legally be an integer or a (numeric) JSON number. Compare the whole raw number
+            // in double space first so an out-of-long-range value can never wrap into the past.
+            const long FarFutureSec = 253_402_300_800L; // year 10000
+            long expSec;
+            if (expEl.ValueKind == JsonValueKind.Number)
             {
-                var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                return nowMs + 30_000 >= expSec * 1000L;
+                if (!expEl.TryGetDouble(out var expDouble) || !double.IsFinite(expDouble))
+                    return true;
+                // Anything at/after year 10000 is effectively "never expires"; anything below 0 is past.
+                if (expDouble >= FarFutureSec)
+                    return false;
+                if (expDouble < 0)
+                    return true;
+                expSec = (long)expDouble;
             }
+            else if (expEl.ValueKind == JsonValueKind.String && long.TryParse(
+                         expEl.GetString(), System.Globalization.NumberStyles.Integer,
+                         System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                if (parsed >= FarFutureSec)
+                    return false;
+                expSec = parsed;
+            }
+            else
+            {
+                return true;
+            }
+
+            // Compare in seconds (30 s skew); expSec is already bounded to [0, FarFutureSec) above,
+            // so `now + 30` can never overflow.
+            var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            return nowSec + 30 >= expSec;
         }
-        catch { }
-        return false;
+        catch
+        {
+            return true;
+        }
     }
 
     // ── Internals ───────────────────────────────────────────────────────────────────────────────
@@ -402,7 +455,7 @@ public sealed class OAuthClient
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException("zai_oauth_required");
 
-        var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var body = await BoundedHttp.ReadBodyAsync(resp, MaxOAuthResponseBytes, ct).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(body);
         if (doc.RootElement.TryGetProperty("data", out var d))
         {

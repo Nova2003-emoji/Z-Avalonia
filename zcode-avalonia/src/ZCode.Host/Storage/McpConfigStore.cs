@@ -147,23 +147,37 @@ public sealed class McpConfigStore
         if (serversObj is null || serversObj.Count == 0)
             return items;
 
-        bool migrated = false;
+        // Reading is side-effect free: a workspace config lives inside a (possibly untrusted)
+        // repository, so legacy `enable` keys are normalised *in memory* only. Rewriting repo files
+        // merely because they were listed would mutate the user's working tree. The user-scope
+        // store is ours to migrate on disk.
+        bool migratedOnDisk = false;
         foreach (var kv in serversObj)
         {
             if (kv.Value is not JsonObject entry) continue;
 
-            bool hasLegacy = entry.ContainsKey("enable");
-            bool legacyVal = !hasLegacy || (entry["enable"] is JsonValue lv && lv.TryGetValue<bool>(out var lb) ? lb : true);
-            bool modernVal = !entry.ContainsKey("enabled") || (entry["enabled"] is JsonValue mv && mv.TryGetValue<bool>(out var mb) ? mb : true);
+            var config = (JsonObject)entry.DeepClone();
+            bool hasLegacy = config.ContainsKey("enable");
+            bool legacyVal = !hasLegacy || (config["enable"] is JsonValue lv && lv.TryGetValue<bool>(out var lb) ? lb : true);
+            bool modernVal = !config.ContainsKey("enabled") || (config["enabled"] is JsonValue mv && mv.TryGetValue<bool>(out var mb) ? mb : true);
             bool effectiveEnabled = legacyVal && modernVal;
 
             if (hasLegacy)
+            {
+                config.Remove("enable");
+                config.Remove("enabled");
+                if (!effectiveEnabled)
+                    config["enabled"] = false;
+            }
+
+            // Only the user-scope store is forward-migrated on disk; project files stay untouched.
+            if (hasLegacy && desc.Scope == "user")
             {
                 entry.Remove("enable");
                 entry.Remove("enabled");
                 if (!effectiveEnabled)
                     entry["enabled"] = false;
-                migrated = true;
+                migratedOnDisk = true;
             }
 
             var item = new JsonObject
@@ -172,24 +186,24 @@ public sealed class McpConfigStore
                 ["enabled"] = effectiveEnabled,
                 ["scope"] = desc.Scope,
                 ["source"] = desc.Source,
-                ["config"] = entry.DeepClone(),
+                ["config"] = config,
                 ["filePath"] = desc.FilePath,
-                ["readOnly"] = false,
+                ["readOnly"] = desc.Scope != "user" && desc.Scope != "project",
             };
             if (desc.ProjectPath is not null)
                 item["projectPath"] = desc.ProjectPath;
             items.Add(item);
         }
 
-        if (migrated)
+        if (migratedOnDisk)
         {
             try
             {
-                WriteAtomic(desc.FilePath, root, backup: desc.Scope == "user");
+                WriteAtomic(desc.FilePath, root, backup: true);
             }
             catch
             {
-                // Best-effort migration write-back.
+                // Best-effort migration write-back of the user store.
             }
         }
 

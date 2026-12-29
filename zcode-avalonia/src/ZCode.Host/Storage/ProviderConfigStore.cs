@@ -28,6 +28,9 @@ public sealed class ProviderConfigStore
 {
     public const int ListModelsTimeoutSeconds = 10;
 
+    /// <summary>Hard cap on a <c>/v1/models</c> response body (a catalog of model IDs is small; 2 MiB is generous).</summary>
+    public const int MaxModelsResponseBytes = 2 * 1024 * 1024;
+
     private readonly ZCodePaths _paths;
     private readonly CredentialStore _credStore;
     private readonly HttpClient _http;
@@ -38,7 +41,12 @@ public sealed class ProviderConfigStore
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _credStore = credStore ?? throw new ArgumentNullException(nameof(credStore));
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(ListModelsTimeoutSeconds) };
+        // Only the default client gets the hardened handler: an injected client (tests, callers that
+        // need a specific policy) keeps full control over its own transport.
+        _http = httpClient ?? new HttpClient(BoundedHttp.CreateDefaultHandler())
+        {
+            Timeout = TimeSpan.FromSeconds(ListModelsTimeoutSeconds),
+        };
     }
 
     public long Revision => Volatile.Read(ref _revision);
@@ -366,7 +374,11 @@ public sealed class ProviderConfigStore
             string body;
             try
             {
-                body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                body = await BoundedHttp.ReadBodyAsync(resp, MaxModelsResponseBytes, ct).ConfigureAwait(false);
+            }
+            catch (BoundedHttp.BodyTooLargeException ex)
+            {
+                throw ProviderError("provider.failed", $"provider-models.body: response exceeds {ex.MaxBytes} bytes");
             }
             catch (Exception ex)
             {

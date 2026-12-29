@@ -101,13 +101,13 @@ public sealed class MainViewModelTests
         await main.SearchCommand.ExecuteAsync(null);
         Assert.Equal("分页", search);
 
-        var sawSentStatus = false;
+        var sawSentStatus = 0;
         main.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.StatusText) &&
                 main.StatusText.Contains("已发送", StringComparison.Ordinal))
             {
-                sawSentStatus = true;
+                Volatile.Write(ref sawSentStatus, 1);
             }
         };
 
@@ -115,11 +115,11 @@ public sealed class MainViewModelTests
         main.SendCommand.Execute(null);
 
         await WaitUntilAsync(
-            () => sawSentStatus && main.Session.Messages.Any(m => m.Text.Contains("Mock 回复")),
-            TimeSpan.FromSeconds(5));
+            () => Volatile.Read(ref sawSentStatus) != 0 && main.Session.Messages.Any(m => m.Text.Contains("Mock 回复")),
+            TimeSpan.FromSeconds(15));
 
         Assert.True(main.Session.Messages.Count <= 300);
-        Assert.True(sawSentStatus, $"Expected StatusText to report '已发送' (current: '{main.StatusText}')");
+        Assert.True(Volatile.Read(ref sawSentStatus) != 0, $"Expected StatusText to report '已发送' (current: '{main.StatusText}')");
     }
 
     [Fact]

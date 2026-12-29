@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ZCode.Host.Agent;
 using ZCode.Host.Host;
+using ZCode.Host.SystemIo;
 
 namespace ZCode.Host.Storage;
 
@@ -15,11 +16,23 @@ namespace ZCode.Host.Storage;
 /// </summary>
 public sealed class SubagentsStore
 {
+    public const int MaxAgentFileBytes = 256 * 1024;
+
     private static readonly FrozenSet<string> BuiltInNames = new[]
     {
         "general-purpose",
         "Explore",
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Case-insensitive projection of <see cref="BuiltInNames"/> used to reject shadowing: a
+    /// workspace agent called <c>explore</c> must not be able to masquerade as built-in <c>Explore</c>.
+    /// </summary>
+    private static readonly FrozenSet<string> BuiltInNamesFold = new[]
+    {
+        "general-purpose",
+        "Explore",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private readonly ZCodePaths _paths;
 
@@ -46,13 +59,13 @@ public sealed class SubagentsStore
 
         // User scope
         var userDir = UserAgentsDir();
-        LoadAgentsFromDir(userDir, "user", disabled, byName, diagnostics);
+        LoadAgentsFromDir(userDir, userDir, "user", disabled, byName, diagnostics);
 
         // Workspace scope
         if (!settingsUserOnly && !string.IsNullOrWhiteSpace(workspacePath))
         {
             var wsDir = WorkspaceAgentsDir(workspacePath);
-            LoadAgentsFromDir(wsDir, "workspace", disabled, byName, diagnostics);
+            LoadAgentsFromDir(wsDir, Path.GetFullPath(workspacePath), "workspace", disabled, byName, diagnostics);
         }
 
         var agentsArr = new JsonArray();
@@ -89,8 +102,15 @@ public sealed class SubagentsStore
             throw SubagentError($"invalid subagent scope: {scope}");
 
         var targetDir = effScope == "workspace" ? WorkspaceAgentsDir(workspacePath) : UserAgentsDir();
+        if (effScope == "workspace" && GitEngine.HasEscapingAncestor(Path.GetFullPath(workspacePath), targetDir))
+            throw SubagentError("workspace subagent directory escapes the workspace root");
+
         Directory.CreateDirectory(targetDir);
         var targetFile = Path.Combine(targetDir, $"{name.ToLowerInvariant()}.md");
+
+        // Never write through a planted symlink (e.g. `<ws>/.zcode/agents/evil.md -> ~/.bashrc`).
+        if (File.Exists(targetFile) && IsUnsafeAgentFile(Path.GetFullPath(workspacePath), targetFile))
+            throw SubagentError($"subagent path is a symlink or escapes its scope: {targetFile}");
 
         var md = SerializeAgentMarkdown(name, description, systemPrompt, config);
 
@@ -189,8 +209,15 @@ public sealed class SubagentsStore
         byName[name] = obj;
     }
 
+    /// <summary>
+    /// Loads <c>*.md</c> profiles from one managed directory. Every entry is vetted before it is
+    /// trusted: a symlinked directory (or a <c>.md</c> file that is itself a symlink / escapes
+    /// <paramref name="jailRoot"/> through a symlinked ancestor) is refused, as is an oversized
+    /// file, so a repository cannot redirect ZCode to read arbitrary host files.
+    /// </summary>
     private static void LoadAgentsFromDir(
         string dir,
+        string jailRoot,
         string scope,
         HashSet<string> disabled,
         Dictionary<string, JsonObject> byName,
@@ -198,7 +225,31 @@ public sealed class SubagentsStore
     {
         if (!Directory.Exists(dir)) return;
 
-        foreach (var file in Directory.EnumerateFiles(dir))
+        if (PathHasReparsePoint(dir) || GitEngine.HasEscapingAncestor(jailRoot, dir))
+        {
+            diagnostics.Add((JsonNode)new JsonObject
+            {
+                ["code"] = "subagent.unsafe_path",
+                ["message"] = "refusing symlinked subagent directory",
+                ["path"] = dir,
+            });
+            return;
+        }
+
+        IEnumerable<string> files;
+        try { files = Directory.EnumerateFiles(dir); }
+        catch (Exception ex)
+        {
+            diagnostics.Add((JsonNode)new JsonObject
+            {
+                ["code"] = "subagent.list_failed",
+                ["message"] = ex.Message,
+                ["path"] = dir,
+            });
+            return;
+        }
+
+        foreach (var file in files)
         {
             var ext = Path.GetExtension(file);
             if (!ext.Equals(".md", StringComparison.OrdinalIgnoreCase) &&
@@ -207,13 +258,48 @@ public sealed class SubagentsStore
 
             try
             {
+                if (IsUnsafeAgentFile(jailRoot, file))
+                {
+                    diagnostics.Add((JsonNode)new JsonObject
+                    {
+                        ["code"] = "subagent.unsafe_path",
+                        ["message"] = "refusing symlinked or escaping subagent file",
+                        ["path"] = file,
+                    });
+                    continue;
+                }
+
+                var fi = new FileInfo(file);
+                if (fi.Length > MaxAgentFileBytes)
+                {
+                    diagnostics.Add((JsonNode)new JsonObject
+                    {
+                        ["code"] = "subagent.too_large",
+                        ["message"] = $"subagent file exceeds {MaxAgentFileBytes} bytes",
+                        ["path"] = file,
+                    });
+                    continue;
+                }
+
                 var raw = File.ReadAllText(file, Encoding.UTF8);
                 var parsed = ParseAgentMarkdown(raw, file, scope, disabled);
-                if (parsed is not null)
+                if (parsed is null)
+                    continue;
+
+                var name = parsed["name"]!.GetValue<string>();
+                if (BuiltInNamesFold.Contains(name))
                 {
-                    var name = parsed["name"]!.GetValue<string>();
-                    byName[name] = parsed;
+                    // A user/workspace profile may never replace a built-in agent.
+                    diagnostics.Add((JsonNode)new JsonObject
+                    {
+                        ["code"] = "subagent.builtin_shadow_rejected",
+                        ["message"] = $"subagent '{name}' may not shadow a built-in agent",
+                        ["path"] = file,
+                    });
+                    continue;
                 }
+
+                byName[name] = parsed;
             }
             catch (Exception ex)
             {
@@ -225,6 +311,42 @@ public sealed class SubagentsStore
                 });
             }
         }
+    }
+
+    /// <summary>True when <paramref name="path"/> or any existing ancestor below the filesystem root is a symlink.</summary>
+    private static bool PathHasReparsePoint(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var current = full;
+            while (!string.IsNullOrEmpty(current))
+            {
+                var info = Directory.Exists(current) ? (FileSystemInfo)new DirectoryInfo(current) : new FileInfo(current);
+                if (info.Exists || info.LinkTarget is not null)
+                {
+                    if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                        return true;
+                }
+                var parent = Path.GetDirectoryName(current);
+                if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.Ordinal))
+                    break;
+                current = parent;
+            }
+        }
+        catch
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsUnsafeAgentFile(string jailRoot, string file)
+    {
+        FileSystemInfo info = new FileInfo(file);
+        if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            return true;
+        return GitEngine.HasEscapingAncestor(jailRoot, file);
     }
 
     private static JsonObject? ParseAgentMarkdown(string raw, string filePath, string scope, HashSet<string> disabled)
@@ -416,12 +538,25 @@ public sealed class SubagentsStore
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Resolves <paramref name="filePath"/> through every symlinked ancestor and demands that the
+    /// real target still lives under a managed directory, so a symlink cannot redirect a delete or
+    /// overwrite onto an arbitrary file.
+    /// </summary>
     private void EnsureManagedAgentFile(string workspacePath, string filePath)
     {
         var full = Path.GetFullPath(filePath);
+        var real = Path.GetFullPath(GitEngine.RealPathOrSelf(full));
         var userRoot = Path.GetFullPath(UserAgentsDir());
         var wsRoot = Path.GetFullPath(WorkspaceAgentsDir(workspacePath));
-        if (!ZCodePaths.PathWithin(full, userRoot) && !ZCodePaths.PathWithin(full, wsRoot))
+        var userRootReal = Path.GetFullPath(GitEngine.RealPathOrSelf(userRoot));
+        var wsRootReal = Path.GetFullPath(GitEngine.RealPathOrSelf(wsRoot));
+
+        bool managed =
+            (ZCodePaths.PathWithin(full, userRoot) && ZCodePaths.PathWithin(real, userRootReal))
+            || (ZCodePaths.PathWithin(full, wsRoot) && ZCodePaths.PathWithin(real, wsRootReal));
+
+        if (!managed || GitEngine.HasEscapingAncestor(userRootReal, real) || GitEngine.HasEscapingAncestor(wsRootReal, real))
             throw SubagentError($"subagent path is outside managed directories: {filePath}");
     }
 
@@ -469,14 +604,23 @@ public sealed class SubagentsStore
     {
         var path = StateFilePath();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
+        // Unique temp name: a stale ".tmp" from a killed write must never be reused as scratch.
+        var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
         var json = state.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(tmp, json, new UTF8Encoding(false));
-        if (!OperatingSystem.IsWindows())
+        try
         {
-            try { File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
+            File.WriteAllText(tmp, json, new UTF8Encoding(false));
+            if (!OperatingSystem.IsWindows())
+            {
+                try { File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
+            }
+            File.Move(tmp, path, overwrite: true);
         }
-        File.Move(tmp, path, overwrite: true);
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
     }
 
     private void MigrateDisabledId(string oldId, string newId)
