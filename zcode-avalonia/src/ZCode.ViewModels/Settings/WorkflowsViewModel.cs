@@ -23,7 +23,7 @@ public sealed partial class WorkflowsViewModel : ObservableObject
     {
         _workflows = workflows;
         _workspacePath = workspacePath ?? (() => null);
-        StatusText = workflows is null ? "未连接 hostd（工作流不可用）" : "工作流未加载";
+        StatusText = workflows is null ? "本地服务未就绪（工作流不可用）" : "工作流未加载";
     }
 
     public ObservableCollection<WorkflowRowViewModel> Workflows { get; } = [];

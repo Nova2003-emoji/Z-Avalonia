@@ -263,7 +263,7 @@
                          PlaceholderText="例如 group/decision 或 jev-1.13-free" FontSize="12"/>
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                <TextBlock Text="API Key（本地加密权限文件保存，留空不覆盖）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="API Key（本机用户保护存储，留空不覆盖）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyInput, Mode=TwoWay}"
                          PasswordChar="•" PlaceholderText="输入 Bearer Key（可选）" FontSize="12"/>
               </StackPanel>

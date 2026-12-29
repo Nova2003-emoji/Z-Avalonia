@@ -20,7 +20,7 @@ public sealed partial class SubagentsViewModel : ObservableObject
     {
         _subagents = subagents;
         _workspace = workspace;
-        StatusText = subagents is null ? "未连接 hostd（Subagents 管理不可用）" : "Subagents 未加载";
+        StatusText = subagents is null ? "本地服务未就绪（Subagents 管理不可用）" : "Subagents 未加载";
     }
 
     public ObservableCollection<SubagentRowViewModel> Agents { get; } = [];

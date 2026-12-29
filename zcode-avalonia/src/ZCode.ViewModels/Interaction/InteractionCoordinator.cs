@@ -21,8 +21,12 @@ public sealed class InteractionCoordinator : IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly IRpcLogger _log;
     private readonly IPermissionAutoGate? _autoGate;
+    /// <summary>Upper bound on remembered request ids so a long-lived window never leaks.</summary>
+    public const int MaxSeenRequests = 512;
+
     private readonly Queue<PermissionRequest> _queue = new();
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+    private readonly Queue<string> _seenOrder = new();
     private readonly Action<PermissionRequest> _onRequested;
     private readonly Lock _gate = new();
 
@@ -80,12 +84,73 @@ public sealed class InteractionCoordinator : IDisposable
         {
             // The agent retries an unresolved request; the UI must still show it once.
             if (!_seen.Add(request.Id)) return;
+            _seenOrder.Enqueue(request.Id);
+            while (_seenOrder.Count > MaxSeenRequests)
+            {
+                _seen.Remove(_seenOrder.Dequeue());
+            }
+
             _queue.Enqueue(request);
             if (_pumping) return;
             _pumping = true;
         }
 
         _ = PumpAsync();
+    }
+
+    /// <summary>
+    /// Resolve and drop the active prompt (and every queued one): used when the agent crashed, the
+    /// connection closed, the session switched, or the coordinator is disposed. The active
+    /// <see cref="PumpAsync"/> loop resumes instead of waiting forever on a dead agent.
+    /// </summary>
+    public void CancelAll(string reason = "cancelled")
+    {
+        CancelCore(static _ => true, reason);
+    }
+
+    /// <summary>Cancel only a prompt that belongs to <paramref name="sessionId"/>.</summary>
+    public void CancelForSession(string sessionId)
+    {
+        if (string.IsNullOrEmpty(sessionId)) return;
+        CancelCore(req => string.Equals(req.SessionId, sessionId, StringComparison.Ordinal), "session-switched");
+    }
+
+    /// <summary>Cancel every prompt that does not belong to the session the shell is switching to.</summary>
+    public void CancelForSessionExcept(string sessionId)
+    {
+        CancelCore(req => !string.Equals(req.SessionId, sessionId, StringComparison.Ordinal),
+            "session-switch");
+    }
+
+    private void CancelCore(Func<PermissionRequest, bool> shouldCancel, string reason)
+    {
+        TaskCompletionSource<InteractionDecision?>? source = null;
+        PermissionRequest? cancelled = null;
+        int dropped;
+        lock (_gate)
+        {
+            var active = _active;
+            if (active is not null && shouldCancel(active))
+            {
+                source = _activeDecision;
+                cancelled = active;
+                _active = null;
+                _activeDecision = null;
+            }
+
+            // Drop queued requests that are no longer answerable.
+            var keep = _queue.Where(req => !shouldCancel(req)).ToList();
+            dropped = _queue.Count - keep.Count;
+            _queue.Clear();
+            foreach (var req in keep) _queue.Enqueue(req);
+        }
+
+        if (dropped > 0) _log.Log(RpcLogLevel.Debug, $"{dropped} queued interaction(s) cancelled: {reason}");
+
+        if (source is not null && source.TrySetResult(null))
+        {
+            _log.Log(RpcLogLevel.Info, $"interaction {cancelled!.Id} cancelled: {reason}");
+        }
     }
 
     private async Task PumpAsync()
@@ -273,11 +338,15 @@ public sealed class InteractionCoordinator : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        // Detach event source first so no concurrent prompt can enqueue after CancelAll runs.
         _interactions.Requested -= _onRequested;
+        CancelAll("disposed");
+
         lock (_gate)
         {
             _queue.Clear();
             _seen.Clear();
+            _seenOrder.Clear();
             _active = null;
             _activeDecision = null;
         }

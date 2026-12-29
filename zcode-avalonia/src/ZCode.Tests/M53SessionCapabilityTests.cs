@@ -139,7 +139,8 @@ public sealed class M53SessionCapabilityTests
         var (sessionId, logEpoch, fromSeq) = sessions.ResyncCalls[0];
         Assert.Equal("sess_1", sessionId);
         Assert.Equal("log-1", logEpoch);
-        Assert.Equal(9, fromSeq);
+        // The first missing sequence number after snapshot toSeq=5 is 6 (not cursor.FromSeq=9).
+        Assert.Equal(6, fromSeq);
 
         // An epoch change is a reset, not a gap: no extra resync.
         var calls = sessions.ResyncCalls.Count;

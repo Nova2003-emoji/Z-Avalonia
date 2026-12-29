@@ -23,6 +23,9 @@ public sealed class PendingInteractionRecord
     public required string Kind { get; init; }
     public string? SessionId { get; init; }
     public required string WorkspacePath { get; init; }
+
+    /// <summary>The agent process that raised the prompt; cleared out when that process exits.</summary>
+    public IAgentClient? Owner { get; init; }
 }
 
 public sealed class SessionProjection
@@ -132,8 +135,17 @@ public sealed class V4ProtocolTranslator
         }
     }
 
+    /// <summary>
+    /// Drop every per-session dictionary entry: subscriptions, indexes, model selection, titles,
+    /// projections, pending interactions (balancing <see cref="AgentSupervisor.BeginInteraction"/>),
+    /// turn trackers and history. Without this, a closed session keeps holding memory and open
+    /// interactions keep idle reaping disabled forever.
+    /// </summary>
     public void RemoveSessionState(string sessionId)
     {
+        if (string.IsNullOrEmpty(sessionId)) return;
+
+        var endedInteractions = 0;
         lock (_gate)
         {
             var toRemove = _subscriptions.Values
@@ -149,7 +161,25 @@ public sealed class V4ProtocolTranslator
                 .ToList();
             foreach (var k in idxRemove)
                 _indexCache.Remove(k);
+
+            _sessionModels.Remove(sessionId);
+            _pendingTitles.Remove(sessionId);
+            _titles.Remove(sessionId);
+            _projections.Remove(sessionId);
+            _activeTrackers.Remove(sessionId);
+            _turnHistory.Remove(sessionId);
+
+            var pendingRemove = _pendingInteractions
+                .Where(kv => string.Equals(kv.Value.SessionId, sessionId, StringComparison.Ordinal))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var interactionId in pendingRemove)
+            {
+                if (_pendingInteractions.Remove(interactionId)) endedInteractions++;
+            }
         }
+
+        for (var i = 0; i < endedInteractions; i++) _supervisor.EndInteraction();
     }
 
     public void SetSessionModel(string sessionId, JsonObject modelSelection)
@@ -423,6 +453,7 @@ public sealed class V4ProtocolTranslator
                     Kind = kind,
                     SessionId = sessionId,
                     WorkspacePath = agent.WorkspacePath,
+                    Owner = agent,
                 };
                 added = true;
             }
@@ -461,6 +492,24 @@ public sealed class V4ProtocolTranslator
 
     private void HandleAgentExited(IAgentClient agent, string? statusText)
     {
+        // The process crashed: every interaction it was waiting on is dead. Remove those pending
+        // entries and release one interaction hold each, otherwise the supervisor keeps idling as
+        // "busy" forever and the reaper never reclaims the workspace.
+        var ended = 0;
+        lock (_gate)
+        {
+            var dead = _pendingInteractions
+                .Where(kv => ReferenceEquals(kv.Value.Owner, agent))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var interactionId in dead)
+            {
+                if (_pendingInteractions.Remove(interactionId)) ended++;
+            }
+        }
+
+        for (var i = 0; i < ended; i++) _supervisor.EndInteraction();
+
         if (_supervisor.Forget(agent, statusText))
         {
             _supervisor.EmitAgentExited(statusText);

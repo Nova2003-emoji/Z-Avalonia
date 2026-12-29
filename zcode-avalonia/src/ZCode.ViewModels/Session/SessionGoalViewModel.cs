@@ -21,7 +21,7 @@ public sealed partial class SessionGoalViewModel : ObservableObject
         _goals = goals;
         _sessionId = sessionId ?? (() => null);
         _workspacePath = workspacePath ?? (() => null);
-        StatusText = goals is null ? "未连接 hostd（目标不可用）" : "目标未加载";
+        StatusText = goals is null ? "本地服务未就绪（目标不可用）" : "目标未加载";
     }
 
     public bool IsAvailable => _goals is not null;

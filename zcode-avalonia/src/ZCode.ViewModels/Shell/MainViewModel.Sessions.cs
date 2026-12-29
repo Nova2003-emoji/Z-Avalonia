@@ -146,7 +146,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task SelectTaskAsync(TaskItemViewModel? task)
     {
         if (task is null) return;
-        Tasks.SelectedTask = task;
+        // Selecting raises Tasks.SelectedTask → OnTasksPropertyChanged; suppress that path so the
+        // session is opened exactly once (the previous code raced two OpenTaskAsync calls).
+        _suppressTaskSelectionOpen = true;
+        try
+        {
+            Tasks.SelectedTask = task;
+        }
+        finally
+        {
+            _suppressTaskSelectionOpen = false;
+        }
         await OpenTaskAsync(task);
     }
 
@@ -349,7 +359,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             StatusText = receipt.Accepted
                 ? $"已发送 {receipt.TurnId}{(attachments.Length > 0 ? $" · {attachments.Length} 个附件" : string.Empty)}"
-                : "hostd 拒绝了这次发送";
+                : "发送被本地服务拒绝";
         }
         catch (RpcException ex)
         {
@@ -544,19 +554,79 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Fork a new session from the newest assistant reply (hostd picks the row).</summary>
+    /// <summary>Fork a new session from the newest assistant reply (the host picks the row).</summary>
     public async Task<SessionForkResult?> ForkAsync(SessionCheckpointTarget? target = null)
     {
         try
         {
             var result = await Session.ForkAsync(target);
             StatusText = $"已分叉新会话：{result.SessionId}";
+            if (!string.IsNullOrWhiteSpace(result.SessionId))
+            {
+                // Land on the fork so the user keeps working in the new branch instead of the old one.
+                await OpenForkedSessionAsync(result.SessionId);
+            }
+            ScheduleSidebarRefresh("session.fork");
             return result;
         }
         catch (Exception ex)
         {
             StatusText = "分叉失败：" + ex.Message;
             return null;
+        }
+    }
+
+    /// <summary>Switch the transcript to a freshly forked session (keeps the fork's own title/workspace).</summary>
+    private async Task OpenForkedSessionAsync(string sessionId)
+    {
+        var seq = Interlocked.Increment(ref _openSessionSeq);
+        var prevId = Session.HasSession ? Session.SessionId : null;
+
+        // The fork inherits the *current session's* project. Only trust the sidebar's selection when
+        // it really is the current session; otherwise a stale selection would file the fork under
+        // another project.
+        var selected = Tasks.SelectedTask;
+        var sourceProjectId = selected is not null && !string.IsNullOrEmpty(prevId) &&
+                              string.Equals(selected.TaskId, prevId, StringComparison.Ordinal)
+            ? selected.ProjectId
+            : null;
+        var projectId = !string.IsNullOrWhiteSpace(sourceProjectId)
+            ? sourceProjectId
+            : Projects.SelectedProject?.Id ?? string.Empty;
+        var workspace = !string.IsNullOrWhiteSpace(Session.WorkspacePath)
+            ? Session.WorkspacePath
+            : Projects.Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.Ordinal))?.PrimaryRoot
+              ?? Projects.SelectedProject?.PrimaryRoot
+              ?? string.Empty;
+        var info = new SessionInfo(
+            sessionId,
+            projectId,
+            workspace,
+            "分叉会话",
+            Session.Model ?? string.Empty,
+            Session.Mode ?? DefaultSessionMode ?? string.Empty);
+        try
+        {
+            if (!string.IsNullOrEmpty(prevId) && !string.Equals(prevId, sessionId, StringComparison.Ordinal))
+            {
+                try { await _sessions.UnsubscribeAsync(prevId); } catch { /* best effort */ }
+                if (Volatile.Read(ref _openSessionSeq) != seq) return;
+            }
+            await _sessions.SubscribeAsync(sessionId);
+            if (Volatile.Read(ref _openSessionSeq) != seq) return;
+            await Session.LoadAsync(info);
+            if (Volatile.Read(ref _openSessionSeq) != seq) return;
+            await LoadTranscriptRatesAsync();
+            if (Volatile.Read(ref _openSessionSeq) != seq) return;
+            Tasks.SetActiveTask(sessionId);
+            if (!string.IsNullOrEmpty(Session.Mode)) Composer.SetMode(Session.Mode);
+            await LoadComposerModelsAsync();
+            StatusText = $"已分叉新会话：{sessionId}";
+        }
+        catch (Exception ex)
+        {
+            _log.Log(RpcLogLevel.Warning, "open forked session failed: " + ex.Message);
+            StatusText = $"已分叉新会话：{sessionId}（打开失败：{ex.Message}）";
         }
     }
 
@@ -647,6 +717,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
 
                 _agentLost = status.State == AgentState.Exited || _agentLost;
+                // The process is gone: its turn can never complete and its prompts can never be
+                // answered. End the spinner, drop the stale inline approval, and release every
+                // pending interaction so a cold-restart does not resurface a dead prompt.
+                Session.FinishStreaming();
+                PendingApproval = null;
+                _coordinator.CancelAll(status.State == AgentState.Exited ? "agent-exited" : "agent-cold");
                 break;
 
             case AgentState.Ready:
@@ -696,6 +772,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Drop an inline approval (and any other session's queued prompts) when the shell moves to the
+    /// session <paramref name="activeSessionId"/> (null = nothing to keep). The prompt belongs to the
+    /// session that raised it; keeping it on screen would answer the wrong session.
+    /// </summary>
+    private void CancelApprovalsForOtherSessions(string? activeSessionId)
+    {
+        // A pending inline card belongs to the session that raised it; a switch always invalidates it.
+        if (PendingApproval is { } pending &&
+            !string.Equals(pending.Request.SessionId, activeSessionId, StringComparison.Ordinal))
+        {
+            PendingApproval = null;
+        }
+
+        // Ask the coordinator to abandon every prompt that is not for the session we are opening.
+        if (activeSessionId is { Length: > 0 }) _coordinator.CancelForSessionExcept(activeSessionId);
+        else _coordinator.CancelAll("session-switch");
+    }
+
     private void OnPinnedTasksChanged() =>
         Tasks.ApplyPinnedIds(Layout.PinnedTaskIds);
 
@@ -712,6 +807,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
         if (e.PropertyName != nameof(TaskListViewModel.SelectedTask)) return;
+        if (_suppressTaskSelectionOpen) return;
         if (Tasks.SelectedTask is { } task) _ = OpenTaskAsync(task);
     }
 
@@ -720,9 +816,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (task is null || string.IsNullOrWhiteSpace(task.TaskId)) return;
         CloseSettings();
-        if (string.Equals(Session.SessionId, task.TaskId, StringComparison.Ordinal)) return;
+
+        // Bump FIRST, before any early return: on a rapid A → B → A sequence the final A click
+        // must invalidate the still-in-flight B open (otherwise B wins and the UI shows B).
         var seq = Interlocked.Increment(ref _openSessionSeq);
-        var workspace = Projects.SelectedProject?.PrimaryRoot ?? string.Empty;
+        if (string.Equals(Session.SessionId, task.TaskId, StringComparison.Ordinal)) return;
+
+        // Leaving a session: its approvals and its predicted continuation no longer apply.
+        CancelApprovalsForOtherSessions(task.TaskId);
+        Composer.ClearPrediction();
+
+        // Resolve the workspace from the task's own project (a sidebar row can belong to a project
+        // that is not the current selection), falling back to the selected project.
+        var workspace = Projects.Projects
+            .FirstOrDefault(proj => string.Equals(proj.Id, task.ProjectId, StringComparison.Ordinal))
+            ?.PrimaryRoot ?? Projects.SelectedProject?.PrimaryRoot ?? string.Empty;
         var info = new SessionInfo(
             task.TaskId,
             task.ProjectId,
@@ -820,6 +928,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Tasks.RemoveLocal(deletedId);
             if (wasActive)
             {
+                // Stop an in-flight turn and drop the subscription *before* clearing/switching, so
+                // late stream frames from the deleted session cannot land in the next transcript.
+                if (Session.IsStreaming)
+                {
+                    try { await Session.StopAsync(); } catch { /* best effort */ }
+                }
+                try { await _sessions.UnsubscribeAsync(deletedId); } catch { /* best effort */ }
+                Interlocked.Increment(ref _openSessionSeq);
+                // The deleted session's approvals and prediction are dead with it.
+                CancelApprovalsForOtherSessions(null);
+                Composer.ClearPrediction();
                 var next = Tasks.Items.FirstOrDefault();
                 if (next is not null)
                 {

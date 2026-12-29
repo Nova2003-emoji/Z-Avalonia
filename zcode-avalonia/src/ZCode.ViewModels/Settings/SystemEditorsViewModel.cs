@@ -16,7 +16,7 @@ public sealed partial class SystemEditorsViewModel : ObservableObject
     public SystemEditorsViewModel(ISystemEditorsService? system = null)
     {
         _system = system;
-        StatusText = system is null ? "未连接 hostd（编辑器不可用）" : "编辑器未检测";
+        StatusText = system is null ? "本地服务未就绪（编辑器不可用）" : "编辑器未检测";
     }
 
     public ObservableCollection<EditorRowViewModel> Editors { get; } = [];

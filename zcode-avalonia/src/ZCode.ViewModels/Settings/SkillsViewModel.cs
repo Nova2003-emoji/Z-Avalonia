@@ -20,10 +20,16 @@ public sealed partial class SkillsViewModel : ObservableObject
     {
         _skills = skills;
         _workspace = workspace;
-        StatusText = skills is null ? "未连接 hostd（Skills 管理不可用）" : "Skills 未加载";
+        StatusText = skills is null ? "本地服务未就绪（Skills 管理不可用）" : "Skills 未加载";
     }
 
     public ObservableCollection<SkillRowViewModel> Skills { get; } = [];
+
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so destructive calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
     public ObservableCollection<SkillRowViewModel> FilteredSkills { get; } = [];
 
@@ -153,6 +159,12 @@ public sealed partial class SkillsViewModel : ObservableObject
         if (skill.ReadOnly)
         {
             StatusText = "插件技能为只读，不能删除";
+            return;
+        }
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("删除技能", $"删除技能「{skill.Name}」？此操作无法撤销。").ConfigureAwait(true))
+        {
+            StatusText = "已取消删除技能";
             return;
         }
         IsBusy = true;

@@ -835,7 +835,7 @@
                 </Border>
                 <Border Classes="settingRowLast">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <TextBlock Grid.Column="0" Classes="hint" VerticalAlignment="Center" Text="保存上述工作区偏好到当前 hostd 配置。"/>
+                    <TextBlock Grid.Column="0" Classes="hint" VerticalAlignment="Center" Text="保存上述工作区偏好到本地配置。"/>
                     <Button Grid.Column="1" Classes="primaryAction" Content="保存偏好" Command="{Binding SaveWorkspacePreferencesCommand}"/>
                   </Grid>
                 </Border>
@@ -891,7 +891,7 @@
                 <TextBox Text="{Binding UserInstructions, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
                          FontFamily="{DynamicResource MonoFontFamily}" FontSize="12.5" MinHeight="180" MaxHeight="360"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         PlaceholderText="Agent 始终遵守的个性化指令（保存到 ~/.zcode/AGENTS.md）"/>
+                         PlaceholderText="Agent 始终遵守的个性化指令（保存到本地配置目录下的 AGENTS.md）"/>
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                   <Button Classes="subtleAction" Content="重新加载" Command="{Binding LoadUserInstructionsCommand}"/>
                   <Button Classes="primaryAction" Content="保存指令" Command="{Binding SaveUserInstructionsCommand}"/>
@@ -1005,7 +1005,9 @@
                   </ListBox.ItemTemplate>
                 </ListBox>
                 <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
-                <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" MaxHeight="520">
+                <StackPanel Spacing="10" Margin="20,18,20,22">
                   <TextBox Text="{Binding Subagents.Name, Mode=TwoWay}" PlaceholderText="名称" FontSize="12.5"/>
                   <TextBox Text="{Binding Subagents.Description, Mode=TwoWay}" PlaceholderText="描述" FontSize="12.5"/>
                   <TextBox Text="{Binding Subagents.ToolsText, Mode=TwoWay}" PlaceholderText="工具（逗号分隔）" FontSize="12.5"/>
@@ -1028,6 +1030,7 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
+                </ScrollViewer>
               </Grid>
             </Border>
           </StackPanel>

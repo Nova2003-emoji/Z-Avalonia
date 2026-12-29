@@ -128,7 +128,38 @@
         </ListBox>
       </Border>
 
-      <TextBox Grid.Row="2" x:Name="ComposerBox" Classes="flat"
+      <StackPanel Grid.Row="2" Spacing="6">
+        <!-- Inline input prediction (`/predict`): suggestion text plus accept/dismiss actions. -->
+        <Border IsVisible="{Binding Composer.HasPrediction}"
+                Background="{DynamicResource AccentSoft}"
+                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="8,4" Margin="0,0,0,4">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+            <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSparkles}" Width="12" Height="12"
+                                 Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding Composer.PredictionText}"
+                       FontSize="12" Foreground="{DynamicResource TextPrimary}"
+                       TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"
+                       AutomationProperties.AutomationId="PredictionText"/>
+            <Button Grid.Column="2" Classes="ghost" Content="采纳" FontSize="11.5" Padding="7,2"
+                    AutomationProperties.AutomationId="PredictionAcceptButton"
+                    Command="{Binding Composer.AcceptSuggestionCommand}"
+                    ToolTip.Tip="把建议追加到输入框"/>
+            <Button Grid.Column="3" Classes="ghost" Content="忽略" FontSize="11.5" Padding="7,2"
+                    AutomationProperties.AutomationId="PredictionDismissButton"
+                    Command="{Binding Composer.DismissSuggestionCommand}"
+                    ToolTip.Tip="丢弃这条建议"/>
+          </Grid>
+        </Border>
+
+        <!-- Always-on feedback for the sparkles button (predicting / empty / failed). -->
+        <TextBlock Text="{Binding Composer.PredictionStatus}"
+                   IsVisible="{Binding Composer.HasPredictionStatus}"
+                   FontSize="11" Foreground="{DynamicResource TextMuted}"
+                   TextTrimming="CharacterEllipsis" MaxLines="1" Margin="2,0,0,4"
+                   AutomationProperties.AutomationId="PredictionStatus"/>
+
+        <TextBox x:Name="ComposerBox" Classes="flat"
                AutomationProperties.AutomationId="ComposerInput"
                Text="{Binding Composer.Text, Mode=TwoWay}"
                AcceptsReturn="True" TextWrapping="Wrap"
@@ -139,6 +170,7 @@
                PlaceholderText="向 ZCode 提问，或输入 / 命令、@ 文件…（Shift+Enter 换行）"
                ScrollViewer.VerticalScrollBarVisibility="Auto"
                Margin="0,2,0,8"/>
+      </StackPanel>
 
       <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">

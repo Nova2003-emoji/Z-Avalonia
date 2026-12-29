@@ -295,11 +295,11 @@ public sealed class HostDatabase
     /// </summary>
     private void EnsureInitialized(string dbPath)
     {
-        if (_initialized && File.Exists(dbPath)) return;
+        if (_initialized && HasUsableFile(dbPath)) return;
 
         lock (_initGate)
         {
-            if (_initialized && File.Exists(dbPath)) return;
+            if (_initialized && HasUsableFile(dbPath)) return;
 
             if (!string.IsNullOrEmpty(_parentDir))
             {
@@ -332,6 +332,22 @@ public sealed class HostDatabase
             }
 
             _initialized = true;
+        }
+    }
+
+    /// <summary>
+    /// A zero-byte file is a truncated/crashed DB, not an initialised one: SQLite would open it as
+    /// an empty database with no schema, so the DDL must run again.
+    /// </summary>
+    private static bool HasUsableFile(string dbPath)
+    {
+        try
+        {
+            return File.Exists(dbPath) && new FileInfo(dbPath).Length > 0;
+        }
+        catch
+        {
+            return false;
         }
     }
 

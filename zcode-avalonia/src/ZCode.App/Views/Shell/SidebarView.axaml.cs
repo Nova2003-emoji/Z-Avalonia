@@ -12,11 +12,11 @@ public partial class SidebarView : UserControl
 {
     public SidebarView() => InitializeComponent();
 
-    /// <summary>Raised when the (destructive) remove-project dialog should be scheduled.</summary>
-    public event EventHandler? RemoveProjectRequested;
+    /// <summary>Raised with the right-clicked project when the remove-project dialog should be scheduled.</summary>
+    public event Action<ProjectViewModel>? RemoveProjectRequested;
 
-    /// <summary>Raised when the purge-data confirmation dialog should be scheduled.</summary>
-    public event EventHandler? PurgeProjectRequested;
+    /// <summary>Raised with the right-clicked project when the purge-data confirmation should be scheduled.</summary>
+    public event Action<ProjectViewModel>? PurgeProjectRequested;
 
     /// <summary>Raised with the project whose folder should open in the file manager.</summary>
     public event Action<ProjectViewModel>? OpenProjectRequested;
@@ -24,11 +24,23 @@ public partial class SidebarView : UserControl
     /// <summary>Raised when the user cycles a project icon.</summary>
     public event Action<ProjectViewModel>? SetProjectIconRequested;
 
-    private void OnRemoveProjectClick(object? sender, RoutedEventArgs e) =>
-        RemoveProjectRequested?.Invoke(this, EventArgs.Empty);
+    /// <summary>
+    /// Resolve the row's project strictly from the clicked control's DataContext. There is no
+    /// "fall back to the currently selected project" path: a mis-resolved context menu must never
+    /// remove/purge a different project than the one the user right-clicked.
+    /// </summary>
+    private static ProjectViewModel? ProjectOf(object? sender) =>
+        (sender as Control)?.DataContext as ProjectViewModel;
 
-    private void OnPurgeProjectClick(object? sender, RoutedEventArgs e) =>
-        PurgeProjectRequested?.Invoke(this, EventArgs.Empty);
+    private void OnRemoveProjectClick(object? sender, RoutedEventArgs e)
+    {
+        if (ProjectOf(sender) is { } project) RemoveProjectRequested?.Invoke(project);
+    }
+
+    private void OnPurgeProjectClick(object? sender, RoutedEventArgs e)
+    {
+        if (ProjectOf(sender) is { } project) PurgeProjectRequested?.Invoke(project);
+    }
 
     private void OnOpenProjectClick(object? sender, RoutedEventArgs e)
     {

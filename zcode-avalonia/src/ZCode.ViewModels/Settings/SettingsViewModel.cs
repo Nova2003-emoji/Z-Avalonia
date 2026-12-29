@@ -225,6 +225,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<ProviderModelRowViewModel> SelectedProviderModelRows { get; } = [];
 
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so destructive calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
+
     public bool HasSelectedProviderModelRows => SelectedProviderModelRows.Count > 0;
 
     public bool HasProviderStatus => !string.IsNullOrWhiteSpace(ProviderStatusText);
@@ -691,7 +697,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _metricsIntervalMs = Math.Clamp(metricsIntervalMs, 500, 60_000);
         _settingsProvider = features.SettingsProvider;
         ProviderStatusText = features.SettingsProvider is null
-            ? "未连接 hostd（Provider 管理不可用）"
+            ? "本地服务未就绪（Provider 管理不可用）"
             : "Provider 未加载";
         Mcp = new McpViewModel(features.Mcp);
         Skills = new SkillsViewModel(features.Skills);
@@ -706,7 +712,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SystemEditors = new SystemEditorsViewModel(features.SystemEditors);
         _preferences = features.WorkspacePreferences;
         WorkspacePreferencesStatusText = features.WorkspacePreferences is null
-            ? "未连接 hostd（工作区偏好不可用）"
+            ? "本地服务未就绪（工作区偏好不可用）"
             : "工作区偏好未加载";
     }
 
@@ -840,7 +846,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 var rss = metrics.HostdRssMb is { } value ? $"{value:0.0} MB" : "—";
                 var priv = metrics.HostdPrivateMb is { } privateValue ? $"{privateValue:0.0} MB" : "—";
                 MetricsText =
-                    $"hostd pid {_host.Info.Pid} · RSS {rss} · private {priv} · " +
+                    $"服务 pid {_host.Info.Pid} · RSS {rss} · private {priv} · " +
                     $"threads {metrics.HostdThreads?.ToString() ?? "—"} · " +
                     $"uptime {TimeSpan.FromMilliseconds(metrics.HostdUptimeMs):mm\\:ss}";
                 AgentStateText = metrics.Agent.State switch
@@ -867,7 +873,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            SettingsStatusText = "未连接 hostd（设置不可用）";
+            SettingsStatusText = "本地服务未就绪（设置不可用）";
             return;
         }
         try
@@ -909,7 +915,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            NotificationStatusText = "未连接 hostd（通知设置不可用）";
+            NotificationStatusText = "本地服务未就绪（通知设置不可用）";
             return;
         }
 
@@ -938,7 +944,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            SettingsStatusText = "未连接 hostd（设置不可用）";
+            SettingsStatusText = "本地服务未就绪（设置不可用）";
             return;
         }
         Dictionary<string, JsonElement> patch;
@@ -981,7 +987,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            UserInstructionsStatus = "未连接 hostd（用户指令不可用）";
+            UserInstructionsStatus = "本地服务未就绪（用户指令不可用）";
             return;
         }
         try
@@ -1003,7 +1009,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            UserInstructionsStatus = "未连接 hostd（用户指令不可用）";
+            UserInstructionsStatus = "本地服务未就绪（用户指令不可用）";
             return;
         }
         try

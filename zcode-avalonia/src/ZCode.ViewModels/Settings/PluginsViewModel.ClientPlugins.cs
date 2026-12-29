@@ -148,7 +148,12 @@ public sealed partial class PluginsViewModel
         if (_clientPlugins is null) return;
         var config = BuildDecisionConfigFromFields();
         var keyUpdate = string.IsNullOrWhiteSpace(DecisionApiKeyInput) ? null : DecisionApiKeyInput.Trim();
-        _clientPlugins.SaveDecisionConfig(config, apiKeyUpdate: keyUpdate);
+        if (!_clientPlugins.SaveDecisionConfig(config, keyUpdate, clearStoredApiKey: false, out var error))
+        {
+            StatusText = "保存失败：" + (error ?? "本地配置目录不可写");
+            DecisionTestStatus = "配置未保存（本地存储不可写），请检查 ~/.zcode 目录权限后重试。";
+            return;
+        }
         DecisionApiKeyInput = string.Empty;
         LoadDecisionConfigFields();
         OnPropertyChanged(nameof(DecisionApiKeyHint));
@@ -160,7 +165,13 @@ public sealed partial class PluginsViewModel
     public void ClearDecisionApiKey()
     {
         if (_clientPlugins is null) return;
-        _clientPlugins.SaveDecisionConfig(BuildDecisionConfigFromFields(), clearStoredApiKey: true);
+        if (!_clientPlugins.SaveDecisionConfig(BuildDecisionConfigFromFields(), apiKeyUpdate: null,
+                clearStoredApiKey: true, out var error))
+        {
+            StatusText = "清除失败：" + (error ?? "本地配置目录不可写");
+            DecisionTestStatus = "API Key 未能清除（本地存储不可写）。";
+            return;
+        }
         DecisionApiKeyInput = string.Empty;
         OnPropertyChanged(nameof(DecisionApiKeyHint));
         DecisionTestStatus = "已清除本地保存的 API Key。";

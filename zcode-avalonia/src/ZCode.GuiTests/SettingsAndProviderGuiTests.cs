@@ -56,6 +56,8 @@ public sealed class SettingsAndProviderGuiTests
         var win = h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
+        await GuiTestHarness.WaitUntilAsync(
+            () => h.ViewModel.Settings.ProviderStatusText.Contains("revision", StringComparison.Ordinal));
         GuiTestHarness.PumpUi();
 
         h.ViewModel.Settings.NewManagedProviderCommand.Execute(null);
@@ -109,6 +111,8 @@ public sealed class SettingsAndProviderGuiTests
         var win = h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
+        await GuiTestHarness.WaitUntilAsync(
+            () => h.ViewModel.Settings.ProviderStatusText.Contains("revision", StringComparison.Ordinal));
         GuiTestHarness.PumpUi();
 
         var emptyProvider = new ProviderRowViewModel(new ProviderDto
@@ -136,6 +140,11 @@ public sealed class SettingsAndProviderGuiTests
         h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
+        // Wait for OpenSettings()'s background LoadManagedProvidersAsync to settle so its status
+        // update cannot race with and overwrite the TestManagedProviderAsync error message below.
+        await GuiTestHarness.WaitUntilAsync(
+            () => h.ViewModel.Settings.ProviderStatusText.Contains("revision", StringComparison.Ordinal));
+        GuiTestHarness.PumpUi();
         var provider = new ProviderRowViewModel(new ProviderDto
         {
             ProviderId = "prov_raw",
@@ -184,6 +193,8 @@ public sealed class SettingsAndProviderGuiTests
         var win = h.OpenSettings();
 
         h.ViewModel.Settings.SelectPage("providers");
+        await GuiTestHarness.WaitUntilAsync(
+            () => h.ViewModel.Settings.ProviderStatusText.Contains("revision", StringComparison.Ordinal));
         GuiTestHarness.PumpUi();
 
         var provider = new ProviderRowViewModel(new ProviderDto

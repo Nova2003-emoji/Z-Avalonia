@@ -48,6 +48,13 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsBinary { get; set; }
 
+    /// <summary>
+    /// True when the preview only holds the first 256 KB of a larger file. Saving such a buffer
+    /// would truncate the rest of the file on disk, so the save path is disabled.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsTruncated { get; set; }
+
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
@@ -79,6 +86,17 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
 
     public bool HasSelection => SelectedFilePath is { Length: > 0 };
 
+    /// <summary>Text save is only safe for a complete, non-binary preview that is not busy.</summary>
+    public bool CanSave => !string.IsNullOrEmpty(SelectedFilePath) && !IsBinary && !IsTruncated && !IsBusy;
+
+    partial void OnSelectedFilePathChanged(string? value) => OnPropertyChanged(nameof(CanSave));
+
+    partial void OnIsBinaryChanged(bool value) => OnPropertyChanged(nameof(CanSave));
+
+    partial void OnIsTruncatedChanged(bool value) => OnPropertyChanged(nameof(CanSave));
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanSave));
+
     public string PathLabel => string.IsNullOrEmpty(CurrentPath) ? "/" : "/" + CurrentPath;
 
     public string PreviewLabel => SelectedFilePath is { Length: > 0 } path
@@ -95,7 +113,7 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     {
         if (_fs is null)
         {
-            StatusText = "未连接 hostd（无法浏览文件）";
+            StatusText = "本地服务未就绪（无法浏览文件）";
             return;
         }
 
@@ -183,6 +201,7 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             PreviewText = string.Empty;
             _loadingPreview = false;
             IsBinary = false;
+            IsTruncated = false;
             IsDirty = false;
             StatusText = "未选择文件";
             OnPropertyChanged(nameof(HasSelection));
@@ -212,6 +231,7 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             PreviewText = read.Content;
             _loadingPreview = false;
             IsBinary = read.IsBinary;
+            IsTruncated = read.Truncated;
             IsDirty = false;
             StatusText = read.IsBinary
                 ? $"{SelectedFilePath} · 二进制文件（{read.TotalBytes} 字节）"
@@ -285,6 +305,20 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     public async Task SaveAsync(CancellationToken ct = default)
     {
         if (_fs is null || SelectedFilePath is not { Length: > 0 } path) return;
+
+        // Never let a lossy preview overwrite the real file on disk.
+        if (IsBinary)
+        {
+            StatusText = "二进制文件不支持直接文本保存";
+            return;
+        }
+
+        if (IsTruncated)
+        {
+            StatusText = "文件超过 256 KB 仅加载了前部预览，为防截断丢失已禁止直接保存";
+            return;
+        }
+
         IsBusy = true;
         Error = null;
         try

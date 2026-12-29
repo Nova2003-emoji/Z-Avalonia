@@ -192,7 +192,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!IsConnected)
         {
-            StatusText = "未连接 hostd，无法打开工作区";
+            StatusText = "本地服务未就绪，无法打开工作区";
             return false;
         }
 
@@ -232,7 +232,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var poll = await _authModels.NotifyCallbackAsync(state, code, ct: ct);
             StatusText = string.Equals(poll.State, "done", StringComparison.Ordinal)
                 ? $"OAuth 回调已归因：{poll.Account ?? "已登录"}"
-                : "OAuth 回调已转发给 hostd，等待授权完成";
+                : "OAuth 回调已转发给本地服务，等待授权完成";
         }
         catch (Exception ex)
         {

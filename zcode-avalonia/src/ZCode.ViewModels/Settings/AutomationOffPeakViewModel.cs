@@ -72,7 +72,7 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     public partial string StatusText { get; set; } = "自动化未加载";
 
     [ObservableProperty]
-    public partial string OffPeakSupportText { get; set; } = "Off-Peak：未连接 hostd";
+    public partial string OffPeakSupportText { get; set; } = "Off-Peak：本地服务未就绪";
 
     [ObservableProperty]
     public partial string Title { get; set; } = string.Empty;
@@ -114,8 +114,17 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     {
         _service = service;
         IsAvailable = service is not null;
-        StatusText = service is null ? "未连接 hostd（自动化不可用）" : "自动化未加载";
+        StatusText = service is null ? "本地服务未就绪（自动化不可用）" : "自动化未加载";
+        // Keep the count labels truthful after every insert/remove, wherever it happens.
+        Automations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(AutomationCount));
+        OffPeakTasks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(OffPeakCount));
     }
+
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so destructive calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
     public ObservableCollection<AutomationRowViewModel> Automations { get; } = [];
 
@@ -309,6 +318,13 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     public async Task DeleteAsync()
     {
         if (_service is null || IsBusy || SelectedAutomation is not { } row) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("删除定时任务", $"删除定时任务「{row.Title}」及其运行历史？此操作无法撤销。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消删除定时任务";
+            return;
+        }
         IsBusy = true;
         try
         {
@@ -435,6 +451,13 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     public async Task DeleteOffPeakAsync()
     {
         if (_service is null || IsBusy || SelectedOffPeak is not { } row) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("删除 Off-Peak 任务", $"删除 Off-Peak 任务「{row.Task.Title}」？此操作无法撤销。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消删除 Off-Peak 任务";
+            return;
+        }
         IsBusy = true;
         try
         {
@@ -521,6 +544,9 @@ public sealed partial class AutomationRowViewModel : ObservableObject
 
     public string StatusText => Automation.Enabled ? "启用" : "暂停";
 
+    /// <summary>State-specific toggle button copy (never the ambiguous "暂停/恢复").</summary>
+    public string ToggleActionLabel => Automation.Enabled ? "暂停" : "恢复";
+
     public void Apply(AutomationDto automation)
     {
         Automation = automation;
@@ -530,6 +556,7 @@ public sealed partial class AutomationRowViewModel : ObservableObject
         WorkspacePath = automation.WorkspacePath;
         OnPropertyChanged(nameof(Enabled));
         OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(ToggleActionLabel));
         OnPropertyChanged(nameof(SummaryText));
     }
 

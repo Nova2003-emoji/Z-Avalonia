@@ -20,7 +20,7 @@ public sealed partial class ProjectDataViewModel : ObservableObject
     {
         _projects = projects;
         _data = data;
-        StatusText = data is null ? "未连接 hostd（项目数据管理不可用）" : "已移除项目未加载";
+        StatusText = data is null ? "本地服务未就绪（项目数据管理不可用）" : "已移除项目未加载";
     }
 
     public ObservableCollection<RemovedProjectViewModel> RemovedProjects { get; } = [];

@@ -62,10 +62,13 @@ public sealed partial class PlansPanelViewModel : ObservableObject
         try
         {
             var result = await _context.GetPlansAsync(sessionId, ct).ConfigureAwait(true);
+            // A switch happened while the RPC was in flight: this payload belongs to the old session.
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             Apply(result);
         }
         catch (Exception ex)
         {
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             Reset("计划读取失败：" + ex.Message);
         }
         finally

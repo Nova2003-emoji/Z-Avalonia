@@ -511,12 +511,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrEmpty(Trust.StatusText)) StatusText = Trust.StatusText;
     }
 
+    /// <summary>Terminate the shell process (Ctrl+J/E2E shortcut path expects the dock gone too).</summary>
     [RelayCommand]
     private async Task CloseTerminalAsync()
     {
         await Terminal.CloseAsync();
         Layout.TerminalVisible = false;
         StatusText = Terminal.StatusText;
+    }
+
+    /// <summary>Collapse the dock without touching the PTY, so a running dev server keeps going.</summary>
+    [RelayCommand]
+    private void HideTerminal()
+    {
+        Layout.TerminalVisible = false;
+        StatusText = Terminal.IsOpen
+            ? "已隐藏终端（进程仍在后台运行）"
+            : "已隐藏终端";
     }
 
     private void OnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

@@ -38,8 +38,10 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
     private readonly VtResponseBridge _vt = new();
     private readonly int _coalesceMs;
 
-    // UI-thread-owned scrollback. Only touched inside FlushPendingOutput (posted to the UI thread).
+    // UI-thread-owned scrollback. Guarded by _outputBufferGate: a timer flush can race a Clear()
+    // from a command while a chunk drain is still in flight.
     private readonly StringBuilder _outputBuffer = new(MaxOutputChars);
+    private readonly Lock _outputBufferGate = new();
 
     // Chunks that arrive between two flushes. PTY data is raised on a background thread while the
     // UI flush runs on the dispatcher thread, hence the dedicated gate.
@@ -121,7 +123,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
     {
         if (_pty is null)
         {
-            StatusText = "未连接 hostd（无法打开终端）";
+            StatusText = "本地服务未就绪（无法打开终端）";
             return;
         }
 
@@ -249,6 +251,8 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
         AppendOutput(Environment.NewLine + $"[进程已退出 code={exit.Code?.ToString() ?? "—"}]" + Environment.NewLine);
         FlushPendingOutput();
         IsOpen = false;
+        // The shell is gone: forget the pty id so later writes/replies are not sent to a dead pty.
+        PtyId = null;
         StatusText = "终端进程已退出";
     }
 
@@ -337,15 +341,23 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
         // Publish even when a race handed the drain to a concurrent flush: posting order is only
         // guaranteed per dispatcher, so re-reading Output here is what makes the newest text
         // observable. With no newly drained chunks this re-publishes the current buffer as-is.
-        if (drained is not null)
+        string text;
+        lock (_outputBufferGate)
         {
-            foreach (var chunk in drained) _outputBuffer.Append(chunk);
+            if (drained is not null)
+            {
+                foreach (var chunk in drained) _outputBuffer.Append(chunk);
+            }
+
+            text = ComposeOutputLocked();
         }
 
-        PublishOutput();
+        // Observable property mutation stays outside the gate (UI thread only).
+        PublishOutput(text);
     }
 
-    private void PublishOutput()
+    /// <summary>Trim/cap the buffer and materialize the published string. Caller holds the gate.</summary>
+    private string ComposeOutputLocked()
     {
         // Trim in place whenever the cap is exceeded: no 400 KB `Output + text` intermediate and no
         // per-chunk copy, so every observable Output stays <= MaxOutputChars. The slack constant is
@@ -363,7 +375,11 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
         // must never exceed the documented cap.
         if (_outputBuffer.Length > MaxOutputChars) TrimToCap();
 
-        var text = _outputBuffer.ToString();
+        return _outputBuffer.ToString();
+    }
+
+    private void PublishOutput(string text)
+    {
         _publishedCount++;
         Output = text;
 
@@ -398,7 +414,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
 
     private void ResetOutput()
     {
-        _outputBuffer.Clear();
+        lock (_outputBufferGate) _outputBuffer.Clear();
         Output = string.Empty;
         if (!_outputLabelEmpty)
         {

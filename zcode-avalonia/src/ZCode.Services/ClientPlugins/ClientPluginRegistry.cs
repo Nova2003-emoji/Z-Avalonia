@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using ZCode.Domain.Json;
 using ZCode.Domain.Models;
@@ -54,6 +56,13 @@ public sealed class ClientPluginRegistry
     private readonly string _secretsPath;
     private readonly Dictionary<string, ClientPluginEntryState> _entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _secrets = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Raw <c>dpapi:</c> blobs that could not be decrypted on this machine/user (roamed profile,
+    /// different Windows account, …). They are never exposed as secrets, but they are written back
+    /// verbatim so saving an unrelated secret never silently destroys them.
+    /// </summary>
+    private readonly Dictionary<string, string> _unreadableSecrets = new(StringComparer.Ordinal);
 
     public ClientPluginRegistry(string? storePath = null, string? secretsPath = null)
     {
@@ -126,7 +135,7 @@ public sealed class ClientPluginRegistry
         {
             var prev = GetStateLocked(pluginId);
             _entries[pluginId] = prev with { Installed = true, Enabled = true };
-            SaveStoreLocked();
+            TrySaveStoreLocked(out _);
         }
         PluginStateChanged?.Invoke(pluginId);
     }
@@ -138,7 +147,7 @@ public sealed class ClientPluginRegistry
         {
             var prev = GetStateLocked(pluginId);
             _entries[pluginId] = prev with { Installed = false, Enabled = false };
-            SaveStoreLocked();
+            TrySaveStoreLocked(out _);
         }
         PluginStateChanged?.Invoke(pluginId);
     }
@@ -151,7 +160,7 @@ public sealed class ClientPluginRegistry
             var prev = GetStateLocked(pluginId);
             if (!prev.Installed && !enabled) return;
             _entries[pluginId] = prev with { Installed = true, Enabled = enabled };
-            SaveStoreLocked();
+            TrySaveStoreLocked(out _);
         }
         PluginStateChanged?.Invoke(pluginId);
     }
@@ -216,44 +225,115 @@ public sealed class ClientPluginRegistry
         return null;
     }
 
-    public void SaveDecisionConfig(AutonomousDecisionConfig config, string? apiKeyUpdate = null, bool clearStoredApiKey = false)
+    /// <summary>
+    /// Persist the decision gate config (and optionally the API key). Returns <c>false</c> and sets
+    /// <paramref name="error"/> when the local profile store cannot be written, so the UI never
+    /// claims a save that silently did not happen.
+    /// </summary>
+    public bool SaveDecisionConfig(AutonomousDecisionConfig config, string? apiKeyUpdate,
+        bool clearStoredApiKey, out string? error)
     {
         ArgumentNullException.ThrowIfNull(config);
+        error = null;
+        bool changed;
         lock (_gate)
         {
-            var prev = GetStateLocked(ClientPluginIds.AutonomousDecision);
-            var opts = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["baseUrl"] = (config.BaseUrl ?? string.Empty).Trim(),
-                ["model"] = (config.Model ?? string.Empty).Trim(),
-                ["apiKeyEnvVar"] = string.IsNullOrWhiteSpace(config.ApiKeyEnvVar)
-                    ? AutonomousDecisionConfig.Default.ApiKeyEnvVar
-                    : config.ApiKeyEnvVar.Trim(),
-                ["autoApproveMinProbability"] = ClampDouble(config.AutoApproveMinProbability, 0.5, 0.99).ToString("0.00", CultureInfo.InvariantCulture),
-                ["maxAutoApproveRiskScore"] = ClampDouble(config.MaxAutoApproveRiskScore, 0.0, 3.0).ToString("0.00", CultureInfo.InvariantCulture),
-                ["denyMinProbability"] = ClampDouble(config.DenyMinProbability, 0.5, 0.99).ToString("0.00", CultureInfo.InvariantCulture),
-                ["timeoutMs"] = Math.Clamp(config.TimeoutMs, 500, 15000).ToString(CultureInfo.InvariantCulture),
-                ["maxConsecutiveDenies"] = Math.Clamp(config.MaxConsecutiveDenies, 1, 10).ToString(CultureInfo.InvariantCulture),
-                ["applyOnlyInAutonomousMode"] = config.ApplyOnlyInAutonomousMode ? "true" : "false",
-                ["trustedCommandPrefixes"] = config.TrustedCommandPrefixes ?? string.Empty,
-                ["blockedPatterns"] = config.BlockedPatterns ?? string.Empty,
-            };
-            _entries[ClientPluginIds.AutonomousDecision] = prev with { Options = opts };
-            SaveStoreLocked();
+            changed = SaveDecisionConfigLocked(config, apiKeyUpdate, clearStoredApiKey, out error);
+        }
 
+        if (changed)
+        {
+            // Never raise user-visible events while holding the store lock.
+            PluginStateChanged?.Invoke(ClientPluginIds.AutonomousDecision);
+        }
+
+        return changed;
+    }
+
+    private bool SaveDecisionConfigLocked(AutonomousDecisionConfig config, string? apiKeyUpdate,
+        bool clearStoredApiKey, out string? error)
+    {
+        var prev = GetStateLocked(ClientPluginIds.AutonomousDecision);
+        var opts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["baseUrl"] = (config.BaseUrl ?? string.Empty).Trim(),
+            ["model"] = (config.Model ?? string.Empty).Trim(),
+            ["apiKeyEnvVar"] = string.IsNullOrWhiteSpace(config.ApiKeyEnvVar)
+                ? AutonomousDecisionConfig.Default.ApiKeyEnvVar
+                : config.ApiKeyEnvVar.Trim(),
+            ["autoApproveMinProbability"] = ClampDouble(config.AutoApproveMinProbability, 0.5, 0.99).ToString("0.00", CultureInfo.InvariantCulture),
+            ["maxAutoApproveRiskScore"] = ClampDouble(config.MaxAutoApproveRiskScore, 0.0, 3.0).ToString("0.00", CultureInfo.InvariantCulture),
+            ["denyMinProbability"] = ClampDouble(config.DenyMinProbability, 0.5, 0.99).ToString("0.00", CultureInfo.InvariantCulture),
+            ["timeoutMs"] = Math.Clamp(config.TimeoutMs, 500, 15000).ToString(CultureInfo.InvariantCulture),
+            ["maxConsecutiveDenies"] = Math.Clamp(config.MaxConsecutiveDenies, 1, 10).ToString(CultureInfo.InvariantCulture),
+            ["applyOnlyInAutonomousMode"] = config.ApplyOnlyInAutonomousMode ? "true" : "false",
+            ["trustedCommandPrefixes"] = config.TrustedCommandPrefixes ?? string.Empty,
+            ["blockedPatterns"] = config.BlockedPatterns ?? string.Empty,
+        };
+        _entries[ClientPluginIds.AutonomousDecision] = prev with { Options = opts };
+
+        // 1) Secrets FIRST: the at-rest key material must land before the (non-secret) config
+        //    store claims success, otherwise a crash between the two files leaves a "saved"
+        //    config pointing at a key that never reached the disk.
+        var mutatesSecrets = clearStoredApiKey || !string.IsNullOrWhiteSpace(apiKeyUpdate);
+        _secrets.TryGetValue(DecisionApiKeySecretName, out var previousSecret);
+        var previousUnreadable = _unreadableSecrets.TryGetValue(DecisionApiKeySecretName, out var staleBlob)
+            ? staleBlob
+            : null;
+
+        if (mutatesSecrets)
+        {
             if (clearStoredApiKey)
             {
-                if (_secrets.Remove(DecisionApiKeySecretName)) SaveSecretsLocked();
+                _secrets.Remove(DecisionApiKeySecretName);
+                // Explicit removal also discards a stale cross-machine blob for this key.
+                _unreadableSecrets.Remove(DecisionApiKeySecretName);
             }
-            else if (!string.IsNullOrWhiteSpace(apiKeyUpdate))
+            else
             {
-                _secrets[DecisionApiKeySecretName] = apiKeyUpdate.Trim();
-                SaveSecretsLocked();
+                _secrets[DecisionApiKeySecretName] = apiKeyUpdate!.Trim();
+                _unreadableSecrets.Remove(DecisionApiKeySecretName);
+            }
+
+            if (!TrySaveSecretsLocked(out error))
+            {
+                RestoreSecretLocked(previousSecret, previousUnreadable);
+                _entries[ClientPluginIds.AutonomousDecision] = prev;
+                return false;
             }
         }
 
-        PluginStateChanged?.Invoke(ClientPluginIds.AutonomousDecision);
+        // 2) Only then persist the public store.
+        if (!TrySaveStoreLocked(out error))
+        {
+            _entries[ClientPluginIds.AutonomousDecision] = prev;
+            if (mutatesSecrets)
+            {
+                RestoreSecretLocked(previousSecret, previousUnreadable);
+                // Rewrite the secrets file so disk and memory agree again (best effort: a second
+                // failure here is still reported as the original error, and the key is intact).
+                TrySaveSecretsLocked(out _);
+            }
+
+            return false;
+        }
+
+        return true;
     }
+
+    private void RestoreSecretLocked(string? previousSecret, string? previousUnreadable)
+    {
+        if (previousSecret is null) _secrets.Remove(DecisionApiKeySecretName);
+        else _secrets[DecisionApiKeySecretName] = previousSecret;
+
+        if (previousUnreadable is null) _unreadableSecrets.Remove(DecisionApiKeySecretName);
+        else _unreadableSecrets[DecisionApiKeySecretName] = previousUnreadable;
+    }
+
+    /// <summary>Kept for callers that only need the "did it work" bit.</summary>
+    public bool SaveDecisionConfig(AutonomousDecisionConfig config, string? apiKeyUpdate = null,
+        bool clearStoredApiKey = false) =>
+        SaveDecisionConfig(config, apiKeyUpdate, clearStoredApiKey, out _);
 
     private ClientPluginEntryState GetStateLocked(string pluginId)
     {
@@ -302,6 +382,7 @@ public sealed class ClientPluginRegistry
             }
 
             _secrets.Clear();
+            _unreadableSecrets.Clear();
             try
             {
                 if (File.Exists(_secretsPath))
@@ -312,7 +393,19 @@ public sealed class ClientPluginRegistry
                     {
                         foreach (var (k, v) in dto.Secrets)
                         {
-                            if (!string.IsNullOrEmpty(k) && !string.IsNullOrWhiteSpace(v))
+                            if (string.IsNullOrEmpty(k) || string.IsNullOrWhiteSpace(v)) continue;
+                            // Windows DPAPI entries decrypt per local user. When a blob cannot be
+                            // read (different machine/user, corrupt, or non-Windows) it is NOT used
+                            // as a Bearer token — but it is preserved verbatim so a later save of
+                            // some other secret never wipes the roamed key. Legacy plaintext keys
+                            // (no prefix) remain readable so earlier installs keep working.
+                            if (v.StartsWith(SecretProtectionPrefix, StringComparison.Ordinal))
+                            {
+                                var decrypted = ProtectedSecret.TryUnprotect(v);
+                                if (!string.IsNullOrWhiteSpace(decrypted)) _secrets[k] = decrypted;
+                                else _unreadableSecrets[k] = v;
+                            }
+                            else
                             {
                                 _secrets[k] = v;
                             }
@@ -327,43 +420,108 @@ public sealed class ClientPluginRegistry
         }
     }
 
-    private void SaveStoreLocked()
+    private bool TrySaveStoreLocked(out string? error)
     {
         var dto = new ClientPluginStoreState
         {
             Version = 1,
             Plugins = new Dictionary<string, ClientPluginEntryState>(_entries, StringComparer.Ordinal),
         };
-        WriteAtomicJson(_storePath, JsonSerializer.Serialize(dto, ZCodeJson.Info<ClientPluginStoreState>()), restrictedPermissions: false);
+        var written = WriteAtomicJson(_storePath,
+            JsonSerializer.Serialize(dto, ZCodeJson.Info<ClientPluginStoreState>()), restrictedPermissions: false);
+        error = written ? null : $"无法写入 {_storePath}";
+        return written;
     }
 
-    private void SaveSecretsLocked()
+    private bool TrySaveSecretsLocked(out string? error)
     {
+        var persisted = new Dictionary<string, string>(_secrets.Count + _unreadableSecrets.Count,
+            StringComparer.Ordinal);
+
+        // Unreadable cross-machine/cross-user blobs survive every save unless the key itself is
+        // overwritten (it is then in _secrets) or explicitly cleared from _secrets/_unreadableSecrets.
+        foreach (var (key, rawBlob) in _unreadableSecrets)
+        {
+            if (!_secrets.ContainsKey(key))
+                persisted[key] = rawBlob;
+        }
+
+        foreach (var (key, value) in _secrets)
+        {
+            if (!ProtectedSecret.TryProtect(value, out var protectedValue))
+            {
+                // Fail closed: never write the plaintext key when DPAPI cannot seal it.
+                error = "Windows DPAPI 加密失败，未写入明文密钥";
+                return false;
+            }
+
+            persisted[key] = protectedValue;
+        }
+
         var dto = new ClientPluginSecretsState
         {
             Version = 1,
-            Secrets = new Dictionary<string, string>(_secrets, StringComparer.Ordinal),
+            Secrets = persisted,
         };
-        WriteAtomicJson(_secretsPath, JsonSerializer.Serialize(dto, ZCodeJson.Info<ClientPluginSecretsState>()), restrictedPermissions: true);
+        var written = WriteAtomicJson(_secretsPath,
+            JsonSerializer.Serialize(dto, ZCodeJson.Info<ClientPluginSecretsState>()), restrictedPermissions: true);
+        error = written ? null : $"无法写入 {_secretsPath}";
+        return written;
     }
 
-    private static void WriteAtomicJson(string path, string json, bool restrictedPermissions)
+    /// <summary>Prefix marking a secret body that must be passed through DPAPI before storage.</summary>
+    public const string SecretProtectionPrefix = "dpapi:";
+
+    /// <summary>
+    /// Best-effort store write. Returns <c>true</c> only when the temp file was renamed into place,
+    /// so user-initiated saves can report a real failure instead of a false "saved".
+    /// </summary>
+    private static bool WriteAtomicJson(string path, string json, bool restrictedPermissions)
     {
+        // Unique temp name: two concurrent registries (or a stale leftover) never collide, and a
+        // failed write can never be mistaken for a half-written shared ".tmp" file.
+        var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        var restrict = restrictedPermissions && !OperatingSystem.IsWindows();
         try
         {
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, json);
-            if (restrictedPermissions && !OperatingSystem.IsWindows())
+
+            // On Unix the file is born 0600 (CreateNew): there is no window where the secret file is
+            // world-readable between Create and chmod.
+            var options = new FileStreamOptions
             {
-                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
+            if (restrict && !OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             }
+
+            using (var stream = new FileStream(tmp, options))
+            {
+                var bytes = Encoding.UTF8.GetBytes(json);
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(flushToDisk: true);
+            }
+
             File.Move(tmp, path, overwrite: true);
+            return true;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             // Never crash the UI when local profile storage is temporarily read-only.
+            try
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // Leftover temp files are harmless.
+            }
+            return false;
         }
     }
 
@@ -385,4 +543,148 @@ public sealed class ClientPluginRegistry
 
     private static double ClampDouble(double v, double min, double max) =>
         double.IsNaN(v) || double.IsInfinity(v) ? min : Math.Clamp(v, min, max);
+}
+
+/// <summary>
+/// Per-user secret protection for the local plugin store. On Windows the value is sealed with
+/// Windows DPAPI (<c>CryptProtectData</c>/<c>CryptUnprotectData</c>, current user scope) and stored
+/// as <c>"dpapi:" + base64(blob)</c>; every other platform stores the plaintext value (the file is
+/// already created with 0600 permissions). Only <c>[LibraryImport]</c> is used: no DllImport, no
+/// extra NuGet packages, and the blittable <c>DATA_BLOB</c> keeps NativeAOT/trimming happy.
+/// </summary>
+internal static partial class ProtectedSecret
+{
+    private const int CryptProtectUiForbidden = 0x1;
+    private const string Prefix = ClientPluginRegistry.SecretProtectionPrefix;
+
+    /// <summary>
+    /// Encrypt for at-rest storage. On Windows a DPAPI failure is reported as <c>false</c> (and an
+    /// empty <paramref name="protectedValue"/>) so callers fail closed instead of silently
+    /// downgrading the key to plaintext; other platforms store the plaintext in the 0600 file.
+    /// </summary>
+    public static bool TryProtect(string plaintext, out string protectedValue)
+    {
+        protectedValue = plaintext;
+        if (string.IsNullOrEmpty(plaintext) || !OperatingSystem.IsWindows()) return true;
+
+        try
+        {
+            var blob = DpapiProtect(plaintext);
+            if (blob is null || blob.Length == 0)
+            {
+                protectedValue = string.Empty;
+                return false;
+            }
+
+            protectedValue = Prefix + Convert.ToBase64String(blob);
+            return true;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            protectedValue = string.Empty;
+            return false;
+        }
+    }
+
+    /// <summary>Decrypt a <c>"dpapi:"</c> body; returns <c>null</c> when it cannot be read.</summary>
+    public static string? TryUnprotect(string stored)
+    {
+        if (!stored.StartsWith(Prefix, StringComparison.Ordinal)) return stored;
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            var bytes = Convert.FromBase64String(stored[Prefix.Length..]);
+            if (bytes.Length == 0) return null;
+            return DpapiUnprotect(bytes);
+        }
+        catch (Exception ex) when (ex is FormatException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[]? DpapiProtect(string plaintext)
+    {
+        var data = Encoding.UTF8.GetBytes(plaintext);
+        var handle = Marshal.AllocHGlobal(data.Length);
+        var outBlob = default(DataBlob);
+        var inBlob = new DataBlob { Size = (uint)data.Length, Data = handle };
+        try
+        {
+            Marshal.Copy(data, 0, handle, data.Length);
+            if (!CryptProtectData(ref inBlob, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
+                    CryptProtectUiForbidden, ref outBlob))
+            {
+                return null;
+            }
+
+            return CopyBlob(ref outBlob);
+        }
+        finally
+        {
+            Array.Clear(data);
+            Marshal.FreeHGlobal(handle);
+            if (outBlob.Data != IntPtr.Zero) LocalFree(outBlob.Data);
+        }
+    }
+
+    private static string? DpapiUnprotect(byte[] protectedBytes)
+    {
+        var handle = Marshal.AllocHGlobal(protectedBytes.Length);
+        var outBlob = default(DataBlob);
+        var inBlob = new DataBlob { Size = (uint)protectedBytes.Length, Data = handle };
+        try
+        {
+            Marshal.Copy(protectedBytes, 0, handle, protectedBytes.Length);
+            if (!CryptUnprotectData(ref inBlob, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
+                    CryptProtectUiForbidden, ref outBlob))
+            {
+                return null;
+            }
+
+            var plain = CopyBlob(ref outBlob);
+            if (plain is null) return null;
+            try
+            {
+                return Encoding.UTF8.GetString(plain);
+            }
+            finally
+            {
+                Array.Clear(plain);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(handle);
+            if (outBlob.Data != IntPtr.Zero) LocalFree(outBlob.Data);
+        }
+    }
+
+    private static byte[]? CopyBlob(ref DataBlob blob)
+    {
+        if (blob.Data == IntPtr.Zero || blob.Size == 0) return [];
+        var copy = new byte[blob.Size];
+        Marshal.Copy(blob.Data, copy, 0, (int)blob.Size);
+        return copy;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DataBlob
+    {
+        public uint Size;
+        public IntPtr Data;
+    }
+
+    [LibraryImport("crypt32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CryptProtectData(ref DataBlob pDataIn, IntPtr szDataDescr,
+        IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, uint dwFlags, ref DataBlob pDataOut);
+
+    [LibraryImport("crypt32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CryptUnprotectData(ref DataBlob pDataIn, IntPtr ppszDataDescr,
+        IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, uint dwFlags, ref DataBlob pDataOut);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial IntPtr LocalFree(IntPtr hMem);
 }

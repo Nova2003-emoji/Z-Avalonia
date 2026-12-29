@@ -20,7 +20,7 @@ public sealed partial class MemoryViewModel : ObservableObject
     {
         _memory = memory;
         _workspacePath = workspacePath ?? (() => null);
-        StatusText = memory is null ? "未连接 hostd（记忆不可用）" : "记忆未加载";
+        StatusText = memory is null ? "本地服务未就绪（记忆不可用）" : "记忆未加载";
     }
 
     public ObservableCollection<MemoryRowViewModel> Memories { get; } = [];
@@ -28,6 +28,12 @@ public sealed partial class MemoryViewModel : ObservableObject
     public string[] Scopes { get; } = ["global", "workspace"];
 
     public bool IsAvailable => _memory is not null;
+
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
     [ObservableProperty]
     public partial string Scope { get; set; } = "global";
@@ -133,11 +139,19 @@ public sealed partial class MemoryViewModel : ObservableObject
     [RelayCommand]
     public async Task DeleteSelectedAsync(CancellationToken ct = default)
     {
-        if (_memory is null || SelectedMemory is null) return;
+        if (_memory is null || SelectedMemory is not { } target) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("删除记忆", $"删除记忆「{target.Scope}/{target.Name}」？此操作无法撤销。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消删除记忆";
+            return;
+        }
         IsBusy = true;
         try
         {
-            var result = await _memory.DeleteAsync(SelectedMemory.Scope, SelectedMemory.Name,
+            // Delete the row the user confirmed, not whatever SelectedMemory points at after the await.
+            var result = await _memory.DeleteAsync(target.Scope, target.Name,
                 _workspacePath(), ct).ConfigureAwait(true);
             await LoadAsync(ct).ConfigureAwait(true);
             StatusText = result.Deleted ? "记忆已删除" : "记忆未删除";
@@ -156,6 +170,12 @@ public sealed partial class MemoryViewModel : ObservableObject
     public async Task ClearAsync(CancellationToken ct = default)
     {
         if (_memory is null) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("清空作用域", $"清空「{Scope}」作用域中的全部记忆？此操作无法撤销。").ConfigureAwait(true))
+        {
+            StatusText = "已取消清空记忆";
+            return;
+        }
         IsBusy = true;
         try
         {

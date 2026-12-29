@@ -92,6 +92,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly Action<TurnMetricsDto>? _onTurnMetrics;
 
+    private readonly Action<string> _onRecoveryStatus;
+
+    private readonly System.ComponentModel.PropertyChangedEventHandler _onSessionPropertyChanged;
+
+    private readonly System.ComponentModel.PropertyChangedEventHandler _onContextPropertyChanged;
+
     private string? _lastSearch;
 
     private bool _agentLost;
@@ -105,6 +111,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _sidebarRefreshing;
 
     private long _openSessionSeq;
+
+    /// <summary>
+    /// Set while <see cref="SelectTaskAsync"/> drives the switch itself, so the
+    /// <see cref="TaskListViewModel.SelectedTask"/> change notification does not open it a second time.
+    /// </summary>
+    private bool _suppressTaskSelectionOpen;
 
     /// <summary>Prompts answered via <c>interaction.resolve</c>/<c>interaction.cancel</c>.</summary>
     public int PermissionPromptsResolved { get; private set; }
@@ -368,8 +380,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _onRow = row => _dispatcher.Post(() =>
         {
             Session.ApplyRow(row);
+            // A background session's error must not land in the active session's error banner.
             if (string.Equals(row.Kind, "error", StringComparison.OrdinalIgnoreCase) &&
-                !string.IsNullOrWhiteSpace(row.Text))
+                !string.IsNullOrWhiteSpace(row.Text) &&
+                string.Equals(row.SessionId, Session.SessionId, StringComparison.Ordinal))
             {
                 LastError = row.Text;
             }
@@ -412,10 +426,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _onConnectionClosed = info => _dispatcher.Post(() =>
         {
             IsConnected = false;
+            // The transport is gone: no turn can keep streaming and no prompt can be answered.
+            Session.FinishStreaming();
+            PendingApproval = null;
+            _coordinator.CancelAll("connection-closed");
             StatusText = "连接已断开：" + info.Reason;
         });
         _onPromptShown = request => _dispatcher.Post(() =>
         {
+            // Only surface a prompt that belongs to the session on screen; another session's
+            // prompt would otherwise answer the wrong card.
+            if (!string.IsNullOrEmpty(request.SessionId) &&
+                !string.Equals(request.SessionId, Session.SessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             PendingApproval = PendingApprovalViewModel.From(request);
             StatusText = $"等待确认：{request.ToolName ?? request.Kind.ToString()}（{request.RequestId}）";
         });
@@ -438,7 +464,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _sessions.FrameCursorReceived += _onFrameCursor;
         _sessions.TitleChanged += _onTitle;
         _sessions.IndexChanged += _onSessionIndex;
-        Session.RecoveryStatus += message => _dispatcher.Post(() => StatusText = message);
+        _onRecoveryStatus = message => _dispatcher.Post(() => StatusText = message);
+        Session.RecoveryStatus += _onRecoveryStatus;
         _tasks.IndexChanged += _onTaskIndex;
         _host.AgentStatusChanged += _onAgentStatus;
         _host.ConnectionClosed += _onConnectionClosed;
@@ -477,7 +504,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _notifications.Received += OnTaskNotification;
         }
 
-        Session.PropertyChanged += (_, args) =>
+        _onSessionPropertyChanged = (_, args) =>
         {
             if (args.PropertyName == nameof(SessionViewModel.SessionId))
             {
@@ -497,14 +524,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ = StatusBar.RefreshUsageAsync();
             }
         };
+        Session.PropertyChanged += _onSessionPropertyChanged;
 
-        Context.PropertyChanged += (_, args) =>
+        _onContextPropertyChanged = (_, args) =>
         {
             if (args.PropertyName == nameof(ContextPanelViewModel.UsageLabel))
             {
                 StatusBar.SetContext(Context.UsageLabel);
             }
         };
+        Context.PropertyChanged += _onContextPropertyChanged;
 
         // M7.1: the settings window reuses the shell layout, project data and the three-group
         // navigation, while the Ctrl+K palette is built from the commands above.
@@ -699,7 +728,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             HostVersion = _host.Info.HostdVersion;
             CapabilitiesText = string.Join(" · ", _host.Info.Capabilities);
             ApplyAgentStatus(_host.Agent);
-            StatusText = IsMock ? "Mock 模式：离线演示数据" : $"已连接 hostd {HostVersion}";
+            StatusText = IsMock ? "Mock 模式：离线演示数据" : $"本地服务已就绪 {HostVersion}";
 
             await Projects.LoadAsync();
             Projects.SyncTasks(Tasks.Items, Tasks.SearchQuery);
@@ -719,7 +748,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 // Real hostd may start with no configured projects (and therefore no workspace).
                 // Do not fire session.create blindly: surface the state instead of an error dialog.
-                StatusText = "已连接 hostd；未发现项目（可重试或先在 hostd 侧配置 workspace）";
+                StatusText = "已就绪，尚未添加项目（点击左侧“添加项目”开始）";
             }
 
             await LoadComposerModelsAsync();
@@ -781,6 +810,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Projects.ProjectSelected -= OnProjectSelected;
         Projects.PropertyChanged -= OnHeaderProjectsChanged;
         Session.PropertyChanged -= OnHeaderSessionChanged;
+        Session.RecoveryStatus -= _onRecoveryStatus;
+        Session.PropertyChanged -= _onSessionPropertyChanged;
+        Context.PropertyChanged -= _onContextPropertyChanged;
         Composer.SendRequested -= OnComposerSend;
         Composer.ModelSelected -= OnComposerModelSelected;
         Composer.ModeChanged -= OnComposerModeChanged;

@@ -1491,6 +1491,11 @@ public sealed class GitEngine
         return s.Replace('\\', '/');
     }
 
+    /// <summary>
+    /// Fully resolved absolute path: every ancestor directory is walked from the root down and any
+    /// symlink is replaced by its target, so an intermediate symlinked directory (<c>ws/link/x</c>
+    /// where <c>link -> /outside</c>) can no longer masquerade as inside the workspace.
+    /// </summary>
     public static string RealPathOrSelf(string path)
     {
         try
@@ -1500,20 +1505,145 @@ public sealed class GitEngine
             {
                 var info = new DirectoryInfo(full);
                 var target = info.ResolveLinkTarget(returnFinalTarget: true);
-                return target?.FullName ?? full;
+                return target?.FullName ?? ResolveAncestors(full);
             }
             if (File.Exists(full))
             {
                 var info = new FileInfo(full);
                 var target = info.ResolveLinkTarget(returnFinalTarget: true);
-                return target?.FullName ?? full;
+                if (target is not null) return target.FullName;
+                var parent = Path.GetDirectoryName(full);
+                if (string.IsNullOrEmpty(parent)) return full;
+                var leaf = Path.GetFileName(full);
+                return Path.Combine(ResolveAncestors(parent), leaf);
             }
-            return full;
+            return ResolveAncestors(full);
         }
         catch
         {
             return path;
         }
+    }
+
+    private const int MaxSymlinkHops = 40;
+
+    /// <summary>
+    /// Walks <paramref name="absolutePath"/> component by component from the root, resolving the
+    /// target of every symlinked ancestor. The final component is resolved too when it exists.
+    /// </summary>
+    private static string ResolveAncestors(string absolutePath)
+    {
+        var normalized = NormalizePath(absolutePath);
+        if (normalized.Length == 0) return absolutePath;
+
+        var root = Path.GetPathRoot(absolutePath) ?? "/";
+        var relative = normalized.Length > root.Length
+            ? normalized[root.TrimEnd('/').Length..].TrimStart('/')
+            : string.Empty;
+        if (relative.Length == 0) return absolutePath;
+
+        var current = root;
+        var hops = 0;
+        foreach (var segment in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = Path.Combine(current, segment);
+            current = ResolveOneHop(next, ref hops);
+        }
+
+        return current;
+    }
+
+    private static string ResolveOneHop(string candidate, ref int hops)
+    {
+        var resolved = candidate;
+        while (hops < MaxSymlinkHops)
+        {
+            string? target = ResolveLinkTarget(resolved);
+            if (target is null) return resolved;
+
+            hops++;
+            if (!Path.IsPathRooted(target))
+            {
+                var parent = Path.GetDirectoryName(resolved) ?? "/";
+                target = Path.Combine(parent, target);
+            }
+
+            // Follow the target through its own ancestors (it may itself contain symlinks).
+            var fullTarget = Path.GetFullPath(target);
+            var targetRoot = Path.GetPathRoot(fullTarget) ?? "/";
+            var rel = fullTarget.Length > targetRoot.Length
+                ? fullTarget[targetRoot.TrimEnd('/').Length..].TrimStart('/')
+                : string.Empty;
+            var built = targetRoot;
+            foreach (var segment in rel.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var step = Path.Combine(built, segment);
+                var stepTarget = ResolveLinkTarget(step);
+                if (stepTarget is null)
+                {
+                    built = step;
+                    continue;
+                }
+
+                hops++;
+                if (hops >= MaxSymlinkHops) return Path.GetFullPath(fullTarget);
+                var stepFull = Path.IsPathRooted(stepTarget) ? stepTarget : Path.Combine(built, stepTarget);
+                built = Path.GetFullPath(stepFull);
+            }
+
+            resolved = Path.GetFullPath(built);
+        }
+
+        return resolved;
+    }
+
+    private static string? ResolveLinkTarget(string path)
+    {
+        try
+        {
+            FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+            if (!info.Exists && info.LinkTarget is null) return null;
+            return info.LinkTarget;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when a symlinked ancestor inside the workspace points outside <paramref name="rootReal"/>,
+    /// i.e. the component chain escapes the jail. Used by <see cref="FileSystemEngine"/> reads/lists.
+    /// </summary>
+    public static bool HasEscapingAncestor(string rootReal, string candidate)
+    {
+        var normRoot = NormalizePath(rootReal).TrimEnd('/');
+        var normCandidate = NormalizePath(Path.GetFullPath(candidate));
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!normCandidate.StartsWith(normRoot + "/", cmp)) return false;
+
+        var suffix = normCandidate[(normRoot.Length + 1)..];
+        var current = normRoot;
+        var hops = 0;
+        foreach (var segment in suffix.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // Keep Windows drive roots rooted ("C:" -> "C:/") so Path.Combine doesn't form a
+            // drive-relative path like "C:foo".
+            var baseDir = current.Length == 2 && current[1] == ':' ? current + "/" : current;
+            var next = Path.Combine(baseDir, segment);
+            var resolved = ResolveOneHop(next, ref hops);
+            var resolvedNorm = NormalizePath(resolved).TrimEnd('/');
+            if (!string.Equals(resolvedNorm, NormalizePath(next).TrimEnd('/'), cmp)
+                && !string.Equals(resolvedNorm, normRoot, cmp)
+                && !resolvedNorm.StartsWith(normRoot + "/", cmp))
+            {
+                return true;
+            }
+
+            current = resolvedNorm;
+        }
+
+        return false;
     }
 
     public static bool SamePath(string a, string b)

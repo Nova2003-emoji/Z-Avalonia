@@ -22,10 +22,16 @@ public sealed partial class McpViewModel : ObservableObject
     {
         _mcp = mcp;
         _workspace = workspace;
-        StatusText = mcp is null ? "未连接 hostd（MCP 管理不可用）" : "MCP 未加载";
+        StatusText = mcp is null ? "本地服务未就绪（MCP 管理不可用）" : "MCP 未加载";
     }
 
     public ObservableCollection<McpServerRowViewModel> Servers { get; } = [];
+
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so destructive calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
     public ObservableCollection<McpServerRowViewModel> FilteredServers { get; } = [];
 
@@ -169,6 +175,12 @@ public sealed partial class McpViewModel : ObservableObject
         if (_mcp is null) return;
         server ??= SelectedServer;
         if (server is null) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("删除 MCP 服务", $"删除 MCP 服务「{server.Name}」？此操作无法撤销。").ConfigureAwait(true))
+        {
+            StatusText = "已取消删除 MCP 服务";
+            return;
+        }
         IsBusy = true;
         try
         {

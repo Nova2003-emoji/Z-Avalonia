@@ -30,7 +30,7 @@ public sealed partial class TrustViewModel : ObservableObject
         _trust = trust;
         _sessionId = sessionId ?? throw new ArgumentNullException(nameof(sessionId));
         _workspace = workspace ?? (() => null);
-        StatusText = trust is null ? "未连接 hostd（信任审核不可用）" : "信任状态未加载";
+        StatusText = trust is null ? "本地服务未就绪（信任审核不可用）" : "信任状态未加载";
         HooksStatusText = "Hook 审核未加载";
         McpStatusText = "MCP 信任未加载";
     }

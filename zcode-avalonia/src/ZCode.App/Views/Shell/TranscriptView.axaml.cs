@@ -74,6 +74,10 @@ public partial class TranscriptView : UserControl
         if ((sender as Control)?.Tag is string prompt && !string.IsNullOrWhiteSpace(prompt))
         {
             _viewModel.Composer.Text = prompt;
+            ComposerFocusRequested?.Invoke();
         }
     }
+
+    /// <summary>Raised after a welcome starter prompt fills the composer so the window can focus it.</summary>
+    public event Action? ComposerFocusRequested;
 }

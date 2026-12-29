@@ -349,6 +349,15 @@ public sealed class ShellAndThemeGuiTests
         Assert.True(monitorPill!.IsEffectivelyVisible);
         Assert.True(insightsBtn!.IsEffectivelyVisible);
 
+        // Stub destructive uninstall confirmation in headless mode so the modal does not block,
+        // while still asserting that client-plugin uninstall invokes the confirmation gate.
+        var confirmCalls = 0;
+        h.ViewModel.Settings.Plugins.ConfirmAsync = (_, _) =>
+        {
+            confirmCalls++;
+            return Task.FromResult(true);
+        };
+
         // Open Extensions Center and uninstall System Monitor → hides topbar pill and stops polling.
         await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
         GuiTestHarness.PumpUi();
@@ -358,6 +367,7 @@ public sealed class ShellAndThemeGuiTests
         await h.ViewModel.Settings.Plugins.UninstallPluginCommand.ExecuteAsync(sysRow);
         GuiTestHarness.PumpUi();
 
+        Assert.Equal(1, confirmCalls);
         Assert.False(h.ViewModel.IsSystemMonitorActive);
         Assert.False(h.ViewModel.SystemMonitor.IsRunning);
         Assert.False(monitorPill.IsEffectivelyVisible);
@@ -371,6 +381,8 @@ public sealed class ShellAndThemeGuiTests
             .Single(p => p.Id == ZCode.Domain.Models.ClientPluginIds.ContextInsights);
         await h.ViewModel.Settings.Plugins.UninstallPluginCommand.ExecuteAsync(insightsRow);
         GuiTestHarness.PumpUi();
+
+        Assert.Equal(2, confirmCalls);
 
         Assert.False(h.ViewModel.IsContextInsightsActive);
         Assert.False(h.ViewModel.IsInsightsPageOpen);

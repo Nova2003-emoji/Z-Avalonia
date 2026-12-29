@@ -31,10 +31,11 @@ public sealed class AgentProcess : IAgentClient
     private readonly Lock _stderrGate = new();
     private readonly StringBuilder _stderrTail = new();
     private readonly CancellationTokenSource _lifetimeCts = new();
-    private readonly Task _writerTask;
+    private readonly Task _writeLoopTask;
     private readonly Task _stdoutTask;
     private readonly Task _stderrTask;
     private readonly Task _exitMonitorTask;
+    private static readonly TimeSpan LoopDrainTimeout = TimeSpan.FromSeconds(2);
 
     private long _nextRequestId;
     private double? _lastRssMb;
@@ -62,7 +63,7 @@ public sealed class AgentProcess : IAgentClient
             SingleWriter = false,
         });
 
-        _writerTask = Task.Run(WriteLoopAsync);
+        _writeLoopTask = Task.Run(WriteLoopAsync);
         _stdoutTask = Task.Run(ReadStdoutLoopAsync);
         _stderrTask = Task.Run(ReadStderrLoopAsync);
         _exitMonitorTask = Task.Run(MonitorExitLoopAsync);
@@ -397,9 +398,33 @@ public sealed class AgentProcess : IAgentClient
         FailAllPending("agent shut down");
         _readyTcs.TrySetResult(false);
 
+        // Let every background loop observe the cancellation and finish BEFORE the Process and the
+        // lifetime CTS are disposed, otherwise a loop can touch a disposed handle (ObjectDisposed)
+        // or hit a disposed token source. Bounded so a wedged pipe can never hang shutdown.
+        await DrainLoopsAsync().ConfigureAwait(false);
+
         _jobGuard?.Dispose();
         try { _process.Dispose(); } catch { }
         _lifetimeCts.Dispose();
+    }
+
+    private async Task DrainLoopsAsync()
+    {
+        var loops = Task.WhenAll(_writeLoopTask, _stdoutTask, _stderrTask, _exitMonitorTask);
+        if (loops.IsCompleted) return;
+
+        try
+        {
+            await loops.WaitAsync(LoopDrainTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // A loop is still blocked on a pipe; the forced kill above already unblocked the OS side.
+        }
+        catch
+        {
+            // Loop exceptions were already handled locally; drain is best effort.
+        }
     }
 
     public ValueTask DisposeAsync() => new(ShutdownAsync(DefaultGrace, CancellationToken.None));
@@ -710,6 +735,10 @@ public sealed class AgentProcess : IAgentClient
         catch (OperationCanceledException)
         {
             // Disposed.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Lifetime token / process handle disposed concurrently with shutdown.
         }
         catch (InvalidOperationException)
         {

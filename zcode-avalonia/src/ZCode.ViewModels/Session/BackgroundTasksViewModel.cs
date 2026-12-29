@@ -63,6 +63,8 @@ public sealed partial class BackgroundTasksViewModel : ObservableObject
         {
             var result = await _context.ListBackgroundWorksAsync(sessionId, ct)
                 .ConfigureAwait(true);
+            // A switch happened while the RPC was in flight: never paint the old session's works.
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             var selectedId = SelectedWork?.WorkId;
             Works.Clear();
             foreach (var work in result.Works)
@@ -82,6 +84,7 @@ public sealed partial class BackgroundTasksViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             Reset("后台任务读取失败：" + ex.Message);
         }
         finally
@@ -101,6 +104,7 @@ public sealed partial class BackgroundTasksViewModel : ObservableObject
         {
             var result = await _context.GetBackgroundBashOutputAsync(sessionId, work.WorkId, ct)
                 .ConfigureAwait(true);
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             if (result.HasOutput)
             {
                 Output = result.Output ?? string.Empty;
@@ -124,6 +128,7 @@ public sealed partial class BackgroundTasksViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             OutputLabel = "输出读取失败：" + ex.Message;
         }
         finally
@@ -142,16 +147,19 @@ public sealed partial class BackgroundTasksViewModel : ObservableObject
         {
             var result = await _context.CancelBackgroundTaskAsync(sessionId, work.WorkId, ct)
                 .ConfigureAwait(true);
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             var message = result.Cancelled
                 ? $"已停止 {result.TaskId}（{result.Path}）"
                 : $"停止被拒绝：{result.Reason ?? result.Status ?? "unknown"}";
             // Refresh first: it rewrites StatusText with the new work list, so the cancel outcome
             // has to be applied after it to stay readable.
             await RefreshAsync(ct).ConfigureAwait(true);
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             StatusText = message;
         }
         catch (Exception ex)
         {
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             StatusText = "停止失败：" + ex.Message;
         }
         finally

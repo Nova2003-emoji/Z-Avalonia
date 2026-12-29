@@ -68,7 +68,7 @@
                        FontFamily="Consolas, Menlo, monospace" TextWrapping="Wrap"/>
               <Button Content="授权摘要" FontSize="11" Padding="12,4" HorizontalAlignment="Left"
                       Command="{Binding GrantDigestCommand}" IsEnabled="{Binding CanGrantDigest}"/>
-              <TextBlock Text="两个摘要都必须是 64 位 sha256 十六进制；hostd 只转发，不自行计算 Hook 摘要。"
+              <TextBlock Text="两个摘要都必须是 64 位 sha256 十六进制；仅转发给后端校验，不自行计算 Hook 摘要。"
                          FontSize="10" Opacity="0.5" TextWrapping="Wrap"/>
             </StackPanel>
           </ScrollViewer>

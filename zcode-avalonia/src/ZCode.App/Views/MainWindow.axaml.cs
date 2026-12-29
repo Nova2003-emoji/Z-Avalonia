@@ -29,6 +29,8 @@ public partial class MainWindow : Window
 #endif
     private bool _initialized;
     private bool _syncingDrawerWidth;
+    private bool _closing;
+    private int _confirmInFlight;
 
     public MainWindow()
     {
@@ -51,6 +53,8 @@ public partial class MainWindow : Window
         Sidebar.SetProjectIconRequested += OnSetProjectIconRequested;
         Composer.AttachmentRequested += OnAttachmentRequested;
         EmbeddedSettings.CloseRequested += OnEmbeddedSettingsCloseRequested;
+        Transcript.ComposerFocusRequested += OnComposerFocusRequested;
+        WireDestructiveConfirmations(viewModel);
         UpdateWindowTitle();
 
         viewModel.Session.PropertyChanged += OnSessionPropertyChanged;
@@ -64,6 +68,7 @@ public partial class MainWindow : Window
         viewModel.DeleteTaskRequested += OnDeleteTaskRequested;
 
         Opened += OnOpened;
+        Closing += OnClosing;
         Closed += OnClosed;
         KeyDown += OnWindowKeyDown;
         SizeChanged += OnWindowSizeChanged;
@@ -103,13 +108,17 @@ public partial class MainWindow : Window
 #endif
     }
 
+    private void OnClosing(object? sender, WindowClosingEventArgs e) => _closing = true;
+
     private void OnClosed(object? sender, EventArgs e)
     {
+        _closing = true;
         _viewModel.Session.PropertyChanged -= OnSessionPropertyChanged;
         _viewModel.SearchRequested -= OnSearchRequested;
         _viewModel.OpenWorkspaceRequested -= OnOpenWorkspaceRequested;
         _viewModel.CommandPalette.PropertyChanged -= OnPalettePropertyChanged;
         _viewModel.Layout.PropertyChanged -= OnLayoutPropertyChanged;
+        _viewModel.ClipboardTextRequested -= OnClipboardTextRequested;
         _viewModel.RewindRequested -= OnRewindTargetRequested;
         _viewModel.ForkRequested -= OnForkTargetRequested;
         _viewModel.DeleteTaskRequested -= OnDeleteTaskRequested;
@@ -119,8 +128,65 @@ public partial class MainWindow : Window
         Sidebar.SetProjectIconRequested -= OnSetProjectIconRequested;
         Composer.AttachmentRequested -= OnAttachmentRequested;
         EmbeddedSettings.CloseRequested -= OnEmbeddedSettingsCloseRequested;
+        Transcript.ComposerFocusRequested -= OnComposerFocusRequested;
+        ClearDestructiveConfirmations();
         Transcript.DisposeRenderer();
     }
+
+    /// <summary>
+    /// Wire every destructive view-model action to one modal confirmation. The window owns the
+    /// dialog; view models stay dialog-free (null <c>ConfirmAsync</c> means "act directly").
+    /// </summary>
+    private void WireDestructiveConfirmations(MainViewModel viewModel)
+    {
+        viewModel.Git.ConfirmAsync = message => ConfirmDestructiveAsync("确认操作", message);
+        viewModel.Automation.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.Memory.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.Mcp.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.Skills.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.Plugins.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.Remote.ConfirmAsync = ConfirmDestructiveAsync;
+    }
+
+    private void ClearDestructiveConfirmations()
+    {
+        _viewModel.Git.ConfirmAsync = null;
+        _viewModel.Automation.ConfirmAsync = null;
+        _viewModel.Settings.ConfirmAsync = null;
+        _viewModel.Settings.Memory.ConfirmAsync = null;
+        _viewModel.Settings.Mcp.ConfirmAsync = null;
+        _viewModel.Settings.Skills.ConfirmAsync = null;
+        _viewModel.Settings.Plugins.ConfirmAsync = null;
+        _viewModel.Settings.Remote.ConfirmAsync = null;
+    }
+
+    /// <summary>
+    /// Shared destructive confirmation: destructive styling, explicit confirm label. Refuses to open
+    /// while the window is closing or when another confirmation modal is already up, and treats a
+    /// failed modal (owner not shown / closed mid-flight) as "not confirmed".
+    /// </summary>
+    private async Task<bool> ConfirmDestructiveAsync(string title, string message)
+    {
+        if (_closing || !IsVisible) return false;
+        if (Interlocked.CompareExchange(ref _confirmInFlight, 1, 0) != 0) return false;
+        try
+        {
+            var dialog = new ConfirmActionWindow(title, message, "确认");
+            return await dialog.ShowAsync(this);
+        }
+        catch (InvalidOperationException)
+        {
+            // Owner is no longer shown (closed while the confirm was being scheduled).
+            return false;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _confirmInFlight, 0);
+        }
+    }
+
+    private void OnComposerFocusRequested() => Composer.FocusInput();
 
     private void OnEmbeddedSettingsCloseRequested(object? sender, EventArgs e) =>
         _viewModel.CloseSettings();
@@ -506,29 +572,72 @@ public partial class MainWindow : Window
         OnCopyRequested(sender, e);
     }
 
-    private async void OnRemoveProjectRequested(object? sender, EventArgs e)
+    private async void OnRemoveProjectRequested(ProjectViewModel project)
     {
-        var project = _viewModel.Projects.SelectedProject;
-        if (project is null) return;
-        var dialog = new ConfirmActionWindow(
-            "移除项目",
-            $"移除「{project.Name}」？\n只会从 ZCode 侧栏移除；磁盘上的项目文件夹不会被删除，可随时恢复。",
-            "移除");
-        if (!await dialog.ShowAsync(this)) return;
-        await _viewModel.RemoveSelectedProjectCommand.ExecuteAsync(null);
+        try
+        {
+            if (_closing || !IsVisible) return;
+            var dialog = new ConfirmActionWindow(
+                "移除项目",
+                $"移除「{project.Name}」？\n只会从 ZCode 侧栏移除；磁盘上的项目文件夹不会被删除，可随时恢复。",
+                "移除");
+            if (!await ConfirmDialogAsync(dialog)) return;
+            await _viewModel.RemoveProjectAsync(project.Id);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusText = "移除项目失败：" + ex.Message;
+        }
     }
 
-    private async void OnPurgeProjectRequested(object? sender, EventArgs e)
+    private async void OnPurgeProjectRequested(ProjectViewModel project)
     {
-        var removed = _viewModel.ProjectData.SelectedRemoved;
-        if (removed is null) return;
-        var dialog = new ConfirmActionWindow(
-            "删除项目数据",
-            $"永久删除「{removed.Name}」的 ZCode 会话、checkpoint 与索引数据？\n" +
-            "磁盘上的用户项目文件夹绝对不会被删除；有会话运行时会保留数据供稍后重试。",
-            "删除数据");
-        if (!await dialog.ShowAsync(this)) return;
-        await _viewModel.PurgeProjectDataCommand.ExecuteAsync(removed);
+        try
+        {
+            if (_closing || !IsVisible) return;
+            // Purge needs the recycle-bin row: match the clicked project instead of reading the
+            // mutable "currently selected removed project".
+            var removed = _viewModel.ProjectData.RemovedProjects
+                .FirstOrDefault(row => string.Equals(row.Id, project.Id, StringComparison.Ordinal));
+            if (removed is null)
+            {
+                _viewModel.StatusText = $"「{project.Name}」不在回收站中，无需清理数据";
+                return;
+            }
+            var dialog = new ConfirmActionWindow(
+                "删除项目数据",
+                $"永久删除「{removed.Name}」的 ZCode 会话、checkpoint 与索引数据？\n" +
+                "磁盘上的用户项目文件夹绝对不会被删除；有会话运行时会保留数据供稍后重试。",
+                "删除数据");
+            if (!await ConfirmDialogAsync(dialog)) return;
+            await _viewModel.ProjectData.PurgeAsync(removed);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusText = "删除项目数据失败：" + ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Run one explicit confirm dialog under the same re-entrancy / visibility guard as the shared
+    /// destructive confirmation, so two context-menu clicks can never stack two modals.
+    /// </summary>
+    private async Task<bool> ConfirmDialogAsync(ConfirmActionWindow dialog)
+    {
+        if (Interlocked.CompareExchange(ref _confirmInFlight, 1, 0) != 0) return false;
+        try
+        {
+            if (_closing || !IsVisible) return false;
+            return await dialog.ShowAsync(this);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _confirmInFlight, 0);
+        }
     }
 
     private async void OnOpenProjectRequested(ProjectViewModel project) =>

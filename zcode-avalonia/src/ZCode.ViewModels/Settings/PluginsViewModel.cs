@@ -38,7 +38,7 @@ public sealed partial class PluginsViewModel : ObservableObject
         _workspace = workspace;
         _clientPlugins = clientPlugins;
         _decisionGate = decisionGate;
-        StatusText = plugins is null ? "未连接 hostd（插件管理不可用）" : "插件未加载";
+        StatusText = plugins is null ? "本地服务未就绪（插件管理不可用）" : "插件未加载";
         CapabilityText = "插件能力未读取";
         InitializeClientPlugins();
     }
@@ -151,6 +151,16 @@ public sealed partial class PluginsViewModel : ObservableObject
         if (plugin is null) return;
         if (plugin.IsClientPlugin && _clientPlugins is not null)
         {
+            // Native client plugins uninstall too (e.g. the autonomous gate changes approval UX);
+            // they deserve the same confirmation as CLI plugins.
+            if (ConfirmAsync is { } confirmClient &&
+                !await confirmClient("卸载插件", $"卸载插件「{plugin.Name}」？相关配置会保留，可随时重新安装。")
+                    .ConfigureAwait(true))
+            {
+                StatusText = "已取消卸载插件";
+                return;
+            }
+
             _clientPlugins.Uninstall(plugin.Id);
             if (string.Equals(plugin.Id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
             {
@@ -161,6 +171,13 @@ public sealed partial class PluginsViewModel : ObservableObject
             return;
         }
         if (_plugins is null) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("卸载插件", $"卸载插件「{plugin.Name}」？相关配置会保留，可随时重新安装。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消卸载插件";
+            return;
+        }
         SelectedPlugin = plugin;
         await UninstallAsync(ct);
     }
@@ -247,6 +264,12 @@ public sealed partial class PluginsViewModel : ObservableObject
 
     public string CountLabel => $"{Plugins.Count} 个已安装 · {Available.Count} 个可安装";
 
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so destructive calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
+
     [RelayCommand]
     public async Task LoadAsync(CancellationToken ct = default)
     {
@@ -329,6 +352,13 @@ public sealed partial class PluginsViewModel : ObservableObject
     public async Task UninstallAsync(CancellationToken ct = default)
     {
         if (_plugins is null || SelectedPlugin is not { } plugin) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("卸载插件", $"卸载插件「{plugin.Name}」？相关配置会保留，可随时重新安装。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消卸载插件";
+            return;
+        }
         await RunAsync(async () =>
         {
             var result = await _plugins.UninstallAsync(plugin.Id, workspacePath: _workspace?.Invoke(), ct: ct)
@@ -507,6 +537,13 @@ public sealed partial class PluginsViewModel : ObservableObject
     public async Task RemoveMarketplaceAsync(CancellationToken ct = default)
     {
         if (_plugins is null || SelectedMarketplace is not { } marketplace) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("移除插件市场", $"移除插件市场「{marketplace.Id}」？已安装的插件不受影响。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消移除插件市场";
+            return;
+        }
         await RunAsync(async () =>
         {
             var result = await _plugins.RemoveMarketplaceAsync(marketplace.Id, _workspace?.Invoke(), ct)

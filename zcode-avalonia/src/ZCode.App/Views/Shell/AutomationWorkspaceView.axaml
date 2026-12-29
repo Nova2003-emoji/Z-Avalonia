@@ -129,7 +129,7 @@
                   <TextBlock Text="{Binding WorkspacePath}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Classes="subtleAction" Content="立即运行" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.RunAutomationRowCommand}" CommandParameter="{Binding}"/>
-                    <Button Classes="subtleAction" Content="暂停/恢复" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.ToggleAutomationRowCommand}" CommandParameter="{Binding}"/>
+                    <Button Classes="subtleAction" Content="{Binding ToggleActionLabel}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.ToggleAutomationRowCommand}" CommandParameter="{Binding}"/>
                     <Button Classes="dangerAction" Content="删除" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.DeleteAutomationRowCommand}" CommandParameter="{Binding}"/>
                   </StackPanel>
                 </StackPanel>

@@ -392,22 +392,24 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // Capture the gap start BEFORE advancing the cursor: the resync must ask for the first
+        // missing seq, not `cursor.FromSeq` (which is the first frame that *did* arrive).
         var expected = _nextFrameSeq;
         _nextFrameSeq = Math.Max(_nextFrameSeq, cursor.ToSeq + 1);
         if (expected < 0 || cursor.FromSeq <= expected) return;
 
-        _ = HealGapAsync(cursor);
+        _ = HealGapAsync(cursor, expected);
     }
 
-    private async Task HealGapAsync(SessionFrameCursor cursor)
+    private async Task HealGapAsync(SessionFrameCursor cursor, long expected)
     {
         if (Interlocked.CompareExchange(ref _resyncing, 1, 0) != 0) return;
         try
         {
             RecoveryStatus?.Invoke(
-                $"检测到丢帧（期望 {_nextFrameSeq}，收到 {cursor.FromSeq}），正在请求补帧…");
+                $"检测到丢帧（期望 {expected}，收到 {cursor.FromSeq}），正在请求补帧…");
             var result = await _sessions.ResyncAsync(
-                cursor.SessionId, cursor.LogEpoch, cursor.FromSeq);
+                cursor.SessionId, cursor.LogEpoch, expected);
             if (string.Equals(result.Mode, "snapshot", StringComparison.Ordinal))
             {
                 await LoadInitialAsync();
@@ -625,6 +627,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     /// <summary>Merge buffered deltas into the document and notify the renderer once.</summary>
     public void FlushPending()
     {
+        // A flush posted just before Dispose ran must never touch the transcript afterwards.
+        if (Volatile.Read(ref _disposed) != 0) return;
+
         DisarmFlushTimer();
 
         var drained = _coalescer.Drain();

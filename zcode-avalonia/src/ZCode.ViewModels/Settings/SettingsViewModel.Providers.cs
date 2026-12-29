@@ -18,7 +18,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         IsFetchModelsPickerOpen = true;
         if (_settingsProvider is null)
         {
-            ProviderModelListText = "未连接 hostd（无法拉取模型列表）";
+            ProviderModelListText = "本地服务未就绪（无法拉取模型列表）";
             return;
         }
 
@@ -86,7 +86,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            ProviderStatusText = "未连接 hostd（Provider 管理不可用）";
+            ProviderStatusText = "本地服务未就绪（Provider 管理不可用）";
             return;
         }
         try
@@ -392,7 +392,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_settingsProvider is null)
         {
-            ProviderStatusText = "未连接 hostd（Provider 管理不可用）";
+            ProviderStatusText = "本地服务未就绪（Provider 管理不可用）";
             return;
         }
         if (string.IsNullOrWhiteSpace(ProviderName))
@@ -430,7 +430,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             BaseUrl = ProviderBaseUrl.Trim(),
             ApiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType,
             ApiKey = string.IsNullOrWhiteSpace(ProviderApiKey) ? null : ProviderApiKey,
-            Enabled = SelectedManagedProvider?.Enabled ?? true,
+            // The inline toggle is authoritative for both new and existing providers, so saving the
+            // form never silently re-enables (or disables) a provider the user just toggled.
+            Enabled = SelectedProviderEnabled,
             Models = models,
         };
         try
@@ -458,6 +460,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         provider ??= SelectedManagedProvider;
         if (_settingsProvider is null || provider is null) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("删除 Provider", $"删除 Provider「{provider.ProviderName}」及其本地 API Key？此操作无法撤销。")
+                .ConfigureAwait(true))
+        {
+            ProviderStatusText = "已取消删除 Provider";
+            return;
+        }
         Error = null;
         try
         {
@@ -508,7 +517,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public async Task TestManagedProviderAsync(ProviderRowViewModel? provider, CancellationToken ct = default)
     {
         provider ??= SelectedManagedProvider;
-        if (_settingsProvider is null || provider is null) return;
+        if (_settingsProvider is null) return;
+        if (provider is null)
+        {
+            // Unsaved custom provider: there is no id to test yet, so say so instead of no-oping.
+            ProviderStatusText = "请先保存该自定义 Provider 后再测试连通性";
+            return;
+        }
         Error = null;
         const string noModelsMessage = "请先至少勾选或填写 1 个模型后再测试连通性";
         var modelId = provider.ModelIds.FirstOrDefault();
@@ -662,6 +677,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public async Task RemoveModelRowAsync(ProviderModelRowViewModel? row, CancellationToken ct = default)
     {
         if (row is null) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("移除模型", $"从当前 Provider 移除模型「{row.ModelId}」？保存后会同步到本地配置。")
+                .ConfigureAwait(true))
+        {
+            ProviderStatusText = "已取消移除模型";
+            return;
+        }
         SelectedProviderModelRows.Remove(row);
         SyncProviderModelTextFromRows();
         if (SelectedManagedProvider is not null && _settingsProvider is not null)

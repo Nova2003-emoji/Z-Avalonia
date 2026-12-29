@@ -27,7 +27,7 @@ public sealed partial class RemoteDevicesViewModel : ObservableObject, IDisposab
             _remote.StatusChanged += OnStatusChanged;
             _remote.Closed += OnClosed;
         }
-        StatusText = remote is null ? "未连接 hostd（远端设备不可用）" : "远端设备未加载";
+        StatusText = remote is null ? "本地服务未就绪（远端设备不可用）" : "远端设备未加载";
     }
 
     public ObservableCollection<RemoteHostRowViewModel> Hosts { get; } = [];
@@ -35,6 +35,12 @@ public sealed partial class RemoteDevicesViewModel : ObservableObject, IDisposab
     public ObservableCollection<RemoteProjectRowViewModel> Projects { get; } = [];
 
     public bool IsAvailable => _remote is not null;
+
+    /// <summary>
+    /// Optional destructive-action confirmation taking <c>(title, message)</c>. The shell wires it
+    /// to a modal window; tests and headless hosts leave it null so destructive calls stay direct.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
     [ObservableProperty]
     public partial RemoteHostRowViewModel? SelectedHost { get; set; }
@@ -273,6 +279,13 @@ public sealed partial class RemoteDevicesViewModel : ObservableObject, IDisposab
         if (_remote is null) return;
         row ??= SelectedHost;
         if (row is null) return;
+        if (ConfirmAsync is { } confirm &&
+            !await confirm("移除远端设备", $"移除远端设备「{row.Label}」？缓存的远端项目与连接配置会被一并清除。")
+                .ConfigureAwait(true))
+        {
+            StatusText = "已取消移除远端设备";
+            return;
+        }
         IsBusy = true;
         Error = null;
         try

@@ -190,8 +190,11 @@ public sealed partial class GitPanelViewModel : ObservableObject
         Error = null;
         try
         {
-            var receipt = await _git.CommitAsync(CommitMessage.Trim(), stagedOnly: false, workspacePath: _workspace())
-                ;
+            // An explicit stage wins: commit only what the user staged. With nothing staged the
+            // quick-commit path keeps committing every tracked working change.
+            var hasStaged = Files.Any(file => file.IsStaged);
+            var receipt = await _git.CommitAsync(CommitMessage.Trim(), stagedOnly: hasStaged,
+                workspacePath: _workspace());
             CommitMessage = string.Empty;
             StatusLabel = $"已提交 {Short(receipt.CommitHash)} · {receipt.Message}";
             Apply(receipt.Status);

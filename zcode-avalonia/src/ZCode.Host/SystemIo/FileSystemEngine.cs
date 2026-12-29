@@ -142,6 +142,8 @@ public sealed class FileSystemEngine
     public FsListInfo List(string workspacePath, string? path, int depth = 1)
     {
         var (rootReal, targetPath, relPath) = ResolveInWorkspace(workspacePath, path);
+        if (GitEngine.HasEscapingAncestor(rootReal, targetPath))
+            throw FsError("fs.outside-workspace", $"path escapes the workspace through a symlinked directory: {relPath}");
         if (!Directory.Exists(targetPath))
             throw FsError("fs.not-a-directory", $"not a directory: {relPath}");
 
@@ -179,7 +181,11 @@ public sealed class FileSystemEngine
 
     public FsReadInfo Read(string workspacePath, string path, long? maxBytes = null)
     {
-        var (_, targetPath, relPath) = ResolveInWorkspace(workspacePath, path);
+        var (rootReal, targetPath, relPath) = ResolveInWorkspace(workspacePath, path);
+        // A symlinked ancestor directory inside the workspace may point outside it; refuse to read
+        // through that escape even though the lexical path looked rooted.
+        if (GitEngine.HasEscapingAncestor(rootReal, targetPath))
+            throw FsError("fs.outside-workspace", $"path escapes the workspace through a symlinked directory: {relPath}");
         if (Directory.Exists(targetPath))
             throw FsError("fs.is-directory", $"path is a directory: {relPath}");
         if (!File.Exists(targetPath))
@@ -214,10 +220,18 @@ public sealed class FileSystemEngine
                 throw FsError("fs.read", ex.Message);
             }
 
-            var bytes = new ReadOnlySpan<byte>(buf, 0, bytesRead);
+            bool truncated = bytesRead < totalBytes;
+            var length = bytesRead;
+            if (truncated && !IsProbablyBinary(new ReadOnlySpan<byte>(buf, 0, bytesRead)))
+            {
+                // The read stopped mid-sequence: back off over 0–3 continuation bytes so a truncated
+                // CJK file never decodes its last character into U+FFFD.
+                length -= SplitTrailingUtf8Tail(new ReadOnlySpan<byte>(buf, 0, bytesRead));
+            }
+
+            var bytes = new ReadOnlySpan<byte>(buf, 0, length);
             bool isBinary = IsProbablyBinary(bytes);
             string content = isBinary ? "" : Encoding.UTF8.GetString(bytes);
-            bool truncated = bytesRead < totalBytes;
 
             return new FsReadInfo(targetPath, relPath, content, 0, bytesRead, totalBytes, truncated, isBinary, mtimeMs);
         }
@@ -276,7 +290,9 @@ public sealed class FileSystemEngine
         if (string.IsNullOrEmpty(trimmedQuery))
             throw FsError("fs.search", "query is required");
 
-        var (rootReal, scopeReal, _) = ResolveInWorkspace(workspacePath, scopePath);
+        var (rootReal, scopeReal, scopeRel) = ResolveInWorkspace(workspacePath, scopePath);
+        if (GitEngine.HasEscapingAncestor(rootReal, scopeReal))
+            throw FsError("fs.outside-workspace", $"search scope escapes the workspace through a symlinked directory: {scopeRel}");
         if (!Directory.Exists(scopeReal))
             throw FsError("fs.search", "search scope is not a directory");
 
@@ -575,6 +591,25 @@ public sealed class FileSystemEngine
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Number of trailing bytes (0–3) that form an incomplete UTF-8 sequence at the end of a
+    /// truncated buffer, so they can be dropped before decoding.
+    /// </summary>
+    public static int SplitTrailingUtf8Tail(ReadOnlySpan<byte> bytes)
+    {
+        for (var back = 1; back <= 3 && back <= bytes.Length; back++)
+        {
+            var b = bytes[^back];
+            if ((b & 0xC0) == 0x80) continue; // continuation byte, keep scanning backwards
+            if ((b & 0x80) == 0) return 0;    // plain ASCII ends the sequence cleanly
+            var expected = (b & 0xE0) == 0xC0 ? 2 : (b & 0xF0) == 0xE0 ? 3 : (b & 0xF8) == 0xF0 ? 4 : 0;
+            if (expected == 0) return 0;      // invalid lead byte: leave the bytes as-is
+            return back < expected ? back : 0; // dropped only when the sequence really is incomplete
+        }
+
+        return 0;
     }
 
     public static bool IsProbablyBinary(ReadOnlySpan<byte> bytes)

@@ -18,7 +18,7 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
     public DiagnosticsViewModel(IDiagnosticsService? diagnostics = null)
     {
         _diagnostics = diagnostics;
-        StatusText = diagnostics is null ? "未连接 hostd（诊断不可用）" : "诊断未加载";
+        StatusText = diagnostics is null ? "本地服务未就绪（诊断不可用）" : "诊断未加载";
     }
 
     public ObservableCollection<CrashRowViewModel> Crashes { get; } = [];

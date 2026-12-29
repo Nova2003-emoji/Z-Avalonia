@@ -665,7 +665,7 @@
                          TextTrimming="CharacterEllipsis"/>
               <Button Grid.Column="1" Content="保存" FontSize="{DynamicResource FontSizeXs}"
                       Padding="8,3" Command="{Binding Files.SaveCommand}"
-                      IsEnabled="{Binding Files.HasSelection}"/>
+                      IsEnabled="{Binding Files.CanSave}"/>
             </Grid>
 
             <TextBox Grid.Row="5" Text="{Binding Files.PreviewText, Mode=TwoWay}" AcceptsReturn="True"

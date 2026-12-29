@@ -161,10 +161,13 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
         {
             var result = await _context.GetContextCompositionAsync(sessionId, ct)
                 .ConfigureAwait(true);
+            // A switch happened while the RPC was in flight: this payload belongs to the old session.
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             Apply(result);
         }
         catch (Exception ex)
         {
+            if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
             Reset("上下文读取失败：" + ex.Message);
         }
         finally

@@ -139,6 +139,9 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public bool HasPrediction => !string.IsNullOrWhiteSpace(PredictionText);
 
+    /// <summary>True when the prediction status line has anything to say (visible feedback).</summary>
+    public bool HasPredictionStatus => !string.IsNullOrWhiteSpace(PredictionStatus);
+
     /// <summary>M7.2: the compact `/goal` banner is folded into the composer's top strip.</summary>
     [ObservableProperty]
     public partial bool IsGoalEditorOpen { get; set; }
@@ -207,11 +210,37 @@ public sealed partial class ComposerViewModel : ObservableObject
     {
         if (_goals is null || _sessionId() is not { Length: > 0 } sessionId)
         {
+            PredictionText = string.Empty;
             PredictionStatus = "输入预测不可用（无活动会话）";
             return null;
         }
-        var result = await _goals.PredictAsync(sessionId, ++_predictionRevision,
-            draft ?? Text, workspacePath: _workspacePath(), ct: ct).ConfigureAwait(true);
+
+        // Capture the revision (and session) BEFORE the await: a session switch or a newer request
+        // bumps the revision, and this stale response must then be dropped instead of overwriting
+        // the fresh composer state.
+        var rev = ++_predictionRevision;
+        var sid = sessionId;
+        PredictionText = string.Empty;
+        PredictionStatus = "正在预测下一句…";
+        InputPredictionResult result;
+        try
+        {
+            result = await _goals.PredictAsync(sessionId, rev,
+                draft ?? Text, workspacePath: _workspacePath(), ct: ct).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            if (_predictionRevision != rev || !string.Equals(_sessionId(), sid, StringComparison.Ordinal))
+                return null;
+            PredictionStatus = "输入预测失败：" + ex.Message;
+            return null;
+        }
+
+        if (_predictionRevision != rev || !string.Equals(_sessionId(), sid, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         var top = result.Candidates
             .OrderByDescending(candidate => candidate.Confidence)
             .FirstOrDefault();
@@ -237,6 +266,18 @@ public sealed partial class ComposerViewModel : ObservableObject
     {
         PredictionText = string.Empty;
         PredictionStatus = "已忽略输入预测";
+    }
+
+    /// <summary>
+    /// Drop the inline prediction (on session switch / last-task delete) and invalidate any
+    /// in-flight prediction request so its late response can never repopulate the composer.
+    /// </summary>
+    public void ClearPrediction()
+    {
+        _predictionRevision++;
+        PredictionText = string.Empty;
+        PredictionStatus = string.Empty;
+        PredictionDecision = string.Empty;
     }
 
     /// <summary>Button glue for the shell (prediction never lives in a Flyout).</summary>
@@ -295,6 +336,8 @@ public sealed partial class ComposerViewModel : ObservableObject
     }
 
     partial void OnPredictionTextChanged(string value) => OnPropertyChanged(nameof(HasPrediction));
+
+    partial void OnPredictionStatusChanged(string value) => OnPropertyChanged(nameof(HasPredictionStatus));
 
     partial void OnIsComposingChanged(bool value)
     {
@@ -443,6 +486,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     {
         Text = string.Empty;
         ClearAttachments();
+        ClearPrediction();
     }
 
     public void InsertNewline()

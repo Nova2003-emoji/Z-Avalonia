@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using ZCode.Domain.Rpc;
 using ZCode.Host.Host;
 using ZCode.Host.Storage;
@@ -14,7 +15,7 @@ namespace ZCode.Host.Handlers;
 /// Registers <c>diagnostics.crashes</c> and <c>diagnostics.exportLogs</c>.
 /// Mirrors <c>zcode-core/src/{diagnostics,crash}.rs</c> and <c>zcode-hostd/src/methods/diagnostics.rs</c>.
 /// </summary>
-public sealed class DiagnosticsHandlers
+public sealed partial class DiagnosticsHandlers
 {
     public const long MaxCrashBytes = 2L * 1024 * 1024;
 
@@ -22,6 +23,9 @@ public sealed class DiagnosticsHandlers
     private static readonly SearchValues<string> SecretKeySubstrings = SearchValues.Create(
         ["token", "secret", "password", "passwd", "apikey", "api_key", "authorization", "credential"],
         StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Sentinel left in place of every redacted embedded token.</summary>
+    public const string RedactedMarker = "***redacted***";
 
     private readonly ZCodePaths _paths;
     private readonly SettingsStore _settings;
@@ -168,6 +172,9 @@ public sealed class DiagnosticsHandlers
                             message = HostDatabase.GetTrimmedString(doc.RootElement, "message");
                             if (message is not null && message.Length > 240)
                                 message = message[..240];
+                            // Crash summaries can embed an exception line with a live token.
+                            if (message is not null)
+                                message = ScrubHome(RedactText(message), _paths.HomeDir);
                         }
                     }
                     catch
@@ -241,16 +248,21 @@ public sealed class DiagnosticsHandlers
         try
         {
             using var doc = JsonDocument.Parse(bytes);
+            // Redact + scrub the whole payload: a crash report routinely captures argv/env, which
+            // can carry a provider key or the absolute home path.
+            var scrubbed = ScrubHome(Redact(JsonNode.Parse(doc.RootElement.GetRawText())), _paths.HomeDir);
             return InProcessHostDispatcher.WriteJsonObject(w =>
             {
                 w.WriteString("file", file);
                 w.WritePropertyName("report");
-                doc.RootElement.WriteTo(w);
+                if (scrubbed is null) w.WriteStartObject();
+                else scrubbed.WriteTo(w);
+                if (scrubbed is null) w.WriteEndObject();
             });
         }
         catch
         {
-            var lossy = Encoding.UTF8.GetString(bytes);
+            var lossy = ScrubHome(RedactText(Encoding.UTF8.GetString(bytes)), _paths.HomeDir);
             return InProcessHostDispatcher.WriteJsonObject(w =>
             {
                 w.WriteString("file", file);
@@ -261,6 +273,19 @@ public sealed class DiagnosticsHandlers
                 w.WriteEndObject();
             });
         }
+    }
+
+    /// <summary>Scrubs the home directory prefix from a plain string (used by crash summaries).</summary>
+    public static string ScrubHome(string value, string homeDir)
+    {
+        if (string.IsNullOrEmpty(value) || string.IsNullOrWhiteSpace(homeDir) || homeDir == ".")
+            return value;
+
+        var normHome = ZCodePaths.Normalize(homeDir);
+        var replaced = value.Replace(homeDir, "~", StringComparison.Ordinal);
+        if (!string.Equals(normHome, homeDir, StringComparison.Ordinal))
+            replaced = replaced.Replace(normHome, "~", StringComparison.Ordinal);
+        return replaced;
     }
 
     public static JsonNode? Redact(JsonNode? node)
@@ -285,12 +310,30 @@ public sealed class DiagnosticsHandlers
                 return arrCopy;
 
             case JsonValue val when val.TryGetValue<string>(out var s):
-                return IsSecretValue(s) ? JsonValue.Create("***") : JsonValue.Create(s);
+                return JsonValue.Create(RedactText(s));
 
             default:
                 return node?.DeepClone();
         }
     }
+
+    /// <summary>
+    /// Redacts an embedded credential inside a longer string (<c>Bearer …</c>, <c>sk-…</c>,
+    /// <c>ghp_…</c>, <c>github_pat_…</c>, <c>AIza…</c>) and whole-value secrets in one pass. Uses
+    /// only source-generated regexes (no runtime <see cref="Regex"/> construction), so it stays
+    /// NativeAOT/trim clean.
+    /// </summary>
+    public static string RedactText(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        if (IsSecretValue(value)) return "***";
+        return RedactTokensRegex().Replace(value, RedactedMarker);
+    }
+
+    [GeneratedRegex(
+        @"(?<![A-Za-z0-9])(?:Bearer\s+[A-Za-z0-9._~+/=\-]{8,}|sk-[A-Za-z0-9_\-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RedactTokensRegex();
 
     public static JsonNode? ScrubHome(JsonNode? node, string homeDir)
     {

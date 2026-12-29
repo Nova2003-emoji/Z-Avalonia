@@ -101,7 +101,7 @@ public sealed partial class UsageDetailViewModel : ObservableObject
         _telemetry = telemetry;
         _sessionId = sessionId ?? (() => null);
         _projectId = projectId ?? (() => null);
-        StatusText = telemetry is null ? "未连接 hostd（统计不可用）" : "统计未加载";
+        StatusText = telemetry is null ? "本地服务未就绪（统计不可用）" : "统计未加载";
     }
 
     public string[] Scopes { get; } = ["turn", "session", "project", "all"];
