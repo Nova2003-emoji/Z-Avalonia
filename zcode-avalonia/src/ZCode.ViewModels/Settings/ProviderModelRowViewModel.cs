@@ -17,12 +17,14 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
         bool isEnabled = true,
         Action<ProviderModelRowViewModel, bool>? onEnabledToggled = null,
         bool matchedSmartConfig = false,
-        Action<ProviderModelRowViewModel, string>? onEditModelIdChanged = null)
+        Action<ProviderModelRowViewModel, string>? onEditModelIdChanged = null,
+        string? configSource = null)
     {
         ModelId = modelId;
         ContextWindow = contextWindow is > 0 ? contextWindow : null;
         SupportsVision = supportsVision;
         MatchedSmartConfig = matchedSmartConfig;
+        ConfigSource = configSource;
         // Install the toggle callback AFTER the initial Enabled assignment: the row may be created
         // with isEnabled = false and must not notify its owner while still being constructed.
         IsEnabled = isEnabled;
@@ -31,6 +33,7 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
         EditContextWindowText = ContextWindow?.ToString() ?? string.Empty;
         EditSupportsVision = supportsVision;
         EditMatchedSmartConfig = matchedSmartConfig;
+        EditConfigSource = configSource;
         _onEditModelIdChanged = onEditModelIdChanged;
     }
 
@@ -44,7 +47,17 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
     public partial bool SupportsVision { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsModelsDev))]
+    [NotifyPropertyChangedFor(nameof(SmartConfigChipLabel))]
+    [NotifyPropertyChangedFor(nameof(SmartConfigToolTip))]
     public partial bool MatchedSmartConfig { get; set; }
+
+    /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>"upstream"</c> | <c>null</c>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsModelsDev))]
+    [NotifyPropertyChangedFor(nameof(SmartConfigChipLabel))]
+    [NotifyPropertyChangedFor(nameof(SmartConfigToolTip))]
+    public partial string? ConfigSource { get; set; }
 
     [ObservableProperty]
     public partial bool IsEnabled { get; set; }
@@ -65,7 +78,31 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
     public partial bool EditSupportsVision { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditIsModelsDev))]
+    [NotifyPropertyChangedFor(nameof(EditSmartConfigLabel))]
     public partial bool EditMatchedSmartConfig { get; set; }
+
+    /// <summary>Config source of the live edit-resolution lookup (kept apart from the saved row).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditIsModelsDev))]
+    [NotifyPropertyChangedFor(nameof(EditSmartConfigLabel))]
+    public partial string? EditConfigSource { get; set; }
+
+    public bool IsModelsDev => MatchedSmartConfig
+        && string.Equals(ConfigSource, "models.dev", StringComparison.Ordinal);
+
+    public bool EditIsModelsDev => EditMatchedSmartConfig
+        && string.Equals(EditConfigSource, "models.dev", StringComparison.Ordinal);
+
+    public string SmartConfigChipLabel => IsModelsDev ? "models.dev" : "智能配置";
+
+    public string SmartConfigToolTip => IsModelsDev
+        ? "已匹配到 models.dev 智能配置"
+        : "已匹配到内置智能配置";
+
+    public string EditSmartConfigLabel => EditIsModelsDev
+        ? "已匹配到智能配置 (models.dev)"
+        : "已匹配到智能配置";
 
     partial void OnEditModelIdChanged(string value)
     {

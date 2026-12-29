@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using ZCode.Host.Host;
 using ZCode.Host.Security;
 
@@ -14,14 +15,17 @@ public sealed record ProviderModelSummary(
     long ContextWindow,
     bool SupportsVision = false,
     bool MatchedSmartConfig = false,
-    string[]? ReasoningLevels = null);
+    string[]? ReasoningLevels = null,
+    string? ConfigSource = null);
 
 public sealed record FetchedRemoteModel(
     string ModelId,
     long? ContextWindow,
     bool SupportsVision,
     bool MatchedSmartConfig,
-    long? MaxOutputTokens);
+    long? MaxOutputTokens,
+    string? ConfigSource = null,
+    string? DisplayName = null);
 
 public sealed record ProviderSummaryRecord(
     string ProviderId,
@@ -38,7 +42,7 @@ public sealed record ProviderSummaryRecord(
 /// probes <c>/v1/models</c> directly via <see cref="HttpClient"/>, and provides opaque provider ID
 /// humanization (<see cref="FormatDisplayModel"/>).
 /// </summary>
-public sealed class ProviderConfigStore
+public sealed partial class ProviderConfigStore : IDisposable
 {
     public const int ListModelsTimeoutSeconds = 10;
 
@@ -47,8 +51,11 @@ public sealed class ProviderConfigStore
 
     private readonly ZCodePaths _paths;
     private readonly CredentialStore _credStore;
+    private readonly HttpClient? _ownedHttp;
     private readonly HttpClient _http;
     private readonly BuiltinModelRuleCatalog _builtinCatalog;
+    private readonly ModelsDevCatalog? _ownedModelsDevCatalog;
+    private readonly ModelsDevCatalog _modelsDevCatalog;
     private readonly Lock _writeGate = new();
     private long _revision;
 
@@ -56,21 +63,93 @@ public sealed class ProviderConfigStore
         ZCodePaths paths,
         CredentialStore credStore,
         HttpClient? httpClient = null,
-        BuiltinModelRuleCatalog? builtinCatalog = null)
+        BuiltinModelRuleCatalog? builtinCatalog = null,
+        ModelsDevCatalog? modelsDevCatalog = null)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _credStore = credStore ?? throw new ArgumentNullException(nameof(credStore));
         // Only the default client gets the hardened handler: an injected client (tests, callers that
         // need a specific policy) keeps full control over its own transport.
-        _http = httpClient ?? new HttpClient(BoundedHttp.CreateDefaultHandler())
+        if (httpClient is null)
         {
-            Timeout = TimeSpan.FromSeconds(ListModelsTimeoutSeconds),
-        };
+            _ownedHttp = new HttpClient(BoundedHttp.CreateDefaultHandler())
+            {
+                Timeout = TimeSpan.FromSeconds(ListModelsTimeoutSeconds),
+            };
+            _http = _ownedHttp;
+        }
+        else
+        {
+            _http = httpClient;
+        }
         _builtinCatalog = builtinCatalog ?? new BuiltinModelRuleCatalog(() => _paths.DiscoverBuiltinProviderConfig());
+        if (modelsDevCatalog is null)
+        {
+            _ownedModelsDevCatalog = new ModelsDevCatalog(() => Path.Combine(_paths.ZCodeHome, "cache"));
+            _modelsDevCatalog = _ownedModelsDevCatalog;
+        }
+        else
+        {
+            _modelsDevCatalog = modelsDevCatalog;
+        }
     }
 
-    public ResolvedModelSmartConfig ResolveModelConfig(string modelId, string? apiType = null) =>
-        _builtinCatalog.Resolve(modelId, apiType);
+    public void Dispose()
+    {
+        _ownedHttp?.Dispose();
+        _ownedModelsDevCatalog?.Dispose();
+    }
+
+    /// <summary>
+    /// Resolve smart configuration for <paramref name="modelId"/> with the following precedence:
+    /// <list type="number">
+    /// <item><c>zcode-builtin.json</c> (wire-exact, including <c>optionSpecs.reasoningLevel.map</c>),</item>
+    /// <item><c>models.dev</c> (context/vision/limits, never fabricating an agent wire map).</item>
+    /// </list>
+    /// Builtin matches opportunistically borrow any context/output/display name models.dev knows
+    /// but the builtin rule left null.
+    /// </summary>
+    public ResolvedModelSmartConfig ResolveModelConfig(
+        string modelId,
+        string? apiType = null,
+        string? baseUrl = null,
+        string? providerName = null)
+    {
+        var builtin = _builtinCatalog.Resolve(modelId, apiType);
+        var modelsDev = _modelsDevCatalog.Resolve(modelId, baseUrl, providerName);
+
+        if (builtin.Matched)
+        {
+            // Builtin rules own the result; models.dev only fills the gaps it left null.
+            return builtin with
+            {
+                ConfigSource = "builtin",
+                ContextWindow = builtin.ContextWindow ?? modelsDev?.ContextWindow,
+                MaxOutputTokens = builtin.MaxOutputTokens ?? modelsDev?.MaxOutputTokens,
+                DisplayName = modelsDev?.DisplayName,
+            };
+        }
+
+        if (modelsDev is null)
+            return ResolvedModelSmartConfig.Unmatched(modelId?.Trim() ?? string.Empty);
+
+        return new ResolvedModelSmartConfig(
+            modelId?.Trim() ?? string.Empty,
+            Matched: true,
+            MatchedPattern: $"models.dev:{modelsDev.ProviderSlug}/{modelsDev.ModelId}",
+            ContextWindow: modelsDev.ContextWindow,
+            SupportsVision: modelsDev.SupportsVision,
+            MaxOutputTokens: modelsDev.MaxOutputTokens,
+            MergedConfig: modelsDev.ToConfigJsonObject(),
+            ConfigSource: "models.dev",
+            DisplayName: modelsDev.DisplayName);
+    }
+
+    /// <summary>
+    /// Refresh the models.dev catalog (best-effort; never throws for network/parse failures).
+    /// </summary>
+    public Task<ModelsDevRefreshResult> RefreshModelsCatalogAsync(bool forceRefresh = true, CancellationToken ct = default) =>
+        _modelsDevCatalog.EnsureFreshAsync(forceRefresh, ct);
 
     /// <summary>
     /// Resolve the effective default <c>reasoningLevel</c> for a provider/model pair from saved
@@ -292,7 +371,7 @@ public sealed class ProviderConfigStore
             foreach (var (mid, mEnabled, cw, supportsVision) in models)
             {
                 if (!writtenModels.Add(mid)) continue;
-                var smart = _builtinCatalog.Resolve(mid, apiType);
+                var smart = ResolveModelConfig(mid, apiType, baseUrl, providerName);
                 var effectiveCw = cw ?? smart.ContextWindow ?? 128000;
                 existingModelConfigs.TryGetValue(mid, out var existingCfg);
                 providerModelRules.Add((JsonNode)new JsonObject
@@ -415,6 +494,18 @@ public sealed class ProviderConfigStore
 
         if (string.IsNullOrEmpty(apiType)) apiType = "openai-chat-completions";
 
+        // Warm the models.dev cache in parallel with /v1/models so slow/offline models.dev never
+        // blocks starting the user's provider request.
+        using var warmCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        warmCts.CancelAfter(TimeSpan.FromSeconds(2));
+        var warmTask = WarmModelsDevAsync(warmCts.Token);
+
+        var providerName = !string.IsNullOrWhiteSpace(providerId)
+            ? ListProviders().Providers
+                .FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.Ordinal))
+                ?.ProviderName
+            : null;
+
         var modelsUrl = BuildModelsUrl(baseUrl);
         using var req = new HttpRequestMessage(HttpMethod.Get, modelsUrl);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -461,61 +552,105 @@ public sealed class ProviderConfigStore
                 throw ProviderError("provider.failed", $"provider-models.status: HTTP {(int)resp.StatusCode} {snippet}");
             }
 
+            // Wait briefly for the parallel models.dev warm-up (already bounded by 2s warmCts).
+            await warmTask.ConfigureAwait(false);
+
             var parsed = ParseModelsResponseWithMetadata(body);
             var ids = new List<string>(parsed.Count);
             var details = new List<FetchedRemoteModel>(parsed.Count);
             foreach (var item in parsed)
             {
                 ids.Add(item.ModelId);
-                var smart = _builtinCatalog.Resolve(item.ModelId, apiType);
+                var smart = ResolveModelConfig(item.ModelId, apiType, baseUrl, providerName);
                 var contextWindow = smart.ContextWindow ?? item.ContextWindow;
                 var supportsVision = smart.Matched
                     ? smart.SupportsVision
                     : (item.SupportsVision ?? false);
+                var configSource = smart.ConfigSource
+                    ?? (item.ContextWindow is > 0 || item.SupportsVision is not null ? "upstream" : null);
                 details.Add(new FetchedRemoteModel(
                     item.ModelId,
                     contextWindow,
                     supportsVision,
                     smart.Matched,
-                    smart.MaxOutputTokens));
+                    smart.MaxOutputTokens,
+                    configSource,
+                    smart.DisplayName));
             }
             return (providerId, baseUrl, ids, details);
         }
     }
 
+    private async Task WarmModelsDevAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _modelsDevCatalog.EnsureFreshAsync(forceRefresh: false, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignored: models.dev is optional enrichment only.
+        }
+    }
+
     public static string BuildModelsUrl(string baseUrl)
     {
-        var trimmed = baseUrl?.Trim().TrimEnd('/') ?? string.Empty;
-        if (string.IsNullOrEmpty(trimmed))
+        var raw = baseUrl?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(raw))
             throw ProviderError("provider.baseUrl is empty", "provider.baseUrl is empty");
 
-        if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            && !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        if (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
             throw ProviderError("provider.baseUrl must be http(s)", "provider.baseUrl must be http(s)");
         }
 
+        var suffixIndex = raw.IndexOfAny(['?', '#']);
+        var pathPart = (suffixIndex >= 0 ? raw[..suffixIndex] : raw).TrimEnd('/');
+        var queryAndFragment = suffixIndex >= 0 ? raw[suffixIndex..] : string.Empty;
+
         string[] suffixes = ["/chat/completions", "/completions", "/responses"];
         foreach (var sfx in suffixes)
         {
-            if (trimmed.EndsWith(sfx, StringComparison.OrdinalIgnoreCase))
+            if (pathPart.EndsWith(sfx, StringComparison.OrdinalIgnoreCase))
             {
-                trimmed = trimmed[..^sfx.Length].TrimEnd('/');
+                pathPart = pathPart[..^sfx.Length].TrimEnd('/');
                 break;
             }
         }
 
-        if (trimmed.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
-            return trimmed;
+        if (pathPart.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+            return pathPart + queryAndFragment;
 
-        if (trimmed.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("/v1/", StringComparison.OrdinalIgnoreCase))
-        {
-            return trimmed + "/models";
-        }
+        // Any versioned path segment (/v1, /v2, /v3, /v4, /v1beta, /v1beta/openai, ...) already
+        // pinpoints the API root: append /models to the versioned base instead of blindly adding /v1.
+        if (HasVersionSegment(pathPart))
+            return pathPart + "/models" + queryAndFragment;
 
-        return trimmed + "/v1/models";
+        return pathPart + "/v1/models" + queryAndFragment;
     }
+
+    private static bool HasVersionSegment(string url)
+    {
+        // Skip the "scheme://" part so a host like "example.com" is never matched as a segment.
+        var schemeEnd = url.IndexOf("://", StringComparison.Ordinal);
+        var pathStart = schemeEnd >= 0 ? url.IndexOf('/', schemeEnd + 3) : url.IndexOf('/');
+        if (pathStart < 0) return false;
+
+        var path = url[pathStart..];
+        var queryStart = path.IndexOfAny(['?', '#']);
+        if (queryStart >= 0) path = path[..queryStart];
+
+        foreach (var segment in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (VersionSegmentRegex().IsMatch(segment))
+                return true;
+        }
+        return false;
+    }
+
+    [GeneratedRegex(@"^v\d+(?:alpha|beta)?\d*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex VersionSegmentRegex();
 
     public static List<string> ParseModelsResponse(string jsonBody) =>
         ParseModelsResponseWithMetadata(jsonBody).Select(m => m.ModelId).ToList();
@@ -742,7 +877,8 @@ public sealed class ProviderConfigStore
             bool supportsVision = false;
             string displayName = mid;
             string[]? reasoningLevels = null;
-            if (modelRules.TryGetValue((pid, mid), out var mr))
+            var hasRule = modelRules.TryGetValue((pid, mid), out var mr);
+            if (mr is not null)
             {
                 mEnabled = TryGetBool(mr["enabled"])
                     ?? TryGetBool(mr["config"]?["enabled"])
@@ -752,9 +888,19 @@ public sealed class ProviderConfigStore
                 displayName = TryGetString(mr["config"]?["displayName"]) ?? mid;
                 reasoningLevels = ExtractReasoningLevels(mr["config"] as JsonObject);
             }
-            var smart = _builtinCatalog.Resolve(mid, apiType);
-            reasoningLevels ??= ExtractReasoningLevels(smart.MergedConfig);
-            models.Add(new ProviderModelSummary(mid, displayName, mEnabled, cw, supportsVision, smart.Matched, reasoningLevels));
+            var smart = ResolveModelConfig(mid, apiType, baseUrl, name);
+            if (hasRule)
+            {
+                // A saved rule keeps the user's own display name; models.dev only fills a bare ID.
+                if (string.Equals(displayName, mid, StringComparison.Ordinal)
+                    && !string.IsNullOrWhiteSpace(smart.DisplayName))
+                {
+                    displayName = smart.DisplayName;
+                }
+                reasoningLevels ??= ExtractReasoningLevels(smart.MergedConfig);
+            }
+            models.Add(new ProviderModelSummary(
+                mid, displayName, mEnabled, cw, supportsVision, smart.Matched, reasoningLevels, smart.ConfigSource));
         }
 
         return new ProviderSummaryRecord(pid, name, enabled, baseUrl, apiType, hasKey, models);
@@ -879,6 +1025,16 @@ public sealed class ProviderConfigStore
                 var inputFmt = EnsureObject(props, "inputFormat");
                 inputFmt["supportsImage"] = supportsVision.Value;
             }
+
+            // models.dev supplies a human display name but no wire-level reasoning map; carry the
+            // name over while leaving optionSpecs (and thus reasoningLevel.map) untouched.
+            if (string.Equals(smart.ConfigSource, "models.dev", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(smart.DisplayName)
+                && merged["displayName"] is null)
+            {
+                merged["displayName"] = smart.DisplayName;
+            }
+
             return merged;
         }
 

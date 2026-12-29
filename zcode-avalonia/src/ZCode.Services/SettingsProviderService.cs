@@ -47,8 +47,13 @@ public interface ISettingsProviderService
 
     /// <summary><c>provider.resolveModelConfig</c>: match a model ID against built-in smart config rules.</summary>
     Task<ProviderResolveModelConfigResult> ResolveModelConfigAsync(string modelId, string? apiType = null,
-        CancellationToken ct = default) =>
+        string? baseUrl = null, string? providerName = null, CancellationToken ct = default) =>
         Task.FromResult(new ProviderResolveModelConfigResult { ModelId = modelId ?? string.Empty });
+
+    /// <summary>Sync the models.dev smart model catalog (default: best-effort no-op).</summary>
+    Task<ProviderRefreshModelsCatalogResult> RefreshModelsCatalogAsync(bool force = true,
+        CancellationToken ct = default) =>
+        Task.FromResult(new ProviderRefreshModelsCatalogResult { Success = false, Message = "not supported" });
 }
 
 public sealed class RpcSettingsProviderService(RpcClient rpc) : ISettingsProviderService
@@ -195,18 +200,33 @@ public sealed class RpcSettingsProviderService(RpcClient rpc) : ISettingsProvide
     }
 
     public async Task<ProviderResolveModelConfigResult> ResolveModelConfigAsync(string modelId,
-        string? apiType = null, CancellationToken ct = default)
+        string? apiType = null, string? baseUrl = null, string? providerName = null,
+        CancellationToken ct = default)
     {
         var element = ZCodeJson.SerializeToElement(new ProviderResolveModelConfigParams
         {
             ModelId = modelId ?? string.Empty,
             ApiType = apiType,
+            BaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? null : baseUrl.Trim(),
+            ProviderName = string.IsNullOrWhiteSpace(providerName) ? null : providerName.Trim(),
         });
         return await _rpc.RequestAsync(
             DomainProtocol.Methods.ProviderResolveModelConfig,
             element,
             ZCodeJson.Info<ProviderResolveModelConfigResult>(),
             TimeSpan.FromSeconds(5),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<ProviderRefreshModelsCatalogResult> RefreshModelsCatalogAsync(bool force = true,
+        CancellationToken ct = default)
+    {
+        var element = ZCodeJson.SerializeToElement(new ProviderRefreshModelsCatalogParams { Force = force });
+        return await _rpc.RequestAsync(
+            DomainProtocol.Methods.ProviderRefreshModelsCatalog,
+            element,
+            ZCodeJson.Info<ProviderRefreshModelsCatalogResult>(),
+            TimeSpan.FromSeconds(30),
             ct).ConfigureAwait(false);
     }
 }

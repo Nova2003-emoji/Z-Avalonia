@@ -55,6 +55,8 @@ public sealed record ProviderModelDto
     [JsonPropertyName("contextWindow")] public long ContextWindow { get; init; }
     [JsonPropertyName("supportsVision")] public bool SupportsVision { get; init; }
     [JsonPropertyName("matchedSmartConfig")] public bool MatchedSmartConfig { get; init; }
+    /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>null</c>.</summary>
+    [JsonPropertyName("configSource")] public string? ConfigSource { get; init; }
 }
 
 public sealed record ProviderDto

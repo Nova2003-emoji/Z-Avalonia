@@ -110,6 +110,7 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
         await Remote.DisposeAsync().ConfigureAwait(false);
         await _automationHandlers.DisposeAsync().ConfigureAwait(false);
         await AgentSupervisor.DisposeAsync().ConfigureAwait(false);
+        Providers.Dispose();
     }
 }
 

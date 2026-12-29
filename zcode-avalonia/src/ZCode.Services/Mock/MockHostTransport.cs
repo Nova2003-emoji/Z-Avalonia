@@ -567,6 +567,10 @@ public sealed partial class MockHostTransport : IHostTransport
                 HandleProviderResolveModelConfig(request);
                 break;
 
+            case DomainProtocol.Methods.ProviderRefreshModelsCatalog:
+                HandleProviderRefreshModelsCatalog(request);
+                break;
+
             case DomainProtocol.Methods.ProjectSetIcon:
                 HandleProjectSetIcon(request);
                 break;

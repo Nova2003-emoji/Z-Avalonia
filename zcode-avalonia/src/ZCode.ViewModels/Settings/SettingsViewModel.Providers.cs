@@ -91,7 +91,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                             OnSelectableProviderModelToggled,
                             contextWindow: detail?.ContextWindow,
                             supportsVision: detail?.SupportsVision ?? false,
-                            matchedSmartConfig: detail?.MatchedSmartConfig ?? false));
+                            matchedSmartConfig: detail?.MatchedSmartConfig ?? false,
+                            configSource: detail?.ConfigSource));
                     }
                 }
                 ProviderModelListText = ProviderModels.Count == 0
@@ -233,7 +234,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                         isEnabled: true,
                         OnProviderModelRowEnabledToggled,
                         matchedSmartConfig: matchedSmart,
-                        onEditModelIdChanged: OnEditModelRowIdChanged));
+                        onEditModelIdChanged: OnEditModelRowIdChanged,
+                        configSource: fetched?.ConfigSource));
                 }
             }
         }
@@ -382,6 +384,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         return 200_000;
     }
 
+    /// <summary>Base URL hint for models.dev provider inference (falls back to the saved provider).</summary>
+    private string? ResolveBaseUrlHint()
+    {
+        if (!string.IsNullOrWhiteSpace(ProviderBaseUrl)) return ProviderBaseUrl.Trim();
+        return SelectedManagedProvider?.BaseUrl is { Length: > 0 } saved ? saved : null;
+    }
+
+    /// <summary>Provider-name hint for models.dev provider inference (falls back to the saved provider).</summary>
+    private string? ResolveProviderNameHint()
+    {
+        if (!string.IsNullOrWhiteSpace(ProviderName)) return ProviderName.Trim();
+        return SelectedManagedProvider?.ProviderName is { Length: > 0 } saved ? saved : null;
+    }
+
     /// <summary>Refresh the settings model catalog and notify MainViewModel immediately (P1-1).</summary>
     public async Task RefreshModelsAsync(CancellationToken ct = default)
     {
@@ -403,6 +419,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public void NewManagedProvider()
     {
         SelectedManagedProvider = null;
+        SelectedProviderPresetId = null;
         ProviderName = string.Empty;
         ProviderBaseUrl = string.Empty;
         ProviderApiKey = string.Empty;
@@ -424,6 +441,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             NewModelContextWindow = "200000";
             NewModelSupportsVision = false;
             IsNewModelSmartConfigMatched = false;
+            NewModelSmartConfigSource = null;
             _newModelContextEditedManually = false;
             _newModelVisionEditedManually = false;
         }
@@ -440,6 +458,56 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         NotifyProviderModelSelectionSummary();
         ProviderModelListText = "填写 Base URL 或选择已有 Provider 后拉取";
         ProviderStatusText = "新建 Provider：填写信息后点击保存";
+    }
+
+    /// <summary>
+    /// Prefill the editor from a curated common-provider preset. Always starts from a brand-new
+    /// provider so applying a preset can never overwrite an existing saved provider's config.
+    /// </summary>
+    [RelayCommand]
+    public void ApplyProviderPreset(ProviderPreset? preset)
+    {
+        if (preset is null) return;
+
+        // Preserve any API key the user already typed while creating a new provider;
+        // always reset when switching away from an existing saved provider.
+        var typedApiKey = SelectedManagedProvider is null ? ProviderApiKey : string.Empty;
+        NewManagedProvider();
+        ProviderName = preset.Name;
+        ProviderBaseUrl = preset.BaseUrl;
+        ProviderApiType = preset.ApiType;
+        if (!string.IsNullOrEmpty(typedApiKey))
+        {
+            ProviderApiKey = typedApiKey;
+        }
+        SelectedProviderPresetId = preset.Id;
+        ProviderStatusText = $"已套用「{preset.Name}」预置配置，填写 API Key 后即可点击「拉取模型」或「保存」";
+    }
+
+    /// <summary>Force-refresh the models.dev smart model catalog from the host.</summary>
+    [RelayCommand]
+    public async Task RefreshModelsCatalogAsync(CancellationToken ct = default)
+    {
+        if (_settingsProvider is null)
+        {
+            ProviderStatusText = "本地服务未就绪（无法同步 models.dev 模型库）";
+            return;
+        }
+
+        ProviderStatusText = "正在同步 models.dev 模型库…";
+        try
+        {
+            var res = await _settingsProvider.RefreshModelsCatalogAsync(force: true, ct).ConfigureAwait(true);
+            ProviderStatusText = res.Success
+                ? (res.FromCache
+                    ? "已校验 models.dev 模型库（已是最新）"
+                    : $"已同步 models.dev 模型库（{res.ProviderCount} 供应商 · {res.ModelCount} 模型）")
+                : $"同步 models.dev 失败：{res.Message ?? "未知错误"}";
+        }
+        catch (Exception ex)
+        {
+            ProviderStatusText = $"同步 models.dev 失败：{ex.Message}";
+        }
     }
 
     [RelayCommand]
@@ -653,6 +721,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             Interlocked.Increment(ref _newModelResolveSeq);
             IsNewModelSmartConfigMatched = false;
+            NewModelSmartConfigSource = null;
             _newModelContextEditedManually = false;
             _newModelVisionEditedManually = false;
         }
@@ -669,6 +738,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             Interlocked.Increment(ref _newModelResolveSeq);
             IsNewModelSmartConfigMatched = false;
+            NewModelSmartConfigSource = null;
             _newModelContextEditedManually = false;
             _newModelVisionEditedManually = false;
             return;
@@ -716,11 +786,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             var apiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType;
-            var res = await _settingsProvider.ResolveModelConfigAsync(modelId, apiType).ConfigureAwait(true);
+            var res = await _settingsProvider.ResolveModelConfigAsync(
+                modelId, apiType, ResolveBaseUrlHint(), ResolveProviderNameHint()).ConfigureAwait(true);
             if (seq != Volatile.Read(ref _newModelResolveSeq)) return;
             if (!string.Equals(NewModelId?.Trim(), modelId, StringComparison.Ordinal)) return;
 
             IsNewModelSmartConfigMatched = res.MatchedSmartConfig;
+            NewModelSmartConfigSource = res.ConfigSource;
             if (res.MatchedSmartConfig)
             {
                 _syncingNewModelSmartFields = true;
@@ -755,6 +827,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             Interlocked.Increment(ref row.EditResolveSeq);
             row.EditMatchedSmartConfig = false;
+            row.EditConfigSource = null;
             return;
         }
         _ = ResolveEditModelSmartConfigAsync(row, trimmed, Interlocked.Increment(ref row.EditResolveSeq));
@@ -766,11 +839,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             var apiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType;
-            var res = await _settingsProvider.ResolveModelConfigAsync(modelId, apiType).ConfigureAwait(true);
+            var res = await _settingsProvider.ResolveModelConfigAsync(
+                modelId, apiType, ResolveBaseUrlHint(), ResolveProviderNameHint()).ConfigureAwait(true);
             if (seq != Volatile.Read(ref row.EditResolveSeq)) return;
             if (!row.IsEditing || !string.Equals(row.EditModelId?.Trim(), modelId, StringComparison.Ordinal)) return;
 
             row.EditMatchedSmartConfig = res.MatchedSmartConfig;
+            row.EditConfigSource = res.ConfigSource;
             if (res.MatchedSmartConfig && !string.Equals(modelId, row.ModelId, StringComparison.OrdinalIgnoreCase))
             {
                 if (res.ContextWindow is > 0)
@@ -798,14 +873,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         var ctx = ParseContextWindowString(NewModelContextWindow) ?? ParseContextWindow();
         var matchedSmart = IsNewModelSmartConfigMatched;
+        var configSource = IsNewModelSmartConfigMatched ? NewModelSmartConfigSource : null;
         var supportsVision = NewModelSupportsVision;
         if (_settingsProvider is not null && !matchedSmart)
         {
             try
             {
                 var apiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType;
-                var resolved = await _settingsProvider.ResolveModelConfigAsync(id, apiType, ct).ConfigureAwait(true);
+                var resolved = await _settingsProvider.ResolveModelConfigAsync(
+                    id, apiType, ResolveBaseUrlHint(), ResolveProviderNameHint(), ct).ConfigureAwait(true);
                 matchedSmart = resolved.MatchedSmartConfig;
+                configSource = resolved.ConfigSource;
                 if (matchedSmart)
                 {
                     if (!_newModelContextEditedManually && resolved.ContextWindow is > 0)
@@ -827,7 +905,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectedProviderModelRows.Add(new ProviderModelRowViewModel(
             id, ctx, supportsVision, isEnabled: true, OnProviderModelRowEnabledToggled,
             matchedSmartConfig: matchedSmart,
-            onEditModelIdChanged: OnEditModelRowIdChanged));
+            onEditModelIdChanged: OnEditModelRowIdChanged,
+            configSource: configSource));
         SyncProviderModelTextFromRows();
         _syncingNewModelSmartFields = true;
         try
@@ -837,6 +916,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             NewModelContextWindow = "200000";
             NewModelSupportsVision = false;
             IsNewModelSmartConfigMatched = false;
+            NewModelSmartConfigSource = null;
             _newModelContextEditedManually = false;
             _newModelVisionEditedManually = false;
         }
@@ -888,6 +968,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         row.EditContextWindowText = row.ContextWindow?.ToString() ?? string.Empty;
         row.EditSupportsVision = row.SupportsVision;
         row.EditMatchedSmartConfig = row.MatchedSmartConfig;
+        row.EditConfigSource = row.ConfigSource;
         row.IsEditing = true;
         if (_settingsProvider is not null && !string.IsNullOrWhiteSpace(row.ModelId))
         {
@@ -905,6 +986,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         row.ContextWindow = ParseContextWindowString(row.EditContextWindowText);
         row.SupportsVision = row.EditSupportsVision;
         row.MatchedSmartConfig = row.EditMatchedSmartConfig;
+        row.ConfigSource = row.EditConfigSource;
         row.IsEditing = false;
         SyncProviderModelTextFromRows();
         if (SelectedManagedProvider is not null && _settingsProvider is not null)
@@ -1005,7 +1087,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedManagedProviderChanged(ProviderRowViewModel? value)
     {
-        if (value is null) return;
+        SelectedProviderPresetId = null;
+        if (value is null)
+        {
+            return;
+        }
         _syncingSelectedProviderEnabled = true;
         _syncingProviderModels = true;
         try
@@ -1031,7 +1117,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     isEnabled: model.Enabled,
                     OnProviderModelRowEnabledToggled,
                     matchedSmartConfig: model.MatchedSmartConfig,
-                    onEditModelIdChanged: OnEditModelRowIdChanged));
+                    onEditModelIdChanged: OnEditModelRowIdChanged,
+                    configSource: model.ConfigSource));
             }
             if (SelectedProviderModelRows.Count == 0)
             {
@@ -1059,6 +1146,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 NewModelContextWindow = "200000";
                 NewModelSupportsVision = false;
                 IsNewModelSmartConfigMatched = false;
+                NewModelSmartConfigSource = null;
                 _newModelContextEditedManually = false;
                 _newModelVisionEditedManually = false;
             }

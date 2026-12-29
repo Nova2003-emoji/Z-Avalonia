@@ -6,7 +6,8 @@ namespace ZCode.Host.Storage;
 
 /// <summary>
 /// Result of matching a model ID against the official agent's <c>zcode-builtin.json</c>
-/// <c>modelConfigRules</c> (<c>modelRules</c> + <c>modelApiRules</c>).
+/// <c>modelConfigRules</c> (<c>modelRules</c> + <c>modelApiRules</c>) and/or the
+/// <see cref="ModelsDevCatalog"/> (models.dev).
 /// </summary>
 public sealed record ResolvedModelSmartConfig(
     string ModelId,
@@ -15,7 +16,9 @@ public sealed record ResolvedModelSmartConfig(
     long? ContextWindow,
     bool SupportsVision,
     long? MaxOutputTokens,
-    JsonObject? MergedConfig)
+    JsonObject? MergedConfig,
+    string? ConfigSource = null,
+    string? DisplayName = null)
 {
     public static ResolvedModelSmartConfig Unmatched(string modelId) =>
         new(modelId, Matched: false, MatchedPattern: null, ContextWindow: null,

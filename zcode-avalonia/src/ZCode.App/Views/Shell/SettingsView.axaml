@@ -433,6 +433,15 @@
                 <Button Classes="ghost-icon" Command="{Binding LoadManagedProvidersCommand}" ToolTip.Tip="刷新供应商列表">
                   <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
                 </Button>
+                <Button Classes="subtleAction"
+                        AutomationProperties.AutomationId="ProviderSyncModelsCatalogButton"
+                        Command="{Binding RefreshModelsCatalogCommand}"
+                        ToolTip.Tip="从 models.dev 同步最新模型上下文与能力配置">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="12" Height="12"/>
+                    <TextBlock Text="同步模型库" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
                 <Button Classes="primaryAction" Command="{Binding NewManagedProviderCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
@@ -508,6 +517,32 @@
                       </Button>
                     </StackPanel>
                   </Grid>
+
+                  <!-- Common provider presets (new provider only): one click prefills name/URL/API format -->
+                  <Border Classes="resourceCard" Padding="12,10"
+                          IsVisible="{Binding IsCreatingNewProvider}">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="常见供应商预置" FontSize="11.5" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextMuted}"/>
+                      <ItemsControl ItemsSource="{Binding ProviderPresets}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" ItemWidth="NaN" ItemHeight="NaN"/>
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ProviderPreset">
+                            <Button Classes="pill" Margin="0,0,6,6" Padding="10,3"
+                                    ToolTip.Tip="{Binding Hint}"
+                                    Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).ApplyProviderPresetCommand}"
+                                    CommandParameter="{Binding}">
+                              <TextBlock Text="{Binding Name}" FontSize="11.5" VerticalAlignment="Center"/>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
 
                   <!-- Base URL -->
                   <StackPanel Spacing="6">
@@ -611,12 +646,13 @@
                                                  Foreground="{DynamicResource TextSecondary}"/>
                                     </Border>
                                     <Border Classes="smartConfigChip" IsVisible="{Binding MatchedSmartConfig}"
-                                            ToolTip.Tip="已匹配到内置智能配置">
+                                            AutomationProperties.AutomationId="FetchedModelSmartConfigChip"
+                                            ToolTip.Tip="{Binding SmartConfigToolTip}">
                                       <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                         <controls:LucideIcon Data="{StaticResource IconCheck}" Width="9" Height="9"
                                                              Foreground="{DynamicResource StatusSuccess}"
                                                              VerticalAlignment="Center"/>
-                                        <TextBlock Text="智能配置" FontSize="10"
+                                        <TextBlock Text="{Binding SmartConfigChipLabel}" FontSize="10"
                                                    Foreground="{DynamicResource StatusSuccess}"
                                                    VerticalAlignment="Center"/>
                                       </StackPanel>
@@ -658,7 +694,7 @@
                                                  Foreground="{DynamicResource StatusSuccess}"
                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           </Border>
-                          <TextBlock Text="已匹配到智能配置" FontSize="11.5"
+                          <TextBlock Text="{Binding NewModelSmartConfigLabel}" FontSize="11.5"
                                      Foreground="{DynamicResource StatusSuccess}" VerticalAlignment="Center"/>
                         </StackPanel>
                       </Border>
@@ -688,12 +724,13 @@
                                                  Foreground="{DynamicResource TextSecondary}"/>
                                     </Border>
                                     <Border Classes="smartConfigChip" IsVisible="{Binding MatchedSmartConfig}"
-                                            ToolTip.Tip="已匹配到内置智能配置">
+                                            AutomationProperties.AutomationId="ProviderModelRowSmartConfigChip"
+                                            ToolTip.Tip="{Binding SmartConfigToolTip}">
                                       <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                         <controls:LucideIcon Data="{StaticResource IconCheck}" Width="9" Height="9"
                                                              Foreground="{DynamicResource StatusSuccess}"
                                                              VerticalAlignment="Center"/>
-                                        <TextBlock Text="已匹配到智能配置" FontSize="10.5"
+                                        <TextBlock Text="{Binding SmartConfigChipLabel}" FontSize="10.5"
                                                    Foreground="{DynamicResource StatusSuccess}"
                                                    VerticalAlignment="Center"/>
                                       </StackPanel>
@@ -748,7 +785,7 @@
                                                              Foreground="{DynamicResource StatusSuccess}"
                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                       </Border>
-                                      <TextBlock Text="已匹配到智能配置" FontSize="11.5"
+                                      <TextBlock Text="{Binding EditSmartConfigLabel}" FontSize="11.5"
                                                  Foreground="{DynamicResource StatusSuccess}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                   </Border>

@@ -121,7 +121,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public partial string UserInstructionsStatus { get; set; } = "用户指令未加载";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCreatingNewProvider))]
     public partial ProviderRowViewModel? SelectedManagedProvider { get; set; }
+
+    /// <summary>No existing provider selected: the editor is creating a brand-new one.</summary>
+    public bool IsCreatingNewProvider => SelectedManagedProvider is null;
+
+    /// <summary>Curated common provider endpoints (OpenAI, Anthropic, DeepSeek, …).</summary>
+    public IReadOnlyList<ProviderPreset> ProviderPresets => ProviderPresetCatalog.All;
+
+    [ObservableProperty]
+    public partial string? SelectedProviderPresetId { get; set; }
 
     [ObservableProperty]
     public partial string ProviderName { get; set; } = string.Empty;
@@ -207,7 +217,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public partial bool NewModelSupportsVision { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewModelSmartConfigLabel))]
     public partial bool IsNewModelSmartConfigMatched { get; set; }
+
+    /// <summary>Config source of the current Add-Model resolution (<c>"builtin"</c> | <c>"models.dev"</c>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewModelSmartConfigLabel))]
+    public partial string? NewModelSmartConfigSource { get; set; }
+
+    public string NewModelSmartConfigLabel =>
+        IsNewModelSmartConfigMatched && string.Equals(NewModelSmartConfigSource, "models.dev", StringComparison.Ordinal)
+            ? "已匹配到智能配置 (models.dev)"
+            : "已匹配到智能配置";
 
     [ObservableProperty]
     public partial bool SelectedProviderEnabled { get; set; } = true;

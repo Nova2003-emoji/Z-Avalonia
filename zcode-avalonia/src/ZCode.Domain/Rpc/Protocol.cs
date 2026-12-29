@@ -167,6 +167,7 @@ public static class DomainProtocol
         public const string UsageExport = "usage.export";
         public const string ProviderListModels = "provider.listModels";
         public const string ProviderResolveModelConfig = "provider.resolveModelConfig";
+        public const string ProviderRefreshModelsCatalog = "provider.refreshModelsCatalog";
         public const string ProjectSetIcon = "project.setIcon";
         public const string ProjectGetIcons = "project.getIcons";
 

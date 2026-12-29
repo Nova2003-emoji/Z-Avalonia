@@ -456,6 +456,8 @@ namespace ZCode.Domain.Json;
 [JsonSerializable(typeof(ProviderListModelsResult))]
 [JsonSerializable(typeof(ProviderResolveModelConfigParams))]
 [JsonSerializable(typeof(ProviderResolveModelConfigResult))]
+[JsonSerializable(typeof(ProviderRefreshModelsCatalogParams))]
+[JsonSerializable(typeof(ProviderRefreshModelsCatalogResult))]
 [JsonSerializable(typeof(ProjectSetIconParams))]
 [JsonSerializable(typeof(ProjectSetIconResult))]
 [JsonSerializable(typeof(ProjectIconDto))]

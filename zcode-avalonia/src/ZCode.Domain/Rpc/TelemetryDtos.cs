@@ -212,6 +212,9 @@ public sealed record ProviderFetchedModelDto
     [JsonPropertyName("supportsVision")] public bool SupportsVision { get; init; }
     [JsonPropertyName("matchedSmartConfig")] public bool MatchedSmartConfig { get; init; }
     [JsonPropertyName("maxOutputTokens")] public long? MaxOutputTokens { get; init; }
+    /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>"upstream"</c> | <c>null</c>.</summary>
+    [JsonPropertyName("configSource")] public string? ConfigSource { get; init; }
+    [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
 }
 
 public sealed record ProviderListModelsResult
@@ -226,6 +229,8 @@ public sealed record ProviderResolveModelConfigParams
 {
     [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
     [JsonPropertyName("apiType")] public string? ApiType { get; init; }
+    [JsonPropertyName("baseUrl")] public string? BaseUrl { get; init; }
+    [JsonPropertyName("providerName")] public string? ProviderName { get; init; }
 }
 
 public sealed record ProviderResolveModelConfigResult
@@ -236,6 +241,26 @@ public sealed record ProviderResolveModelConfigResult
     [JsonPropertyName("contextWindow")] public long? ContextWindow { get; init; }
     [JsonPropertyName("supportsVision")] public bool SupportsVision { get; init; }
     [JsonPropertyName("maxOutputTokens")] public long? MaxOutputTokens { get; init; }
+    /// <summary><c>"builtin"</c> | <c>"models.dev"</c> | <c>null</c>.</summary>
+    [JsonPropertyName("configSource")] public string? ConfigSource { get; init; }
+    [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
+}
+
+/// <summary><c>provider.refreshModelsCatalog</c>: sync the models.dev smart model catalog.</summary>
+public sealed record ProviderRefreshModelsCatalogParams
+{
+    [JsonPropertyName("force")] public bool Force { get; init; } = true;
+}
+
+public sealed record ProviderRefreshModelsCatalogResult
+{
+    [JsonPropertyName("success")] public bool Success { get; init; }
+    [JsonPropertyName("providerCount")] public int ProviderCount { get; init; }
+    [JsonPropertyName("modelCount")] public int ModelCount { get; init; }
+    [JsonPropertyName("fromCache")] public bool FromCache { get; init; }
+    /// <summary>Unix epoch milliseconds, or <c>null</c> when never fetched successfully.</summary>
+    [JsonPropertyName("fetchedAtUtc")] public long? FetchedAtUtc { get; init; }
+    [JsonPropertyName("message")] public string? Message { get; init; }
 }
 
 public sealed record ProjectSetIconParams
