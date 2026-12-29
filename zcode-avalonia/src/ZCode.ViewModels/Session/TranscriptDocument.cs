@@ -157,6 +157,51 @@ public sealed class TranscriptDocument
     public bool Contains(string partId) => Find(partId) is not null;
 
     /// <summary>
+    /// Apply <c>row.removed</c> with official <c>apply.ts</c> semantics: revoke every resident row
+    /// whose absolute <c>rowId</c> is <c>&gt;= fromRowId</c>.
+    /// <para>
+    /// A cutoff at or before the first resident row means the whole resident window is gone (an
+    /// edit/retry truncated history the client cannot reconstruct locally): the document empties and
+    /// reports "nothing loaded" so the caller reloads the tail page.
+    /// </para>
+    /// </summary>
+    /// <returns>Number of resident rows removed.</returns>
+    public int RemoveFromRowId(int fromRowId)
+    {
+        if (fromRowId <= FirstLoadedRowId && _rows.Count > 0)
+        {
+            var cleared = _rows.Count;
+            _rows.Clear();
+            WindowStart = 0;
+            TotalRows = 0;
+            HasMoreBefore = false;
+            TrimmedFromHead = 0;
+            TrimmedFromTail = 0;
+            return cleared;
+        }
+
+        // Truncate from the first row at/after fromRowId onward, including any trailing synthetic
+        // (RowId == null) optimistic/streaming rows that belonged to the truncated branch.
+        var firstCutIndex = _rows.FindIndex(row => row.RowId is { } id && id >= fromRowId);
+        int removed;
+        if (firstCutIndex >= 0)
+        {
+            removed = _rows.Count - firstCutIndex;
+            _rows.RemoveRange(firstCutIndex, removed);
+        }
+        else
+        {
+            removed = 0;
+        }
+        if (removed > 0)
+        {
+            TotalRows = Math.Max(WindowEnd, TotalRows - removed);
+        }
+
+        return removed;
+    }
+
+    /// <summary>
     /// Rename an optimistic row to the authoritative server part id. When the server row is
     /// already resident the optimistic copy is dropped, so a send can never render the user row
     /// twice. Position and streaming state are preserved.

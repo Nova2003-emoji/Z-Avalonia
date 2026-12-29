@@ -170,6 +170,8 @@ public sealed class M53SessionCapabilityTests
 #pragma warning disable CS0067 // the view model never raises these through the double
         public event Action<TranscriptDelta>? DeltaReceived;
         public event Action<TranscriptRow>? RowReceived;
+        public event Action<string, long>? RowsRemoved;
+        public event Action<SessionStreamRecoveryInfo>? StreamRecoveryUpdated;
         public event Action<SessionSnapshot>? SnapshotReceived;
         public event Action<string, string>? TitleChanged;
         public event Action<string>? ResyncRequired;

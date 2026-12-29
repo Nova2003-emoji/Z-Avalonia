@@ -40,6 +40,20 @@ public sealed record SessionTitleParams
     [JsonPropertyName("title")] public string Title { get; init; } = string.Empty;
 }
 
+/// <summary>
+/// <c>evt.session.streamRecovery</c>: the agent is re-establishing the model stream. Emitted only
+/// for an actual retry (<c>attempt &gt; 0</c>), so a non-retry <c>streamRecovery.updated</c> payload
+/// (e.g. a <c>tool_result</c> notification) never reaches the banner.
+/// </summary>
+public sealed record SessionStreamRecoveryParams
+{
+    [JsonPropertyName("v")] public int V { get; init; } = DomainProtocol.EventVersion;
+    [JsonPropertyName("sessionId")] public string SessionId { get; init; } = string.Empty;
+    [JsonPropertyName("attempt")] public int Attempt { get; init; }
+    [JsonPropertyName("maxRetries")] public int MaxRetries { get; init; }
+    [JsonPropertyName("message")] public string? Message { get; init; }
+}
+
 public sealed record TaskIndexParams
 {
     [JsonPropertyName("v")] public int V { get; init; } = DomainProtocol.EventVersion;

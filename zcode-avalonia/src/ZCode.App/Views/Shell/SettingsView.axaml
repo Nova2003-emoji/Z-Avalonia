@@ -391,6 +391,55 @@
                        IsVisible="{Binding VerificationUrl, Converter={x:Static ObjectConverters.IsNotNull}}"/>
             <TextBlock Text="{Binding Error}" Foreground="{DynamicResource StatusDanger}" FontSize="12" TextWrapping="Wrap"
                        IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            <!-- Official Coding Plan quota (BigModel / Z.AI), hidden for signed-out / custom-API users -->
+            <Border Classes="card" IsVisible="{Binding ShowCodingPlanQuotaCard}">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Classes="cardTitle" Text="官方订阅额度" VerticalAlignment="Center"/>
+                    <Border Background="{DynamicResource AccentSubtle}" CornerRadius="4" Padding="7,2"
+                            VerticalAlignment="Center" IsVisible="{Binding HasCodingPlanPlanName}">
+                      <TextBlock Text="{Binding CodingPlanPlanName}" FontSize="10.5"
+                                 Foreground="{DynamicResource AccentPrimary}"/>
+                    </Border>
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="subtleAction"
+                          AutomationProperties.AutomationId="RefreshCodingPlanQuotaButton"
+                          Command="{Binding RefreshCodingPlanQuotaCommand}"
+                          IsEnabled="{Binding CanRefreshCodingPlanQuota}"
+                          ToolTip.Tip="刷新套餐额度">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="12" Height="12"/>
+                      <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Border Height="1" Background="{DynamicResource BorderSubtle}"/>
+                <ItemsControl ItemsSource="{Binding CodingPlanQuotaWindows}"
+                              IsVisible="{Binding HasCodingPlanQuotaWindows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CodingPlanQuotaWindowViewModel">
+                      <StackPanel Spacing="5" Margin="0,0,0,10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                          <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12.5" FontWeight="Medium"
+                                     Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" Text="{Binding RemainingLabel}" FontSize="12"
+                                     Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding RemainingPercent}" Height="6"
+                                     Foreground="{DynamicResource AccentPrimary}"
+                                     Background="{DynamicResource BgElevated}"
+                                     CornerRadius="3"/>
+                        <TextBlock Text="{Binding ResetCountdownLabel}" FontSize="11"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="hint" Text="{Binding CodingPlanQuotaMessage}"
+                           IsVisible="{Binding HasCodingPlanQuotaMessage}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
             <Border Classes="card">
               <StackPanel Spacing="12">
                 <StackPanel Spacing="2">

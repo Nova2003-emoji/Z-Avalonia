@@ -11,7 +11,8 @@
   -->
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource BgCanvas}">
     <!-- Visible dismissible error banner for real API/network/auth errors -->
-    <Border Grid.Row="0" Margin="16,10,16,0" Padding="12,8"
+    <StackPanel Grid.Row="0" Spacing="6">
+    <Border Margin="16,10,16,0" Padding="12,8"
             CornerRadius="8"
             Background="{DynamicResource StatusDangerBg}"
             BorderBrush="{DynamicResource StatusDanger}" BorderThickness="1"
@@ -33,6 +34,24 @@
         </Button>
       </Grid>
     </Border>
+    <!-- Subtle live stream-recovery status (agent retrying the model stream) -->
+    <Border Margin="16,10,16,0" Padding="12,7"
+            CornerRadius="8"
+            Background="{DynamicResource StatusWarningBg}"
+            BorderBrush="{DynamicResource StatusWarning}" BorderThickness="1"
+            IsVisible="{Binding Session.HasStreamRecoveryBanner}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconRefreshCw}"
+                             Width="13" Height="13"
+                             Foreground="{DynamicResource StatusWarning}"
+                             VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding Session.StreamRecoveryBanner}"
+                   FontSize="12.5" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextPrimary}"
+                   VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+    </StackPanel>
     <Grid Grid.Row="1">
       <ContentControl x:Name="TranscriptHost" VerticalAlignment="Stretch"/>
 

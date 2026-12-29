@@ -31,6 +31,7 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
         AgentSupervisor agentSupervisor,
         V4ProtocolTranslator protocolTranslator,
         UsageDetailStore usage,
+        CodingPlanQuotaClient quotaClient,
         McpConfigStore mcp,
         MemoryStore memory,
         SkillsStore skills,
@@ -60,6 +61,7 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
         AgentSupervisor = agentSupervisor;
         ProtocolTranslator = protocolTranslator;
         Usage = usage;
+        QuotaClient = quotaClient;
         Mcp = mcp;
         Memory = memory;
         Skills = skills;
@@ -90,6 +92,9 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
     public AgentSupervisor AgentSupervisor { get; }
     public V4ProtocolTranslator ProtocolTranslator { get; }
     public UsageDetailStore Usage { get; }
+
+    /// <summary>Official Coding Plan quota (BigModel / Z.AI) for the signed-in OAuth user.</summary>
+    public CodingPlanQuotaClient QuotaClient { get; }
     public McpConfigStore Mcp { get; }
     public MemoryStore Memory { get; }
     public SkillsStore Skills { get; }
@@ -111,6 +116,7 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
         await _automationHandlers.DisposeAsync().ConfigureAwait(false);
         await AgentSupervisor.DisposeAsync().ConfigureAwait(false);
         Providers.Dispose();
+        QuotaClient.Dispose();
     }
 }
 
@@ -175,7 +181,8 @@ public static class InProcessHostFactory
         var automationStore = new AutomationStore(db);
         var offPeakStore = new OffPeakStore(db);
 
-        new UsageHandlers(usageStore, supervisor, workspace).RegisterAll(dispatcher);
+        var quotaClient = new CodingPlanQuotaClient(credentials, oauth, httpClient);
+        new UsageHandlers(usageStore, supervisor, workspace, quotaClient).RegisterAll(dispatcher);
         new McpHandlers(mcpStore, db, workspace).RegisterAll(dispatcher);
         new MemoryHandlers(memoryStore, workspace).RegisterAll(dispatcher);
         new SkillsHandlers(skillsStore, workspace).RegisterAll(dispatcher);
@@ -211,7 +218,7 @@ public static class InProcessHostFactory
         return new InProcessHostRuntime(
             resolvedPaths, eventBus, dispatcher, db, icons, taskGroups, settings, workspace,
             notificationHandlers, credentials, oauth, providers, supervisor, translator,
-            usageStore, mcpStore, memoryStore, skillsStore, subagentsStore, automationStore, offPeakStore,
+            usageStore, quotaClient, mcpStore, memoryStore, skillsStore, subagentsStore, automationStore, offPeakStore,
             automationHandlers, gitEngine, worktreeEngine, fsEngine, fileWatcher, ptyManager, remoteSsh);
     }
 

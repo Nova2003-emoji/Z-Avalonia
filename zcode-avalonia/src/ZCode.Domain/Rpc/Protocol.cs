@@ -161,6 +161,9 @@ public static class DomainProtocol
         public const string SessionFork = "session.fork";
 
         public const string UsageStats = "usage.stats";
+
+        /// <summary>Official Coding Plan quota (BigModel / Z.AI) for the signed-in OAuth user.</summary>
+        public const string UsageCodingPlanQuota = "usage.codingPlanQuota";
         // M7.0b: local telemetry, usage detail/export, provider model discovery, project icons.
         public const string SessionTurnMetrics = "session.turnMetrics";
         public const string UsageDetail = "usage.detail";
@@ -305,6 +308,9 @@ public static class DomainProtocol
 
         // M7.0b live turn telemetry (~500 ms throttle + one final snapshot).
         public const string SessionTurnMetrics = "evt.session.turnMetrics";
+
+        // Stream recovery: the agent is retrying the model stream (attempt/maxRetries).
+        public const string SessionStreamRecovery = "evt.session.streamRecovery";
     }
 
     public static class Capabilities

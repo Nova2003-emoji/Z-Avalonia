@@ -389,7 +389,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Workflows = new WorkflowsViewModel(workspace.Workflows,
             () => Projects.SelectedProject?.PrimaryRoot);
         Settings = new SettingsViewModel(_host, _authModels, () => Session.SessionId,
-            settings with { ClientPlugins = _clientPlugins, AutomationOffPeak = workspace.AutomationOffPeak },
+            settings with { ClientPlugins = _clientPlugins, AutomationOffPeak = workspace.AutomationOffPeak, Telemetry = workspace.Telemetry },
             _dispatcher, decisionGate: _decisionGate)
         {
             ActiveWorkspacePath = () => Projects.SelectedProject?.PrimaryRoot,

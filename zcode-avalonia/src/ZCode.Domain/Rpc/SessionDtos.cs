@@ -321,6 +321,9 @@ public sealed record SessionDeltaDto
     [JsonPropertyName("row")] public SessionRowDto? Row { get; init; }
     [JsonPropertyName("rowId")] public long? RowId { get; init; }
 
+    /// <summary><c>row.removed</c>: every row with <c>rowId &gt;= fromRowId</c> is revoked.</summary>
+    [JsonPropertyName("fromRowId")] public long? FromRowId { get; init; }
+
     /// <summary><c>text</c> | <c>inputText</c> | <c>output.text</c> | <c>summaryText</c>.</summary>
     [JsonPropertyName("path")] public string? Path { get; init; }
     [JsonPropertyName("append")] public string? Append { get; init; }

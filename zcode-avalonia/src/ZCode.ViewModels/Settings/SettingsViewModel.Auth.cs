@@ -17,6 +17,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanShowLoginButton));
         OnPropertyChanged(nameof(CanShowCancelLoginButton));
         OnPropertyChanged(nameof(CanShowLogoutButton));
+        OnPropertyChanged(nameof(ShowCodingPlanQuotaCard));
+        // Signing out must drop the quota immediately; signing in loads it lazily via ApplyStatus
+        // (so a status refresh that keeps the user signed in never re-fires the request).
+        if (!value) ResetCodingPlanQuota();
     }
 
     partial void OnLoginPhaseChanged(string value)
@@ -74,7 +78,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     Account = poll.Account ?? Account;
                     AuthStatusText = $"已登录：{Account}";
                     var status = await _auth.GetStatusAsync(cts.Token);
-                    ApplyStatus(status);
+                    ApplyStatus(status, autoRefreshQuota: false);
+                    await RefreshCodingPlanQuotaAsync(cts.Token);
                     return;
                 }
 
@@ -139,6 +144,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SignedIn = false;
             Account = "未登录";
             AuthStatusText = "已退出登录";
+            ResetCodingPlanQuota();
         }
         catch (Exception ex)
         {
@@ -166,8 +172,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void ApplyStatus(AuthStatus status)
+    private void ApplyStatus(AuthStatus status, bool autoRefreshQuota = true)
     {
+        var wasSignedIn = SignedIn;
+        var previousProvider = _provider;
         SignedIn = status.SignedIn;
         Account = status.Account ?? "未登录";
         _provider = status.Provider;
@@ -184,6 +192,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(SelectedProvider) || !Providers.Any(p => p.Id == SelectedProvider))
         {
             SelectedProvider = Providers.FirstOrDefault(p => p.Enabled)?.Id ?? string.Empty;
+        }
+
+        if (!status.SignedIn)
+        {
+            ResetCodingPlanQuota();
+            return;
+        }
+
+        // Load the official Coding Plan quota on the sign-in transition (and after a provider
+        // switch, because the quota belongs to the active provider's account).
+        var providerChanged = !string.Equals(previousProvider, status.Provider, StringComparison.Ordinal);
+        if (autoRefreshQuota && (!wasSignedIn || providerChanged))
+        {
+            _ = RefreshCodingPlanQuotaAsync();
         }
     }
 }

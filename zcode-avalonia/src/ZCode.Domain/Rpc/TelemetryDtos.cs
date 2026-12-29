@@ -195,6 +195,37 @@ public sealed record UsageExportResult
     [JsonPropertyName("bytes")] public long Bytes { get; init; }
 }
 
+/// <summary>
+/// One Coding Plan quota window (<c>five_hour</c> | <c>weekly</c> | <c>tool_monthly</c>), mirroring
+/// the official <c>bigmodelUsageQuotaProvider.ts</c> projection.
+/// </summary>
+public sealed record CodingPlanQuotaWindowDto
+{
+    [JsonPropertyName("kind")] public string Kind { get; init; } = string.Empty;
+    [JsonPropertyName("label")] public string Label { get; init; } = string.Empty;
+    [JsonPropertyName("usedPercent")] public double UsedPercent { get; init; }
+    [JsonPropertyName("remainingPercent")] public double RemainingPercent { get; init; }
+    [JsonPropertyName("currentValue")] public double? CurrentValue { get; init; }
+    [JsonPropertyName("usage")] public double? Usage { get; init; }
+    [JsonPropertyName("remaining")] public double? Remaining { get; init; }
+    [JsonPropertyName("nextResetTimeMs")] public long? NextResetTimeMs { get; init; }
+}
+
+/// <summary>
+/// <c>usage.codingPlanQuota</c>: the official Coding Plan quota for the signed-in account.
+/// <c>status</c> is one of <c>ok</c> | <c>unauthenticated</c> | <c>not_configured</c> |
+/// <c>no_plan</c> | <c>unavailable</c>.
+/// </summary>
+public sealed record CodingPlanQuotaResult
+{
+    [JsonPropertyName("status")] public string Status { get; init; } = "unauthenticated";
+    [JsonPropertyName("provider")] public string? Provider { get; init; }
+    [JsonPropertyName("planName")] public string? PlanName { get; init; }
+    [JsonPropertyName("windows")] public CodingPlanQuotaWindowDto[] Windows { get; init; } = [];
+    [JsonPropertyName("message")] public string? Message { get; init; }
+    [JsonPropertyName("fetchedAtMs")] public long FetchedAtMs { get; init; }
+}
+
 /// <summary><c>provider.listModels</c>: probe a saved (or temporary) provider's `/v1/models`.</summary>
 public sealed record ProviderListModelsParams
 {

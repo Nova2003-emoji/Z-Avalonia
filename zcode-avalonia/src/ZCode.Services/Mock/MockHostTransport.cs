@@ -546,6 +546,13 @@ public sealed partial class MockHostTransport : IHostTransport
                 EnqueueResult(request.Id, ZCodeJson.SerializeToElement(BuildUsageDetail(request)));
                 break;
 
+            case DomainProtocol.Methods.UsageCodingPlanQuota:
+                EnqueueResult(request.Id, ZCodeJson.SerializeToElement(new CodingPlanQuotaResult
+                {
+                    Status = "unauthenticated",
+                }));
+                break;
+
             case DomainProtocol.Methods.UsageExport:
                 EnqueueResult(request.Id, ZCodeJson.SerializeToElement(new UsageExportResult
                 {

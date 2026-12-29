@@ -7,6 +7,12 @@ using ZCode.Rpc;
 namespace ZCode.Services;
 
 /// <summary>
+/// Live stream-recovery status for one session: the agent is re-establishing the model stream
+/// (<paramref name="Attempt"/> of <paramref name="MaxRetries"/>; 0 means "unbounded").
+/// </summary>
+public sealed record SessionStreamRecoveryInfo(string SessionId, int Attempt, int MaxRetries, string? Message);
+
+/// <summary>
 /// Session lifecycle + transcript streaming over Domain RPC v1.
 /// <para>
 /// Wire shapes follow <c>crates/zcode-rpc</c> (single source of truth):
@@ -26,6 +32,15 @@ public interface ISessionService
 
     /// <summary>Whole-row state from <c>row.appended</c> / <c>row.upserted</c>.</summary>
     event Action<TranscriptRow>? RowReceived;
+
+    /// <summary>
+    /// <c>row.removed</c>: every row with <c>rowId &gt;= fromRowId</c> was revoked (edit/retry
+    /// truncation). Subscribers drop the matching resident rows.
+    /// </summary>
+    event Action<string, long>? RowsRemoved;
+
+    /// <summary><c>evt.session.streamRecovery</c>: the agent is retrying the model stream.</summary>
+    event Action<SessionStreamRecoveryInfo>? StreamRecoveryUpdated;
 
     /// <summary>Snapshot frame: replaces the transcript window (first open, resume, agent restart).</summary>
     event Action<SessionSnapshot>? SnapshotReceived;
@@ -104,6 +119,7 @@ public sealed class RpcSessionService : ISessionService, IDisposable
     private readonly IDisposable _frameSubscription;
     private readonly IDisposable _titleSubscription;
     private readonly IDisposable _indexSubscription;
+    private readonly IDisposable _recoverySubscription;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _logEpochs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _subscribed = new(StringComparer.Ordinal);
@@ -116,10 +132,13 @@ public sealed class RpcSessionService : ISessionService, IDisposable
         _frameSubscription = _rpc.OnSessionFrame(OnFrame);
         _titleSubscription = _rpc.On(DomainProtocol.Events.SessionTitle, OnTitle);
         _indexSubscription = _rpc.On(DomainProtocol.Events.SessionIndex, OnIndex);
+        _recoverySubscription = _rpc.On(DomainProtocol.Events.SessionStreamRecovery, OnStreamRecovery);
     }
 
     public event Action<TranscriptDelta>? DeltaReceived;
     public event Action<TranscriptRow>? RowReceived;
+    public event Action<string, long>? RowsRemoved;
+    public event Action<SessionStreamRecoveryInfo>? StreamRecoveryUpdated;
     public event Action<SessionSnapshot>? SnapshotReceived;
     public event Action<string, string>? TitleChanged;
     public event Action<string>? ResyncRequired;
@@ -485,6 +504,21 @@ public sealed class RpcSessionService : ISessionService, IDisposable
         foreach (var key in stale) _rowParts.Remove(key);
     }
 
+    private void PruneRowPartsAtOrAfterLocked(string sessionId, long fromRowId)
+    {
+        List<(string SessionId, long RowId)>? stale = null;
+        foreach (var key in _rowParts.Keys)
+        {
+            if (key.RowId >= fromRowId && string.Equals(key.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                stale ??= [];
+                stale.Add(key);
+            }
+        }
+        if (stale is null) return;
+        foreach (var key in stale) _rowParts.Remove(key);
+    }
+
     private void ApplySnapshot(string sessionId, SessionSnapshotDto? snapshot)
     {
         if (snapshot is null) return;
@@ -633,6 +667,13 @@ public sealed class RpcSessionService : ISessionService, IDisposable
                 return;
 
             case "row.removed":
+                // Official `apply.ts` semantics: a single truncation cutoff, not a set of row ids.
+                var fromRowId = delta.FromRowId ?? delta.RowId;
+                if (fromRowId is { } cutoff && cutoff >= 0)
+                {
+                    lock (_gate) PruneRowPartsAtOrAfterLocked(sessionId, cutoff);
+                    RowsRemoved?.Invoke(sessionId, cutoff);
+                }
                 return;
 
             default:
@@ -669,6 +710,28 @@ public sealed class RpcSessionService : ISessionService, IDisposable
         IndexChanged?.Invoke(DtoMapping.ToSessionIndex(dto));
     }
 
+    private void OnStreamRecovery(JsonElement? parameters)
+    {
+        if (parameters is not { } json) return;
+        SessionStreamRecoveryParams? dto;
+        try
+        {
+            dto = JsonSerializer.Deserialize(json, ZCodeJson.Info<SessionStreamRecoveryParams>());
+        }
+        catch (JsonException ex)
+        {
+            _log.Log(RpcLogLevel.Warning, "malformed evt.session.streamRecovery ignored: " + ex.Message);
+            return;
+        }
+
+        if (dto is null || string.IsNullOrEmpty(dto.SessionId) || dto.Attempt <= 0) return;
+        StreamRecoveryUpdated?.Invoke(new SessionStreamRecoveryInfo(
+            dto.SessionId,
+            dto.Attempt,
+            Math.Max(dto.MaxRetries, dto.Attempt),
+            dto.Message));
+    }
+
     private static string? ExtractControlError(JsonElement? element)
     {
         if (element is not { } value) return null;
@@ -696,5 +759,6 @@ public sealed class RpcSessionService : ISessionService, IDisposable
         _frameSubscription.Dispose();
         _titleSubscription.Dispose();
         _indexSubscription.Dispose();
+        _recoverySubscription.Dispose();
     }
 }

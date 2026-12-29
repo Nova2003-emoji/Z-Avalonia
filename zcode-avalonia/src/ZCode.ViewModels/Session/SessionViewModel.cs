@@ -47,6 +47,8 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     private readonly StreamingCoalescer _coalescer = new();
     private readonly bool _autoFlush;
     private readonly int _coalesceMs;
+    private readonly Action<string, long> _onRowsRemoved;
+    private readonly Action<SessionStreamRecoveryInfo> _onStreamRecovery;
     private readonly List<PendingUserRow> _pendingUserRows = [];
     private readonly Dictionary<string, string> _attachmentNotes = new(StringComparer.Ordinal);
 
@@ -105,6 +107,16 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial int DroppedLiveDeltas { get; set; }
 
+    /// <summary>
+    /// Live stream-recovery status ("流式连接恢复中（第 2/10 次重试）…"). Shown while the agent retries
+    /// the model stream and cleared as soon as real model progress (text/tool row/turn end) arrives.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStreamRecoveryBanner))]
+    public partial string? StreamRecoveryBanner { get; set; }
+
+    public bool HasStreamRecoveryBanner => !string.IsNullOrEmpty(StreamRecoveryBanner);
+
     /// <summary>M7.2 card timeline rendered by the shell's virtualized transcript view.</summary>
     public TranscriptCardsViewModel Cards { get; } = new();
 
@@ -124,6 +136,13 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         PageSize = Math.Clamp(pageSize, 1, maxResidentRows);
         _autoFlush = autoFlush;
         _coalesceMs = Math.Clamp(coalesceMs, 8, 250);
+
+        // Streaming events arrive on the RPC pump thread: marshal every document mutation to the
+        // UI dispatcher so the resident window is only ever touched from one thread.
+        _onRowsRemoved = OnRowsRemoved;
+        _onStreamRecovery = OnStreamRecoveryUpdated;
+        _sessions.RowsRemoved += _onRowsRemoved;
+        _sessions.StreamRecoveryUpdated += _onStreamRecovery;
 
         if (_autoFlush)
         {
@@ -201,6 +220,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _turnActive = false;
         _turnEnded = false;
         _lastFlushTicks = 0;
+        StreamRecoveryBanner = null;
         _coalescer.Clear();
         _pendingUserRows.Clear();
         _attachmentNotes.Clear();
@@ -454,6 +474,8 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             case TranscriptDeltaKind.PartDelta:
                 if (!string.IsNullOrEmpty(delta.Delta))
                 {
+                    // Real model progress: the recovery banner is obsolete.
+                    ClearStreamRecovery();
                     _coalescer.Append(delta.PartId, delta.Delta);
                     _turnActive = true;
                     _turnEnded = false;
@@ -484,9 +506,71 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
                 break;
 
             case TranscriptDeltaKind.TurnEnd:
+                ClearStreamRecovery();
                 FinishStreaming();
                 break;
         }
+    }
+
+    /// <summary>
+    /// <c>row.removed</c> (edit/retry truncation): drop every resident row at or after the cutoff and
+    /// rebuild the projections. A cutoff at/before the first resident row clears the window and
+    /// reloads the tail page so the UI never shows stale rows.
+    /// </summary>
+    private void OnRowsRemoved(string sessionId, long fromRowId)
+    {
+        var dispatcher = _dispatcher;
+        dispatcher.Post(() =>
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            if (string.IsNullOrEmpty(SessionId) ||
+                !string.Equals(sessionId, SessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var cutoff = (int)Math.Clamp(fromRowId, 0, int.MaxValue);
+            var removed = _document.RemoveFromRowId(cutoff);
+            if (removed <= 0) return;
+
+            _coalescer.Clear();
+            DisarmFlushTimer();
+            _pendingUserRows.RemoveAll(pending => !_document.Contains(pending.PartId));
+
+            IsStreaming = false;
+            _turnActive = false;
+            _turnEnded = true;
+            ClearStreamRecovery();
+            RaiseWindowChanged(newDocument: _document.ResidentCount == 0 && _document.TotalRows == 0);
+            OnPropertyChanged(nameof(ResidentMessages));
+        });
+    }
+
+    /// <summary>Snapshot of the resident window after a truncation (same as <see cref="Messages"/>).</summary>
+    public IReadOnlyList<TranscriptMessage> ResidentMessages => _document.Snapshot();
+
+    /// <summary>Live stream-recovery: show a banner while the agent retries the model stream.</summary>
+    private void OnStreamRecoveryUpdated(SessionStreamRecoveryInfo info)
+    {
+        if (info is null) return;
+        _dispatcher.Post(() =>
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            if (string.IsNullOrEmpty(SessionId) ||
+                !string.Equals(info.SessionId, SessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            StreamRecoveryBanner = info.MaxRetries > 0
+                ? $"流式连接恢复中（第 {info.Attempt}/{info.MaxRetries} 次重试）…"
+                : $"流式连接恢复中（第 {info.Attempt} 次重试）…";
+        });
+    }
+
+    private void ClearStreamRecovery()
+    {
+        if (StreamRecoveryBanner is not null) StreamRecoveryBanner = null;
     }
 
     /// <summary>
@@ -516,6 +600,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _turnEnded = !snapshot.CanStop;
         _lastFlushTicks = 0;
         IsStreaming = snapshot.CanStop;
+        ClearStreamRecovery();
 
         RaiseWindowChanged(newDocument: true);
     }
@@ -531,6 +616,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         {
             return;
         }
+
+        // A real tool/assistant row means the model stream is alive again.
+        ClearStreamRecovery();
 
         MergeOptimisticUserRow(row);
         var existed = _document.Contains(row.PartId);
@@ -801,12 +889,15 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _lastFlushTicks = 0;
         IsStreaming = false;
         DroppedLiveDeltas = 0;
+        StreamRecoveryBanner = null;
         RaiseWindowCounters();
     }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _sessions.RowsRemoved -= _onRowsRemoved;
+        _sessions.StreamRecoveryUpdated -= _onStreamRecovery;
         DisposeFlushTimer();
         _coalescer.Clear();
     }

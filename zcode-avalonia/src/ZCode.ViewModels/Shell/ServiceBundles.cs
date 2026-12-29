@@ -54,7 +54,8 @@ public sealed record SettingsFeatureServices(
     ITelemetryService? Telemetry = null,
     ClientPluginRegistry? ClientPlugins = null,
     IDecisionModelClient? DecisionModelClient = null,
-    IAutomationOffPeakService? AutomationOffPeak = null)
+    IAutomationOffPeakService? AutomationOffPeak = null,
+    Func<DateTimeOffset>? UtcNow = null)
 {
     public static SettingsFeatureServices Empty { get; } = new();
 }

@@ -36,6 +36,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private readonly ISettingsProviderService? _settingsProvider;
 
+    private readonly ITelemetryService? _telemetry;
+
+    private readonly Func<DateTimeOffset> _utcNow;
+
+    private long _quotaGeneration;
+
+    private CancellationTokenSource? _quotaCts;
+
     private CancellationTokenSource? _metricsCts;
 
     private CancellationTokenSource? _loginCts;
@@ -751,6 +759,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher ?? InlineUiDispatcher.Instance;
         _metricsIntervalMs = Math.Clamp(metricsIntervalMs, 500, 60_000);
         _settingsProvider = features.SettingsProvider;
+        _telemetry = features.Telemetry;
+        _utcNow = features.UtcNow ?? (() => DateTimeOffset.UtcNow);
         ProviderStatusText = features.SettingsProvider is null
             ? "本地服务未就绪（Provider 管理不可用）"
             : "Provider 未加载";
@@ -812,6 +822,46 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<ProviderRowViewModel> ManagedProviders { get; } = [];
 
+    /// <summary>Official Coding Plan quota windows (5-hour / weekly / monthly tools).</summary>
+    public ObservableCollection<CodingPlanQuotaWindowViewModel> CodingPlanQuotaWindows { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCodingPlanPlanName))]
+    public partial string CodingPlanPlanName { get; set; } = string.Empty;
+
+    /// <summary><c>""</c> before the first read; then <c>ok</c> | <c>unauthenticated</c> | …</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCodingPlanQuotaCard))]
+    public partial string CodingPlanQuotaStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCodingPlanQuotaMessage))]
+    public partial string CodingPlanQuotaMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefreshCodingPlanQuota))]
+    public partial bool IsLoadingCodingPlanQuota { get; set; }
+
+    public bool HasCodingPlanPlanName => !string.IsNullOrWhiteSpace(CodingPlanPlanName);
+
+    public bool HasCodingPlanQuotaMessage => !string.IsNullOrWhiteSpace(CodingPlanQuotaMessage);
+
+    public bool HasCodingPlanQuotaWindows => CodingPlanQuotaWindows.Count > 0;
+
+    public bool CanRefreshCodingPlanQuota => !IsLoadingCodingPlanQuota;
+
+    /// <summary>
+    /// The card only exists for a signed-in user whose quota was not reported as unauthenticated:
+    /// unauthenticated and pure custom-API users see zero change on the page.
+    /// </summary>
+    public bool ShowCodingPlanQuotaCard =>
+        SignedIn && !string.Equals(CodingPlanQuotaStatus, CodingPlanQuotaClientStatusUnauthenticated,
+            StringComparison.Ordinal);
+
+    private const string CodingPlanQuotaClientStatusUnauthenticated = "unauthenticated";
+    private const string CodingPlanNoPlanMessage = "当前账号未开通 Coding Plan 套餐";
+    private const string CodingPlanUnavailableMessage = "暂时无法读取套餐额度，可点击刷新重试";
+
     public bool HasSettingsProvider => _settingsProvider is not null;
 
     /// <summary>Opens a URL with the platform browser (set by the app; never a shell command).</summary>
@@ -832,7 +882,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             var status = await _auth.GetStatusAsync(ct);
-            ApplyStatus(status);
+            ApplyStatus(status, autoRefreshQuota: false);
+            if (status.SignedIn)
+            {
+                await RefreshCodingPlanQuotaAsync(ct);
+            }
 
             var models = await _auth.ListModelsAsync(_sessionId(), ct);
             Models.Clear();
@@ -1134,6 +1188,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _metricsCts?.Dispose();
         _metricsCts = null;
         CancelLogin();
+        CancelQuotaRequest();
         Plugins.Dispose();
     }
 }

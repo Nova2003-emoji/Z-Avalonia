@@ -62,6 +62,9 @@ public sealed class V4ProtocolTranslator
     /// <summary>Possible array payload keys of an <c>index</c> frame (static: no per-frame array).</summary>
     private static readonly string[] IndexArrayKeys = ["upserted", "updated", "sessions", "entries"];
 
+    /// <summary>v4 delta op that reports live stream recovery progress.</summary>
+    private const string StreamRecoveryOp = "streamRecovery.updated";
+
     private readonly AgentSupervisor _supervisor;
     private readonly IHostEventSink _events;
     private readonly NotificationHandlers _notifications;
@@ -411,6 +414,16 @@ public sealed class V4ProtocolTranslator
                 return;
             }
 
+            case "session/event":
+            {
+                if (notif.Params is not JsonObject evtParams) return;
+                if (!string.Equals(FindString(evtParams, "type"), StreamRecoveryOp, StringComparison.Ordinal))
+                    return;
+                var payload = evtParams["payload"] as JsonObject ?? evtParams;
+                EmitStreamRecovery(FindString(evtParams, "sessionId") ?? FindString(payload, "sessionId"), payload);
+                return;
+            }
+
             case "v4/conversation/frame":
             {
                 if (notif.Params is not JsonObject pObj)
@@ -655,7 +668,13 @@ public sealed class V4ProtocolTranslator
             foreach (var d in deltas)
             {
                 if (d is not JsonObject dObj) continue;
-                if (!string.Equals(dObj["op"]?.GetValue<string>(), "state.updated", StringComparison.Ordinal))
+                var op = dObj["op"]?.GetValue<string>();
+                if (string.Equals(op, StreamRecoveryOp, StringComparison.Ordinal))
+                {
+                    EmitStreamRecovery(sessionId, dObj["payload"] as JsonObject ?? dObj);
+                    continue;
+                }
+                if (!string.Equals(op, "state.updated", StringComparison.Ordinal))
                     continue;
                 var phase = dObj["patch"]?["control"]?["phase"]?.GetValue<string>();
                 if (phase is null) continue;
@@ -698,6 +717,38 @@ public sealed class V4ProtocolTranslator
                 sessionId,
                 sessionId);
         }
+    }
+
+    /// <summary>
+    /// Emit <c>evt.session.streamRecovery</c> for a real retry only: the payload must carry a
+    /// positive <c>retryNumber</c>/<c>attempt</c>. A non-retry <c>streamRecovery.updated</c> payload
+    /// (e.g. <c>{ "kind": "tool_result" }</c>) is ignored so the banner never shows spuriously.
+    /// </summary>
+    private void EmitStreamRecovery(string? sessionId, JsonObject payload)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+        if (!TryGetPositiveInt(payload["retryNumber"] ?? payload["attempt"], out var attempt)) return;
+
+        var maxRetries = TryGetNonNegativeInt(payload["maxRetries"] ?? payload["maxRetry"], out var max) ? max : 0;
+        if (maxRetries < attempt) maxRetries = attempt;
+        var message = FindString(payload, "message") ?? FindString(payload, "reason");
+
+        _events.Emit(DomainProtocol.Events.SessionStreamRecovery, w =>
+        {
+            w.WriteString("sessionId", sessionId);
+            w.WriteNumber("attempt", attempt);
+            w.WriteNumber("maxRetries", maxRetries);
+            if (message is not null) w.WriteString("message", message);
+        });
+    }
+
+    private static bool TryGetPositiveInt(JsonNode? node, out int value) =>
+        TryGetNonNegativeInt(node, out value) && value > 0;
+
+    private static bool TryGetNonNegativeInt(JsonNode? node, out int value)
+    {
+        value = 0;
+        return node is JsonValue jv && jv.TryGetValue(out value) && value >= 0;
     }
 
     private void ObserveTurnMetrics(string sessionId, JsonNode? payload, bool forceComplete)

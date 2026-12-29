@@ -26,6 +26,13 @@ public interface ITelemetryService : IDisposable
     /// <summary><c>usage.export</c>: redacted CSV/JSON of the filtered per-request rows.</summary>
     Task<UsageExportResult> ExportUsageAsync(UsageExportParams parameters,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// <c>usage.codingPlanQuota</c>: the official Coding Plan quota for the signed-in OAuth user.
+    /// The default is <c>unauthenticated</c> so a service without the capability never claims usage.
+    /// </summary>
+    Task<CodingPlanQuotaResult> GetCodingPlanQuotaAsync(CancellationToken ct = default) =>
+        Task.FromResult(new CodingPlanQuotaResult { Status = "unauthenticated" });
 }
 
 public sealed class RpcTelemetryService : ITelemetryService
@@ -95,6 +102,28 @@ public sealed class RpcTelemetryService : ITelemetryService
             ZCodeJson.Info<UsageExportResult>(),
             TimeSpan.FromSeconds(30),
             ct).ConfigureAwait(false);
+    }
+
+    public async Task<CodingPlanQuotaResult> GetCodingPlanQuotaAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await _rpc.RequestAsync(
+                DomainProtocol.Methods.UsageCodingPlanQuota,
+                null,
+                ZCodeJson.Info<CodingPlanQuotaResult>(),
+                TimeSpan.FromSeconds(30),
+                ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _log.Log(RpcLogLevel.Warning, "usage.codingPlanQuota failed: " + ex.Message);
+            return new CodingPlanQuotaResult { Status = "unavailable", Message = ex.Message };
+        }
     }
 
     public void Dispose() => _metricsSubscription.Dispose();

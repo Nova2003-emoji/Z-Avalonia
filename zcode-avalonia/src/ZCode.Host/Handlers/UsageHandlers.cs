@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ZCode.Domain.Rpc;
+using ZCode.Domain.Json;
 using ZCode.Host.Agent;
 using ZCode.Host.Host;
+using ZCode.Host.Security;
 using ZCode.Host.Storage;
 
 namespace ZCode.Host.Handlers;
@@ -17,15 +19,18 @@ public sealed class UsageHandlers
     private readonly UsageDetailStore _store;
     private readonly AgentSupervisor _supervisor;
     private readonly WorkspaceResolver _workspace;
+    private readonly CodingPlanQuotaClient? _quotaClient;
 
     public UsageHandlers(
         UsageDetailStore store,
         AgentSupervisor supervisor,
-        WorkspaceResolver workspace)
+        WorkspaceResolver workspace,
+        CodingPlanQuotaClient? quotaClient = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _supervisor = supervisor ?? throw new ArgumentNullException(nameof(supervisor));
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+        _quotaClient = quotaClient;
     }
 
     public void RegisterAll(InProcessHostDispatcher dispatcher)
@@ -33,7 +38,48 @@ public sealed class UsageHandlers
         dispatcher.Register(DomainProtocol.Methods.UsageStats, HandleStats);
         dispatcher.Register(DomainProtocol.Methods.UsageDetail, HandleDetail);
         dispatcher.Register(DomainProtocol.Methods.UsageExport, HandleExport);
+        dispatcher.Register(DomainProtocol.Methods.UsageCodingPlanQuota, HandleCodingPlanQuota);
     }
+
+    /// <summary>
+    /// <c>usage.codingPlanQuota</c>: the official Coding Plan quota for the signed-in OAuth user.
+    /// Without a client (hosts that did not wire one) the answer is <c>unauthenticated</c>, so a
+    /// client never mistakes "not wired" for "zero quota".
+    /// </summary>
+    private async ValueTask<byte[]> HandleCodingPlanQuota(JsonElement? p, CancellationToken ct)
+    {
+        if (_quotaClient is null)
+        {
+            return SerializeQuota(new CodingPlanQuotaResult
+            {
+                Status = CodingPlanQuotaClient.StatusUnauthenticated,
+            });
+        }
+
+        CodingPlanQuotaResult result;
+        try
+        {
+            result = await _quotaClient.GetQuotaAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            result = new CodingPlanQuotaResult
+            {
+                Status = CodingPlanQuotaClient.StatusUnavailable,
+                Message = ex.Message,
+            };
+        }
+
+        return SerializeQuota(result);
+    }
+
+    /// <summary>AOT-safe serialization through the single Domain JSON context.</summary>
+    private static byte[] SerializeQuota(CodingPlanQuotaResult result) =>
+        ZCodeJson.SerializeToUtf8Bytes(result);
 
     private async ValueTask<byte[]> HandleStats(JsonElement? p, CancellationToken ct)
     {
