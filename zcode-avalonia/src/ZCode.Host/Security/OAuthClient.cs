@@ -21,7 +21,7 @@ public sealed record OAuthUserInfo(string Id, string Username, string DisplayNam
 /// <c>zai</c> business-login token exchange, JWT expiry checks, and encrypted persistence
 /// in <see cref="CredentialStore"/>.
 /// </summary>
-public sealed class OAuthClient
+public sealed class OAuthClient : IDisposable
 {
     public const int OAuthTimeoutMs = 300_000;
     public const int HttpTimeoutMs = 20_000;
@@ -55,18 +55,26 @@ public sealed class OAuthClient
 
     private readonly CredentialStore _store;
     private readonly HttpClient _http;
+    private readonly bool _ownsHttpClient;
     private readonly Lock _flowGate = new();
     private PendingFlow? _pending;
 
     public OAuthClient(CredentialStore store, HttpClient? httpClient = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _ownsHttpClient = httpClient is null;
         // Only the default client gets the hardened handler (no redirects, bounded reads); an
         // injected client is respected verbatim.
         _http = httpClient ?? new HttpClient(BoundedHttp.CreateDefaultHandler())
         {
             Timeout = TimeSpan.FromMilliseconds(HttpTimeoutMs),
         };
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttpClient)
+            _http.Dispose();
     }
 
     public string ApiBase =>
@@ -144,7 +152,7 @@ public sealed class OAuthClient
             Encoding.UTF8,
             "application/json");
 
-        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         var body = await BoundedHttp.ReadBodyAsync(resp, MaxOAuthResponseBytes, ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException($"oauth init failed: HTTP {(int)resp.StatusCode}");
@@ -219,7 +227,7 @@ public sealed class OAuthClient
         HttpResponseMessage resp;
         try
         {
-            resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
@@ -451,7 +459,7 @@ public sealed class OAuthClient
             Encoding.UTF8,
             "application/json");
 
-        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException("zai_oauth_required");
 

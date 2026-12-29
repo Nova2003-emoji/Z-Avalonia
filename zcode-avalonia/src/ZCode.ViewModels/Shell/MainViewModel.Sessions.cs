@@ -286,8 +286,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(query)) return;
 
         _lastSearch = query.Trim();
-        SearchRequested?.Invoke(_lastSearch);
         StatusText = $"搜索：{_lastSearch}";
+        SearchRequested?.Invoke(_lastSearch);
     }
 
     /// <summary>

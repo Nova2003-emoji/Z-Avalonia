@@ -365,7 +365,7 @@ public sealed class ModelsDevCatalog : IDisposable
         HttpResponseMessage resp;
         try
         {
-            resp = await http!.SendAsync(req, ct).ConfigureAwait(false);
+            resp = await http!.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

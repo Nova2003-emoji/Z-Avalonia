@@ -117,6 +117,7 @@ public sealed class InProcessHostRuntime : IAsyncDisposable
         await AgentSupervisor.DisposeAsync().ConfigureAwait(false);
         Providers.Dispose();
         QuotaClient.Dispose();
+        OAuth.Dispose();
     }
 }
 
@@ -149,7 +150,7 @@ public static class InProcessHostFactory
         var providers = new ProviderConfigStore(resolvedPaths, credentials, httpClient);
 
         var notificationHandlers = new NotificationHandlers(eventBus);
-        var effectiveAgentFactory = agentFactory ?? new ProcessAgentFactory(resolvedPaths, credentials);
+        var effectiveAgentFactory = agentFactory ?? new ProcessAgentFactory(resolvedPaths, credentials, settings);
         var supervisor = new AgentSupervisor(effectiveAgentFactory, eventBus, supervisorOptions);
         var translator = new V4ProtocolTranslator(supervisor, eventBus, notificationHandlers);
         supervisor.OnAgentStartedAsync = translator.OnAgentStartedAsync;

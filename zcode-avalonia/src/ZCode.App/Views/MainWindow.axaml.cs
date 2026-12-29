@@ -432,12 +432,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Ctrl+Shift+C always copies the transcript selection.
+        // Ctrl+Shift+C copies the transcript selection when focus is not inside a text input
+        // and the transcript actually has an active selection (never steal keystrokes otherwise).
         if (e.Key == Key.C && control && shift)
         {
-            e.Handled = true;
-            await Transcript.Renderer.CopySelectionAsync();
-            _viewModel.StatusText = "已复制选中内容";
+            var focusedInTextInput = Composer.IsInputFocused
+                || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox;
+            if (!focusedInTextInput && Transcript.Renderer.HasSelection)
+            {
+                e.Handled = true;
+                await Transcript.Renderer.CopySelectionAsync();
+                _viewModel.StatusText = "已复制选中内容";
+            }
             return;
         }
 
@@ -500,12 +506,27 @@ public partial class MainWindow : Window
     {
         var keyToken = key switch
         {
+            Key.D0 or Key.NumPad0 => "0",
+            Key.D1 or Key.NumPad1 => "1",
+            Key.D2 or Key.NumPad2 => "2",
+            Key.D3 or Key.NumPad3 => "3",
+            Key.D4 or Key.NumPad4 => "4",
+            Key.D5 or Key.NumPad5 => "5",
+            Key.D6 or Key.NumPad6 => "6",
+            Key.D7 or Key.NumPad7 => "7",
+            Key.D8 or Key.NumPad8 => "8",
+            Key.D9 or Key.NumPad9 => "9",
             Key.OemComma => ",",
             Key.OemPeriod => ".",
             Key.OemQuestion => "/",
             Key.OemSemicolon => ";",
-            Key.OemMinus => "-",
-            Key.OemPlus => "=",
+            Key.OemMinus or Key.Subtract => "-",
+            Key.OemPlus or Key.Add => "=",
+            Key.OemTilde => "`",
+            Key.OemOpenBrackets => "[",
+            Key.OemCloseBrackets => "]",
+            Key.OemPipe or Key.OemBackslash => "\\",
+            Key.OemQuotes => "'",
             Key.Space => "Space",
             Key.Return => "Enter",
             Key.Tab => "Tab",

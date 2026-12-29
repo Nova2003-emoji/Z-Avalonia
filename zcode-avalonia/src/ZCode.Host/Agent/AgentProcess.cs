@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using ZCode.Host.Host;
 using ZCode.Host.Security;
+using ZCode.Host.Storage;
 
 namespace ZCode.Host.Agent;
 
@@ -38,7 +39,11 @@ public sealed class AgentProcess : IAgentClient
     private readonly Process _process;
     private readonly ProcessTreeGuard? _jobGuard;
     private readonly CredentialStore _credentials;
+    private readonly SettingsStore? _settings;
     private readonly Channel<string> _writeChannel;
+    private readonly Lock _readerOrderGate = new();
+    private readonly Queue<string> _readerOverflow = new();
+    private bool _readerDrainActive;
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
     private readonly TaskCompletionSource<bool> _readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _stderrGate = new();
@@ -59,11 +64,13 @@ public sealed class AgentProcess : IAgentClient
         Process process,
         ProcessTreeGuard? jobGuard,
         CredentialStore credentials,
-        string workspacePath)
+        string workspacePath,
+        SettingsStore? settings = null)
     {
         _process = process;
         _jobGuard = jobGuard;
         _credentials = credentials;
+        _settings = settings;
         WorkspacePath = workspacePath;
 
         var msHex = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString("x", CultureInfo.InvariantCulture);
@@ -100,7 +107,8 @@ public sealed class AgentProcess : IAgentClient
         string workspacePath,
         DiscoveredAgent? discoveredOverride = null,
         bool skipBootstrapProbe = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        SettingsStore? settings = null)
     {
         var discovered = discoveredOverride ?? paths.DiscoverAgent()
             ?? throw HostRpcException.AgentUnavailable(
@@ -124,7 +132,7 @@ public sealed class AgentProcess : IAgentClient
         }
 
         var guard = ProcessTreeGuard.TryAttach(process);
-        var agent = new AgentProcess(process, guard, credentials, workspacePath);
+        var agent = new AgentProcess(process, guard, credentials, workspacePath, settings);
 
         try
         {
@@ -600,17 +608,12 @@ public sealed class AgentProcess : IAgentClient
                 return;
 
             case "session/requestRuntimePreferences":
-                SendServerReply(idNode, new JsonObject
-                {
-                    ["askUserQuestionAutoResolutionEnabled"] = true,
-                    ["nativeSearchEnhancementsEnabled"] = true,
-                    ["memoryEnabled"] = false,
-                    ["subagentRuntimeConfigEnabled"] = false,
-                    ["appControlEnabled"] = false,
-                });
+                SendServerReply(idNode, BuildRuntimePreferences(_settings));
                 return;
 
             case "interaction/requestOfficialMcpAuthHeaders":
+                // Official Server MCP requires paired ZCode JWT + MaaS JWT entitlement headers
+                // bound to a verified ZCode API origin; keep safe anonymous downgrade when absent.
                 SendServerReply(idNode, new JsonObject
                 {
                     ["ok"] = false,
@@ -629,7 +632,7 @@ public sealed class AgentProcess : IAgentClient
             case "session/readReplyLanguage":
                 SendServerReply(idNode, new JsonObject
                 {
-                    ["language"] = "zh-CN",
+                    ["language"] = ReadReplyLanguage(_settings),
                 });
                 return;
 
@@ -713,16 +716,161 @@ public sealed class AgentProcess : IAgentClient
         }
     }
 
+    internal static JsonObject BuildRuntimePreferences(SettingsStore? settings)
+    {
+        JsonObject? root = null;
+        try
+        {
+            root = settings?.ReadSettings();
+        }
+        catch
+        {
+            // Fall back to safe defaults if settings.json is momentarily unreadable.
+        }
+
+        var askUserAuto = ReadBoolSetting(root, "askUserQuestionAutoResolutionEnabled", defaultValue: true);
+        var nativeSearch = ReadBoolSetting(root, "nativeSearchEnhancementsEnabled", defaultValue: true);
+        var memoryEnabled = ReadBoolSetting(root, "memoryEnabled", nestedSection: "memory", nestedKey: "enabled", defaultValue: false);
+        var subagentRuntime = ReadBoolSetting(root, "subagentRuntimeConfigEnabled", nestedSection: "subagents", nestedKey: "enabled", defaultValue: true);
+        var appControl = ReadBoolSetting(root, "appControlEnabled", defaultValue: false);
+
+        return new JsonObject
+        {
+            ["askUserQuestionAutoResolutionEnabled"] = askUserAuto,
+            ["nativeSearchEnhancementsEnabled"] = nativeSearch,
+            ["memoryEnabled"] = memoryEnabled,
+            ["subagentRuntimeConfigEnabled"] = subagentRuntime,
+            ["appControlEnabled"] = appControl,
+        };
+    }
+
+    internal static string ReadReplyLanguage(SettingsStore? settings)
+    {
+        try
+        {
+            var root = settings?.ReadSettings();
+            if (root is not null)
+            {
+                if (TryGetNonEmptyString(root["replyLanguage"], out var replyLang))
+                    return replyLang;
+                if (TryGetNonEmptyString(root["language"], out var lang))
+                    return lang;
+            }
+        }
+        catch
+        {
+            // Keep default reply language when settings cannot be read.
+        }
+
+        return "zh-CN";
+    }
+
+    private static bool ReadBoolSetting(
+        JsonObject? root,
+        string topKey,
+        string? nestedSection = null,
+        string? nestedKey = null,
+        bool defaultValue = false)
+    {
+        if (root is null) return defaultValue;
+        if (root[topKey] is JsonValue v && v.TryGetValue<bool>(out var topBool))
+            return topBool;
+        if (nestedSection is not null && nestedKey is not null
+            && root[nestedSection] is JsonObject section
+            && section[nestedKey] is JsonValue nv
+            && nv.TryGetValue<bool>(out var nestedBool))
+        {
+            return nestedBool;
+        }
+        return defaultValue;
+    }
+
+    private static bool TryGetNonEmptyString(JsonNode? node, out string value)
+    {
+        if (node is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s))
+        {
+            value = s.Trim();
+            return true;
+        }
+        value = string.Empty;
+        return false;
+    }
+
     /// <summary>
-    /// Fire-and-forget reply from the stdout reader thread: never blocks the read loop. If the
-    /// bounded queue is momentarily full the write is parked on the thread pool and ordered by the
-    /// channel's FIFO semantics once capacity frees up.
+    /// Fire-and-forget reply from the stdout reader thread: never blocks the read loop while
+    /// strictly preserving FIFO order even when the bounded write channel experiences backpressure.
     /// </summary>
     private void EnqueueFromReader(string frame)
     {
-        if (_writeChannel.Writer.TryWrite(frame))
+        var shouldStartDrain = false;
+        lock (_readerOrderGate)
+        {
+            if (!_readerDrainActive && _readerOverflow.Count == 0 && _writeChannel.Writer.TryWrite(frame))
+                return;
+
+            if (_readerOverflow.Count >= WriteChannelCapacity)
+                return;
+
+            _readerOverflow.Enqueue(frame);
+            if (!_readerDrainActive)
+            {
+                _readerDrainActive = true;
+                shouldStartDrain = true;
+            }
+        }
+
+        if (shouldStartDrain)
+        {
+            _ = Task.Run(DrainReaderOverflowAsync);
+        }
+    }
+
+    private async Task DrainReaderOverflowAsync()
+    {
+        CancellationToken ct;
+        try
+        {
+            ct = _lifetimeCts.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            lock (_readerOrderGate)
+            {
+                _readerOverflow.Clear();
+                _readerDrainActive = false;
+            }
             return;
-        _ = Task.Run(() => EnqueueAsync(frame, _lifetimeCts.Token).AsTask());
+        }
+
+        while (!ct.IsCancellationRequested)
+        {
+            string next;
+            lock (_readerOrderGate)
+            {
+                if (_readerOverflow.Count == 0)
+                {
+                    _readerDrainActive = false;
+                    return;
+                }
+                next = _readerOverflow.Dequeue();
+            }
+
+            if (!await EnqueueAsync(next, ct).ConfigureAwait(false))
+            {
+                lock (_readerOrderGate)
+                {
+                    _readerOverflow.Clear();
+                    _readerDrainActive = false;
+                }
+                return;
+            }
+        }
+
+        lock (_readerOrderGate)
+        {
+            _readerOverflow.Clear();
+            _readerDrainActive = false;
+        }
     }
 
     private void SendServerReply(JsonNode idNode, JsonNode result)
@@ -940,13 +1088,15 @@ public sealed class ProcessAgentFactory : IAgentFactory
 {
     private readonly ZCodePaths _paths;
     private readonly CredentialStore _credentials;
+    private readonly SettingsStore? _settings;
 
-    public ProcessAgentFactory(ZCodePaths paths, CredentialStore credentials)
+    public ProcessAgentFactory(ZCodePaths paths, CredentialStore credentials, SettingsStore? settings = null)
     {
         _paths = paths;
         _credentials = credentials;
+        _settings = settings;
     }
 
     public async Task<IAgentClient> SpawnAsync(string workspacePath, CancellationToken ct = default) =>
-        await AgentProcess.SpawnAsync(_paths, _credentials, workspacePath, ct: ct).ConfigureAwait(false);
+        await AgentProcess.SpawnAsync(_paths, _credentials, workspacePath, ct: ct, settings: _settings).ConfigureAwait(false);
 }

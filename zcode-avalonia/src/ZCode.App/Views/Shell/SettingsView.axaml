@@ -1252,8 +1252,8 @@
                                 AutomationProperties.AutomationId="SubagentsModelPicker"/>
                       <TextBox Text="{Binding Subagents.BuiltInAgentName, Mode=TwoWay}" PlaceholderText="general-purpose / Explore" FontSize="12"/>
                       <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                        <TextBox Grid.Column="0" Text="{Binding Subagents.BuiltInProviderId, Mode=TwoWay}" PlaceholderText="providerId" FontSize="12"/>
-                        <TextBox Grid.Column="1" Text="{Binding Subagents.BuiltInModelId, Mode=TwoWay}" PlaceholderText="modelId" FontSize="12"/>
+                        <TextBox Grid.Column="0" Text="{Binding Subagents.BuiltInProviderId, Mode=TwoWay}" PlaceholderText="供应商 ID" FontSize="12"/>
+                        <TextBox Grid.Column="1" Text="{Binding Subagents.BuiltInModelId, Mode=TwoWay}" PlaceholderText="模型 ID" FontSize="12"/>
                       </Grid>
                       <Button Classes="subtleAction" Content="保存模型覆盖" HorizontalAlignment="Left" Command="{Binding Subagents.SetBuiltInModelOverrideCommand}"/>
                     </StackPanel>

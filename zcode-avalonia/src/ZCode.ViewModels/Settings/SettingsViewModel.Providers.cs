@@ -1122,7 +1122,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (row is null) return;
         var newId = row.EditModelId?.Trim() ?? string.Empty;
-        if (string.IsNullOrEmpty(newId)) return;
+        if (string.IsNullOrEmpty(newId))
+        {
+            ProviderStatusText = "模型 ID 不能为空";
+            return;
+        }
         row.ModelId = newId;
         row.ContextWindow = ParseContextWindowString(row.EditContextWindowText);
         row.SupportsVision = row.EditSupportsVision;

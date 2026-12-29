@@ -51,6 +51,13 @@ public sealed class CodingPlanQuotaWindowViewModel : ObservableObject
         var remaining = DateTimeOffset.FromUnixTimeMilliseconds(resetMs) - now;
         if (remaining <= TimeSpan.FromMinutes(1)) return "即将重置";
 
+        if (remaining >= TimeSpan.FromDays(1))
+        {
+            var days = (int)remaining.TotalDays;
+            var hours = remaining.Hours;
+            return hours > 0 ? $"{days} 天 {hours} 小时后重置" : $"{days} 天后重置";
+        }
+
         if (remaining >= TimeSpan.FromHours(1))
         {
             var hours = (int)remaining.TotalHours;

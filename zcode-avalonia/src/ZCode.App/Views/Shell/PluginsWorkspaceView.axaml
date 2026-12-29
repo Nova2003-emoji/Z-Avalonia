@@ -253,7 +253,7 @@
 
             <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto" RowSpacing="8">
               <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                <TextBlock Text="API Base URL" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="接口基础地址（Base URL）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionBaseUrl, Mode=TwoWay}"
                          PlaceholderText="例如 https://api.openai.com/v1 或 http://localhost:8080/v1" FontSize="12"/>
               </StackPanel>
@@ -270,7 +270,7 @@
               <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
                 <TextBlock Text="备用环境变量名" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyEnvVar, Mode=TwoWay}"
-                         PlaceholderText="ZCODE_DECISION_API_KEY" FontSize="12"/>
+                         PlaceholderText="例如 ZCODE_DECISION_API_KEY" FontSize="12"/>
               </StackPanel>
             </Grid>
             <TextBlock Text="{Binding Settings.Plugins.DecisionApiKeyHint}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>

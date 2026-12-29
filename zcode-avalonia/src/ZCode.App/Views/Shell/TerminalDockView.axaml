@@ -46,9 +46,9 @@
                 IsEnabled="{Binding Terminal.IsOpen}"
                 Command="{Binding Terminal.SubmitCommand}"/>
         <TextBox Grid.Column="2" Text="{Binding Terminal.Cols, Mode=TwoWay}"
-                 FontSize="{DynamicResource FontSizeXs}" Width="56" PlaceholderText="cols"/>
+                 FontSize="{DynamicResource FontSizeXs}" Width="56" PlaceholderText="列数"/>
         <TextBox Grid.Column="3" Text="{Binding Terminal.Rows, Mode=TwoWay}"
-                 FontSize="{DynamicResource FontSizeXs}" Width="56" PlaceholderText="rows"/>
+                 FontSize="{DynamicResource FontSizeXs}" Width="56" PlaceholderText="行数"/>
         <Button Grid.Column="4" Content="应用" FontSize="{DynamicResource FontSizeXs}" Padding="8,3"
                 IsEnabled="{Binding Terminal.IsOpen}"
                 Command="{Binding Terminal.ResizeCommand}"/>

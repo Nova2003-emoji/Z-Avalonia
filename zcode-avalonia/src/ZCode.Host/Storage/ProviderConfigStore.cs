@@ -546,92 +546,103 @@ public sealed partial class ProviderConfigStore : IDisposable
         warmCts.CancelAfter(TimeSpan.FromSeconds(2));
         var warmTask = WarmModelsDevAsync(warmCts.Token);
 
-        var providerName = !string.IsNullOrWhiteSpace(providerId)
-            ? ListProviders().Providers
-                .FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.Ordinal))
-                ?.ProviderName
-            : null;
-
-        var modelsUrl = BuildModelsUrl(baseUrl);
-        using var req = new HttpRequestMessage(HttpMethod.Get, modelsUrl);
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        if (!string.IsNullOrWhiteSpace(apiKey))
-        {
-            if (apiType.Contains("anthropic", StringComparison.OrdinalIgnoreCase))
-            {
-                req.Headers.TryAddWithoutValidation("x-api-key", apiKey);
-                req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
-            }
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        }
-
-        HttpResponseMessage resp;
         try
         {
-            resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            throw ProviderError("provider.failed", $"provider-models.request: {ex.Message}");
-        }
+            var providerName = !string.IsNullOrWhiteSpace(providerId)
+                ? ListProviders().Providers
+                    .FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.Ordinal))
+                    ?.ProviderName
+                : null;
 
-        using (resp)
-        {
-            string body;
+            var modelsUrl = BuildModelsUrl(baseUrl);
+            using var req = new HttpRequestMessage(HttpMethod.Get, modelsUrl);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                if (apiType.Contains("anthropic", StringComparison.OrdinalIgnoreCase))
+                {
+                    req.Headers.TryAddWithoutValidation("x-api-key", apiKey);
+                    req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+                }
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            }
+
+            HttpResponseMessage resp;
             try
             {
-                body = await BoundedHttp.ReadBodyAsync(resp, MaxModelsResponseBytes, ct).ConfigureAwait(false);
+                resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             }
-            catch (BoundedHttp.BodyTooLargeException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                throw ProviderError("provider.failed", $"provider-models.body: response exceeds {ex.MaxBytes} bytes");
-            }
-            catch (Exception ex)
-            {
-                throw ProviderError("provider.failed", $"provider-models.body: {ex.Message}");
+                throw ProviderError("provider.failed", $"provider-models.request: {ex.Message}");
             }
 
-            if (!resp.IsSuccessStatusCode)
+            using (resp)
             {
-                var snippet = body.Length > 160 ? body[..160] : body;
-                throw ProviderError("provider.failed", $"provider-models.status: HTTP {(int)resp.StatusCode} {snippet}");
+                string body;
+                try
+                {
+                    body = await BoundedHttp.ReadBodyAsync(resp, MaxModelsResponseBytes, ct).ConfigureAwait(false);
+                }
+                catch (BoundedHttp.BodyTooLargeException ex)
+                {
+                    throw ProviderError("provider.failed", $"provider-models.body: response exceeds {ex.MaxBytes} bytes");
+                }
+                catch (Exception ex)
+                {
+                    throw ProviderError("provider.failed", $"provider-models.body: {ex.Message}");
+                }
+
+                if (!resp.IsSuccessStatusCode)
+                {
+                    var snippet = body.Length > 160 ? body[..160] : body;
+                    throw ProviderError("provider.failed", $"provider-models.status: HTTP {(int)resp.StatusCode} {snippet}");
+                }
+
+                // Wait briefly for the parallel models.dev warm-up (already bounded by 2s warmCts).
+                await warmTask.ConfigureAwait(false);
+
+                var parsed = ParseModelsResponseWithMetadata(body);
+                var ids = new List<string>(parsed.Count);
+                var details = new List<FetchedRemoteModel>(parsed.Count);
+                foreach (var item in parsed)
+                {
+                    ids.Add(item.ModelId);
+                    var smart = ResolveModelConfig(item.ModelId, apiType, baseUrl, providerName);
+                    var contextWindow = smart.ContextWindow ?? item.ContextWindow;
+                    var supportsVision = smart.Matched
+                        ? smart.SupportsVision
+                        : (item.SupportsVision ?? false);
+                    var configSource = smart.ConfigSource
+                        ?? (item.ContextWindow is > 0 || item.SupportsVision is not null ? "upstream" : null);
+                    details.Add(new FetchedRemoteModel(
+                        item.ModelId,
+                        contextWindow,
+                        supportsVision,
+                        smart.Matched,
+                        smart.MaxOutputTokens,
+                        ConfigSource: configSource,
+                        DisplayName: smart.DisplayName,
+                        ReasoningLevels: smart.ReasoningLevels,
+                        SupportsPdf: smart.SupportsPdf,
+                        SupportsAudio: smart.SupportsAudio,
+                        SupportsVideo: smart.SupportsVideo,
+                        SupportsToolCall: smart.SupportsToolCall,
+                        SupportsJsonSchemaOutput: smart.SupportsJsonSchemaOutput,
+                        SupportsNativeWebSearch: smart.SupportsNativeWebSearch,
+                        SupportsMidConversationSystem: smart.SupportsMidConversationSystem));
+                }
+                return (providerId, baseUrl, ids, details);
             }
-
-            // Wait briefly for the parallel models.dev warm-up (already bounded by 2s warmCts).
-            await warmTask.ConfigureAwait(false);
-
-            var parsed = ParseModelsResponseWithMetadata(body);
-            var ids = new List<string>(parsed.Count);
-            var details = new List<FetchedRemoteModel>(parsed.Count);
-            foreach (var item in parsed)
+        }
+        finally
+        {
+            if (!warmTask.IsCompleted)
             {
-                ids.Add(item.ModelId);
-                var smart = ResolveModelConfig(item.ModelId, apiType, baseUrl, providerName);
-                var contextWindow = smart.ContextWindow ?? item.ContextWindow;
-                var supportsVision = smart.Matched
-                    ? smart.SupportsVision
-                    : (item.SupportsVision ?? false);
-                var configSource = smart.ConfigSource
-                    ?? (item.ContextWindow is > 0 || item.SupportsVision is not null ? "upstream" : null);
-                details.Add(new FetchedRemoteModel(
-                    item.ModelId,
-                    contextWindow,
-                    supportsVision,
-                    smart.Matched,
-                    smart.MaxOutputTokens,
-                    ConfigSource: configSource,
-                    DisplayName: smart.DisplayName,
-                    ReasoningLevels: smart.ReasoningLevels,
-                    SupportsPdf: smart.SupportsPdf,
-                    SupportsAudio: smart.SupportsAudio,
-                    SupportsVideo: smart.SupportsVideo,
-                    SupportsToolCall: smart.SupportsToolCall,
-                    SupportsJsonSchemaOutput: smart.SupportsJsonSchemaOutput,
-                    SupportsNativeWebSearch: smart.SupportsNativeWebSearch,
-                    SupportsMidConversationSystem: smart.SupportsMidConversationSystem));
+                try { warmCts.Cancel(); } catch { }
+                try { await warmTask.ConfigureAwait(false); } catch { }
             }
-            return (providerId, baseUrl, ids, details);
         }
     }
 
