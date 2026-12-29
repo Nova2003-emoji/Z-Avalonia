@@ -121,6 +121,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(entries);
         _staticEntries.Clear();
         _staticEntries.AddRange(entries);
+        if (IsOpen) Rebuild();
     }
 
     [RelayCommand]

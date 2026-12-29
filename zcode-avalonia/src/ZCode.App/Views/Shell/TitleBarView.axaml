@@ -69,7 +69,7 @@
               CornerRadius="7"
               AutomationProperties.AutomationId="CommandPaletteButton"
               Command="{Binding CommandPalette.OpenCommand}"
-              ToolTip.Tip="搜索命令、会话或文件 (Ctrl+K)">
+              ToolTip.Tip="{Binding Settings.Shortcuts.CommandPaletteTooltip}">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
           <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13"
                                Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
@@ -81,7 +81,7 @@
                   BorderThickness="0"
                   CornerRadius="4" Padding="5,1"
                   VerticalAlignment="Center">
-            <TextBlock Text="Ctrl K" FontSize="10"
+            <TextBlock Text="{Binding Settings.Shortcuts.CommandPaletteGesture}" FontSize="10"
                        Foreground="{DynamicResource TextMuted}"/>
           </Border>
         </Grid>

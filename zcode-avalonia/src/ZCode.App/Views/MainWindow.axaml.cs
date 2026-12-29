@@ -62,12 +62,16 @@ public partial class MainWindow : Window
         viewModel.Session.PropertyChanged += OnSessionPropertyChanged;
         viewModel.SearchRequested += OnSearchRequested;
         viewModel.OpenWorkspaceRequested += OnOpenWorkspaceRequested;
+        viewModel.ExportMarkdownRequested += OnExportMarkdownRequested;
         viewModel.CommandPalette.PropertyChanged += OnPalettePropertyChanged;
         viewModel.Layout.PropertyChanged += OnLayoutPropertyChanged;
         viewModel.ClipboardTextRequested += OnClipboardTextRequested;
         viewModel.RewindRequested += OnRewindTargetRequested;
         viewModel.ForkRequested += OnForkTargetRequested;
         viewModel.DeleteTaskRequested += OnDeleteTaskRequested;
+
+        CenterGrid.AddHandler(DragDrop.DragOverEvent, OnCenterDragOver);
+        CenterGrid.AddHandler(DragDrop.DropEvent, OnCenterDrop);
 
         Opened += OnOpened;
         Closing += OnClosing;
@@ -159,6 +163,9 @@ public partial class MainWindow : Window
         _viewModel.Session.PropertyChanged -= OnSessionPropertyChanged;
         _viewModel.SearchRequested -= OnSearchRequested;
         _viewModel.OpenWorkspaceRequested -= OnOpenWorkspaceRequested;
+        _viewModel.ExportMarkdownRequested -= OnExportMarkdownRequested;
+        CenterGrid.RemoveHandler(DragDrop.DragOverEvent, OnCenterDragOver);
+        CenterGrid.RemoveHandler(DragDrop.DropEvent, OnCenterDrop);
         _viewModel.CommandPalette.PropertyChanged -= OnPalettePropertyChanged;
         _viewModel.Layout.PropertyChanged -= OnLayoutPropertyChanged;
         _viewModel.ClipboardTextRequested -= OnClipboardTextRequested;
@@ -496,6 +503,9 @@ public partial class MainWindow : Window
             case ShortcutActionIds.OpenWorkspace:
                 OnOpenWorkspaceRequested();
                 return true;
+            case ShortcutActionIds.SearchTranscript:
+                _viewModel.SearchCommand.Execute(null);
+                return true;
             default:
                 return false;
         }
@@ -699,6 +709,115 @@ public partial class MainWindow : Window
     {
         _viewModel.CloseSessionMenuCommand.Execute(null);
         OnForkRequested(sender, e);
+    }
+
+    private void OnCenterDragOver(object? sender, DragEventArgs e)
+    {
+        if (!_viewModel.Session.HasSession)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var files = e.DataTransfer.TryGetFiles();
+        e.DragEffects = files is { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnCenterDrop(object? sender, DragEventArgs e)
+    {
+        if (!_viewModel.Session.HasSession) return;
+        try
+        {
+            var files = e.DataTransfer.TryGetFiles();
+            if (files is null || files.Length == 0) return;
+
+            e.Handled = true;
+            var added = 0;
+            var failed = 0;
+            var skippedDirs = 0;
+            foreach (var item in files)
+            {
+                var path = item.TryGetLocalPath();
+                if (string.IsNullOrWhiteSpace(path)) continue;
+                if (Directory.Exists(path))
+                {
+                    skippedDirs++;
+                    continue;
+                }
+                if (!File.Exists(path)) continue;
+                if (await _viewModel.AddAttachmentAsync(path))
+                    added++;
+                else
+                    failed++;
+            }
+
+            if (added > 0)
+            {
+                if (failed > 0)
+                    _viewModel.StatusText = $"已附加 {added} 个文件，{failed} 个上传失败";
+                else if (skippedDirs > 0)
+                    _viewModel.StatusText = $"已附加 {added} 个文件（已忽略 {skippedDirs} 个文件夹）";
+                else
+                    _viewModel.StatusText = $"已附加 {added} 个文件";
+            }
+            else if (failed == 0 && skippedDirs > 0)
+            {
+                _viewModel.StatusText = "暂不支持直接拖拽文件夹，请拖入具体文件或图片";
+            }
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusText = "拖拽附加文件失败：" + ex.Message;
+        }
+    }
+
+    private void OnExportMarkdownMenuClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.CloseSessionMenuCommand.Execute(null);
+        OnExportMarkdownRequested();
+    }
+
+    private async void OnExportMarkdownRequested()
+    {
+        if (!_viewModel.Session.HasSession)
+        {
+            _viewModel.StatusText = "当前没有可导出的会话";
+            return;
+        }
+
+        // Snapshot before the modal picker opens so switching sessions mid-dialog exports cleanly.
+        var suggestedName = _viewModel.Session.SuggestExportFileName();
+        var markdown = _viewModel.Session.BuildMarkdownExport();
+
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出会话为 Markdown",
+                SuggestedFileName = suggestedName,
+                DefaultExtension = "md",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("Markdown 文档") { Patterns = ["*.md"] },
+                    FilePickerFileTypes.All,
+                ],
+            });
+            if (file is null) return;
+
+            await using var stream = await file.OpenWriteAsync();
+            if (stream.CanSeek) stream.SetLength(0);
+            await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            await writer.WriteAsync(markdown);
+            await writer.FlushAsync();
+
+            _viewModel.StatusText = $"已导出会话：{file.Name}";
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusText = "导出会话失败：" + ex.Message;
+        }
     }
 
     private void OnCopyMenuClick(object? sender, RoutedEventArgs e)

@@ -586,9 +586,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             DynamicEntries = BuildDynamicPaletteEntries,
         };
+        Settings.Shortcuts.BindingsChanged += OnShortcutBindingsChanged;
         Session.PropertyChanged += OnHeaderSessionChanged;
         Projects.PropertyChanged += OnHeaderProjectsChanged;
     }
+
+    private void OnShortcutBindingsChanged() =>
+        CommandPalette.SetStaticEntries(BuildStaticPaletteEntries());
 
     private void OnHeaderSessionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -697,6 +701,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Raised when the footer asks the app for a folder-picker open-workspace flow.</summary>
     public event Action? OpenWorkspaceRequested;
+
+    /// <summary>Raised when the user requests exporting the current transcript to Markdown.</summary>
+    public event Action? ExportMarkdownRequested;
 
     // ── M90 Sidebar: search toggle, session history, account label, project tree actions ────
 
@@ -878,6 +885,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Tasks.PinToggleRequested -= OnTaskPinToggleRequested;
         Settings.ModelsChanged -= OnSettingsModelsChanged;
         Settings.PropertyChanged -= OnSettingsPropertyChanged;
+        Settings.Shortcuts.BindingsChanged -= OnShortcutBindingsChanged;
         _coordinator.Dispose();
         _decisionGate.Dispose();
         Settings.Dispose();

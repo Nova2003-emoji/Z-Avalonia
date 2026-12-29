@@ -33,7 +33,7 @@ public sealed class HandFeelBatch2Tests : IDisposable
     {
         var vm = new ShortcutsViewModel(TempFile("shortcuts.json"));
 
-        Assert.Equal(8, vm.Items.Count);
+        Assert.Equal(9, vm.Items.Count);
         Assert.Equal("Ctrl+K", vm.GetGesture(ShortcutActionIds.CommandPalette));
         Assert.Equal("Ctrl+B", vm.GetGesture(ShortcutActionIds.ToggleSidebar));
         Assert.Equal("Ctrl+Alt+B", vm.GetGesture(ShortcutActionIds.ToggleRightDrawer));
@@ -42,6 +42,7 @@ public sealed class HandFeelBatch2Tests : IDisposable
         Assert.Equal("Ctrl+N", vm.GetGesture(ShortcutActionIds.NewSession));
         Assert.Equal("Ctrl+Shift+L", vm.GetGesture(ShortcutActionIds.ToggleTheme));
         Assert.Equal("Ctrl+O", vm.GetGesture(ShortcutActionIds.OpenWorkspace));
+        Assert.Equal("Ctrl+F", vm.GetGesture(ShortcutActionIds.SearchTranscript));
         Assert.All(vm.Items, row => Assert.Equal(row.Description.Length > 0, row.Label.Length > 0));
         Assert.Contains("命令面板", vm.Items[0].Description, StringComparison.Ordinal);
     }
@@ -153,7 +154,7 @@ public sealed class HandFeelBatch2Tests : IDisposable
         Assert.Equal("Ctrl+K", vm.GetGesture(ShortcutActionIds.CommandPalette));
 
         var vm2 = new ShortcutsViewModel(Path.Combine(_tempDir, "does-not-exist", "shortcuts.json"));
-        Assert.Equal(8, vm2.Items.Count);
+        Assert.Equal(9, vm2.Items.Count);
     }
 
     [Fact]

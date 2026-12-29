@@ -18,6 +18,7 @@ public static class ShortcutActionIds
     public const string NewSession = "new_session";
     public const string ToggleTheme = "toggle_theme";
     public const string OpenWorkspace = "open_workspace";
+    public const string SearchTranscript = "search_transcript";
 }
 
 /// <summary>
@@ -44,6 +45,7 @@ public sealed partial class ShortcutsViewModel : ObservableObject
         (ShortcutActionIds.NewSession, "新建会话", "新建会话", "Ctrl+N"),
         (ShortcutActionIds.ToggleTheme, "切换主题", "切换深 / 浅主题", "Ctrl+Shift+L"),
         (ShortcutActionIds.OpenWorkspace, "打开工作区", "打开工作区", "Ctrl+O"),
+        (ShortcutActionIds.SearchTranscript, "搜索会话", "在当前会话转录中查找文本", "Ctrl+F"),
     ];
 
     private readonly string _path;
@@ -90,6 +92,15 @@ public sealed partial class ShortcutsViewModel : ObservableObject
     public string ShortcutsPath => _path;
 
     public ObservableCollection<ShortcutRowViewModel> Items { get; } = [];
+
+    /// <summary>Raised whenever any binding changes or resets.</summary>
+    public event Action? BindingsChanged;
+
+    /// <summary>Live shortcut badge for the title-bar command center pill.</summary>
+    public string CommandPaletteGesture => GetGesture(ShortcutActionIds.CommandPalette);
+
+    /// <summary>Live tooltip for the title-bar command center button.</summary>
+    public string CommandPaletteTooltip => $"搜索命令、会话或文件 ({CommandPaletteGesture})";
 
     [ObservableProperty]
     public partial string? RecordingActionId { get; set; }
@@ -210,6 +221,7 @@ public sealed partial class ShortcutsViewModel : ObservableObject
 
         target.DisplayGesture = canonical;
         Save();
+        NotifyBindingsChanged();
         return true;
     }
 
@@ -227,6 +239,7 @@ public sealed partial class ShortcutsViewModel : ObservableObject
         foreach (var row in Items) row.ResetToDefault();
         ResetRecordingState();
         Save();
+        NotifyBindingsChanged();
         StatusText = "已恢复全部默认快捷键";
     }
 
@@ -238,6 +251,14 @@ public sealed partial class ShortcutsViewModel : ObservableObject
             ResetRecordingState();
         }
         Save();
+        NotifyBindingsChanged();
+    }
+
+    private void NotifyBindingsChanged()
+    {
+        OnPropertyChanged(nameof(CommandPaletteGesture));
+        OnPropertyChanged(nameof(CommandPaletteTooltip));
+        BindingsChanged?.Invoke();
     }
 
     /// <summary>Reset the currently recording action (Backspace/Delete while recording).</summary>

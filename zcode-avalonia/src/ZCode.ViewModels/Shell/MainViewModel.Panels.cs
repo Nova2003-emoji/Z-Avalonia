@@ -293,9 +293,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private IEnumerable<CommandPaletteEntryViewModel> BuildStaticPaletteEntries()
     {
-        yield return Palette("新建会话", "创建一个新的工作会话", "会话", "Ctrl+N",
+        var shortcuts = Settings.Shortcuts;
+        yield return Palette("新建会话", "创建一个新的工作会话", "会话", shortcuts.GetGesture(ShortcutActionIds.NewSession),
             "new session 新建 会话", async () => await NewSessionCommand.ExecuteAsync(null));
-        yield return Palette("切换深/浅主题", "在深色与浅色之间切换", "外观", "Ctrl+Shift+L",
+        yield return Palette("切换深/浅主题", "在深色与浅色之间切换", "外观", shortcuts.GetGesture(ShortcutActionIds.ToggleTheme),
             "theme dark light 主题 深色 浅色", () =>
         {
             ToggleLightDarkThemeCommand.Execute(null);
@@ -307,26 +308,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Layout.CycleStatusBarStyleCommand.Execute(null);
             return Task.CompletedTask;
         });
-        yield return Palette("打开设置", "基础设置 / Agent 能力 / 数据与统计", "设置", "Ctrl+,",
+        yield return Palette("打开设置", "基础设置 / Agent 能力 / 数据与统计", "设置", shortcuts.GetGesture(ShortcutActionIds.OpenSettings),
             "settings 设置 preferences", async () => await OpenSettingsAtAsync("basics"));
         if (IsContextInsightsActive)
         {
             yield return Palette("打开上下文洞察", "用量、模型、会话、项目与成本明细", "设置", "",
                 "stats usage insights 统计 洞察 用量 token 费用", async () => await OpenInsightsPageAsync());
         }
-        yield return Palette("开关左侧栏", "显示或隐藏项目与任务列表", "布局", "Ctrl+B",
+        yield return Palette("开关左侧栏", "显示或隐藏项目与任务列表", "布局", shortcuts.GetGesture(ShortcutActionIds.ToggleSidebar),
             "sidebar 侧栏 项目 任务", () =>
         {
             Layout.ToggleSidebarCommand.Execute(null);
             return Task.CompletedTask;
         });
-        yield return Palette("开关右侧抽屉", "显示或隐藏检查器抽屉", "布局", "Ctrl+Alt+B",
+        yield return Palette("开关右侧抽屉", "显示或隐藏检查器抽屉", "布局", shortcuts.GetGesture(ShortcutActionIds.ToggleRightDrawer),
             "drawer inspector 右抽屉 检查器", () =>
         {
             Layout.ToggleRightDrawerCommand.Execute(null);
             return Task.CompletedTask;
         });
-        yield return Palette("开关底部终端", "显示或隐藏 PTY 终端", "布局", "Ctrl+J",
+        yield return Palette("开关底部终端", "显示或隐藏 PTY 终端", "布局", shortcuts.GetGesture(ShortcutActionIds.ToggleTerminal),
             "terminal pty 终端", () =>
         {
             Layout.ToggleTerminalCommand.Execute(null);
@@ -348,15 +349,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             "background bash 后台", async () => await OpenBackgroundTasksCommand.ExecuteAsync(null));
         yield return Palette("压缩上下文", "执行 /compact 释放上下文窗口", "Agent", "",
             "compact context 压缩 上下文", async () => await CompactContextCommand.ExecuteAsync(null));
-        yield return Palette("搜索会话内容", "在转录中查找文本", "会话", "",
+        yield return Palette("搜索会话内容", "在转录中查找文本", "会话", shortcuts.GetGesture(ShortcutActionIds.SearchTranscript),
             "search find 搜索 查找", async () => await SearchCommand.ExecuteAsync(null));
+        yield return Palette("导出会话为 Markdown", "将当前会话转录导出为 .md 文件", "会话", "",
+            "export markdown md 导出 会话", () =>
+        {
+            ExportMarkdownRequested?.Invoke();
+            return Task.CompletedTask;
+        });
         yield return Palette("打开工作流窗口", "独立工作流编辑器", "窗口", "",
             "workflow window 工作流 窗口", async () => await OpenWorkflowsCommand.ExecuteAsync(null));
         yield return Palette("打开自动化", "定时任务与 Off-Peak", "窗口", "",
             "automation cron 自动化 定时", async () => await OpenAutomationCommand.ExecuteAsync(null));
         yield return Palette("信任与权限设置", "Hooks / MCP 信任审查", "窗口", "",
             "trust hooks mcp 信任 权限", async () => await OpenTrustReviewCommand.ExecuteAsync(null));
-        yield return Palette("打开工作区", "选择一个本地文件夹作为工作区", "工作区", "Ctrl+O",
+        yield return Palette("打开工作区", "选择一个本地文件夹作为工作区", "工作区", shortcuts.GetGesture(ShortcutActionIds.OpenWorkspace),
             "workspace folder 工作区 文件夹 打开", () =>
         {
             RequestOpenWorkspaceCommand.Execute(null);

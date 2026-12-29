@@ -52,7 +52,8 @@
         <Grid Grid.Column="2" x:Name="ChatGrid" ColumnDefinitions="*,Auto,Auto"
               IsVisible="{Binding IsChatVisible}">
         <Grid Grid.Column="0" x:Name="CenterGrid" RowDefinitions="*,Auto,Auto,Auto"
-              Background="{DynamicResource BgCanvas}">
+              Background="{DynamicResource BgCanvas}"
+              DragDrop.AllowDrop="True">
           <shell:TranscriptView Grid.Row="0" x:Name="Transcript" />
           <shell:ComposerView Grid.Row="1" x:Name="Composer" Margin="16,4,16,12" />
           <GridSplitter Grid.Row="2" x:Name="TerminalSplitter" Height="3" Margin="16,0"
@@ -196,6 +197,14 @@
               <controls:LucideIcon Data="{StaticResource IconCopy}" Width="13" Height="13"
                                    Foreground="{DynamicResource TextSecondary}"/>
               <TextBlock Text="复制选中内容"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="menuItem" Click="OnExportMarkdownMenuClick"
+                  IsEnabled="{Binding Session.HasSession}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LucideIcon Data="{StaticResource IconFileCode}" Width="13" Height="13"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock Text="导出为 Markdown…"/>
             </StackPanel>
           </Button>
           <Button Classes="menuItem" Command="{Binding OpenTrustReviewCommand}">

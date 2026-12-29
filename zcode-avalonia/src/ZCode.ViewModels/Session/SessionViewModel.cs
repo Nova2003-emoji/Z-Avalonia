@@ -188,6 +188,81 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     /// <summary>Snapshot of resident rows (tests/diagnostics; the view renders Markdown).</summary>
     public IReadOnlyList<TranscriptMessage> Messages => _document.Snapshot();
 
+    /// <summary>
+    /// Formats the resident transcript into a clean, portable Markdown document for one-click export.
+    /// </summary>
+    public string BuildMarkdownExport() =>
+        BuildMarkdownExport(DisplayTitle, Model, _document.Snapshot(), DateTimeOffset.Now);
+
+    /// <summary>Safe default filename (without directory) for Markdown session export.</summary>
+    public string SuggestExportFileName() => SuggestExportFileName(DisplayTitle);
+
+    public static string SuggestExportFileName(string? title)
+    {
+        var raw = string.IsNullOrWhiteSpace(title) ? "zcode-session" : title.Trim();
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new System.Text.StringBuilder(raw.Length + 4);
+        foreach (var ch in raw)
+        {
+            if (Array.IndexOf(invalid, ch) >= 0
+                || char.IsControl(ch)
+                || ch is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*')
+                sb.Append('_');
+            else
+                sb.Append(ch);
+        }
+        var stem = sb.ToString().Trim(' ', '.');
+        if (string.IsNullOrWhiteSpace(stem)) stem = "zcode-session";
+        if (stem.Length > 80) stem = stem[..80].TrimEnd(' ', '.');
+        return stem + ".md";
+    }
+
+    public static string BuildMarkdownExport(
+        string? title,
+        string? model,
+        IReadOnlyList<TranscriptMessage> messages,
+        DateTimeOffset exportedAt)
+    {
+        var nonEmpty = messages.Where(m => !string.IsNullOrWhiteSpace(m.Text)).ToList();
+        var sb = new System.Text.StringBuilder();
+        var heading = string.IsNullOrWhiteSpace(title) ? "ZCode 会话导出" : title.Trim();
+        sb.Append("# ").AppendLine(heading);
+        sb.AppendLine();
+        sb.Append("- **导出时间**：").AppendLine(exportedAt.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(model))
+            sb.Append("- **模型**：`").Append(model.Trim()).AppendLine("`");
+        sb.Append("- **消息数**：").Append(nonEmpty.Count).AppendLine();
+        sb.AppendLine();
+        sb.AppendLine("---");
+        sb.AppendLine();
+
+        foreach (var msg in nonEmpty)
+        {
+            var text = msg.Text.Trim();
+
+            var roleHeader = msg.Role switch
+            {
+                TranscriptRole.User => "用户",
+                TranscriptRole.Assistant => "助手",
+                TranscriptRole.Tool => string.IsNullOrWhiteSpace(msg.ToolName) ? "工具" : $"工具：{msg.ToolName}",
+                TranscriptRole.System => "系统",
+                _ => "消息",
+            };
+
+            sb.Append("## ").Append(roleHeader);
+            if (msg.CreatedAt != default)
+            {
+                sb.Append(" · ").Append(msg.CreatedAt.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine(text);
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
     public bool HasSession => !string.IsNullOrEmpty(SessionId);
 
     partial void OnSessionIdChanged(string? value)
