@@ -23,6 +23,16 @@ public sealed partial class MockHostTransport : IHostTransport
         }));
     }
 
+    private void HandleProviderResolveModelConfig(RpcRequestEnvelope request)
+    {
+        var modelId = ReadString(request, "modelId") ?? string.Empty;
+        EnqueueResult(request.Id, ZCodeJson.SerializeToElement(new ProviderResolveModelConfigResult
+        {
+            ModelId = modelId,
+            MatchedSmartConfig = false,
+        }));
+    }
+
     /// <summary>Deterministic local usage detail: rich mode exercises every M7.1 dimension.</summary>
     private UsageDetailResult BuildUsageDetail(RpcRequestEnvelope request)
     {

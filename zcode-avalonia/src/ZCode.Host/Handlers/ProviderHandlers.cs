@@ -38,6 +38,7 @@ public sealed class ProviderHandlers
         dispatcher.Register(DomainProtocol.Methods.ProviderDelete, HandleDelete);
         dispatcher.Register(DomainProtocol.Methods.ProviderSetEnabled, HandleSetEnabled);
         dispatcher.Register(DomainProtocol.Methods.ProviderListModels, HandleListModels);
+        dispatcher.Register(DomainProtocol.Methods.ProviderResolveModelConfig, HandleResolveModelConfig);
         if (_supervisor is not null && _workspace is not null)
         {
             dispatcher.Register(DomainProtocol.Methods.ProviderTestConnectivity, HandleTestConnectivity);
@@ -111,7 +112,7 @@ public sealed class ProviderHandlers
         var apiType = HostDatabase.GetTrimmedString(p, "apiType");
         var apiKey = HostDatabase.GetTrimmedString(p, "apiKey");
 
-        var (resolvedId, resolvedBaseUrl, models) = await _store
+        var (resolvedId, resolvedBaseUrl, models, modelDetails) = await _store
             .ListRemoteModelsAsync(providerId, baseUrl, apiType, apiKey, ct)
             .ConfigureAwait(false);
 
@@ -124,7 +125,38 @@ public sealed class ProviderHandlers
             w.WriteStartArray();
             foreach (var m in models) w.WriteStringValue(m);
             w.WriteEndArray();
+            w.WritePropertyName("modelDetails");
+            w.WriteStartArray();
+            foreach (var d in modelDetails)
+            {
+                w.WriteStartObject();
+                w.WriteString("modelId", d.ModelId);
+                if (d.ContextWindow is > 0) w.WriteNumber("contextWindow", d.ContextWindow.Value);
+                w.WriteBoolean("supportsVision", d.SupportsVision);
+                w.WriteBoolean("matchedSmartConfig", d.MatchedSmartConfig);
+                if (d.MaxOutputTokens is > 0) w.WriteNumber("maxOutputTokens", d.MaxOutputTokens.Value);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
         });
+    }
+
+    private ValueTask<byte[]> HandleResolveModelConfig(JsonElement? p, CancellationToken ct)
+    {
+        var modelId = HostDatabase.GetTrimmedString(p, "modelId") ?? string.Empty;
+        var apiType = HostDatabase.GetTrimmedString(p, "apiType");
+        var resolved = _store.ResolveModelConfig(modelId, apiType);
+
+        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        {
+            w.WriteString("modelId", resolved.ModelId);
+            w.WriteBoolean("matchedSmartConfig", resolved.Matched);
+            if (resolved.MatchedPattern is not null) w.WriteString("matchedPattern", resolved.MatchedPattern);
+            if (resolved.ContextWindow is > 0) w.WriteNumber("contextWindow", resolved.ContextWindow.Value);
+            w.WriteBoolean("supportsVision", resolved.SupportsVision);
+            if (resolved.MaxOutputTokens is > 0) w.WriteNumber("maxOutputTokens", resolved.MaxOutputTokens.Value);
+        });
+        return ValueTask.FromResult(bytes);
     }
 
     private async ValueTask<byte[]> HandleTestConnectivity(JsonElement? p, CancellationToken ct)
@@ -220,6 +252,8 @@ public sealed class ProviderHandlers
             w.WriteString("displayName", m.DisplayName);
             w.WriteBoolean("enabled", m.Enabled);
             w.WriteNumber("contextWindow", m.ContextWindow);
+            w.WriteBoolean("supportsVision", m.SupportsVision);
+            w.WriteBoolean("matchedSmartConfig", m.MatchedSmartConfig);
             w.WriteEndObject();
         }
         w.WriteEndArray();

@@ -44,6 +44,11 @@ public interface ISettingsProviderService
     /// <summary><c>provider.listModels</c>: probe the provider's standard <c>/v1/models</c>.</summary>
     Task<ProviderListModelsResult> ListModelsAsync(ProviderListModelsParams parameters,
         CancellationToken ct = default);
+
+    /// <summary><c>provider.resolveModelConfig</c>: match a model ID against built-in smart config rules.</summary>
+    Task<ProviderResolveModelConfigResult> ResolveModelConfigAsync(string modelId, string? apiType = null,
+        CancellationToken ct = default) =>
+        Task.FromResult(new ProviderResolveModelConfigResult { ModelId = modelId ?? string.Empty });
 }
 
 public sealed class RpcSettingsProviderService(RpcClient rpc) : ISettingsProviderService
@@ -186,6 +191,22 @@ public sealed class RpcSettingsProviderService(RpcClient rpc) : ISettingsProvide
             element,
             ZCodeJson.Info<ProviderListModelsResult>(),
             TimeSpan.FromSeconds(15),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<ProviderResolveModelConfigResult> ResolveModelConfigAsync(string modelId,
+        string? apiType = null, CancellationToken ct = default)
+    {
+        var element = ZCodeJson.SerializeToElement(new ProviderResolveModelConfigParams
+        {
+            ModelId = modelId ?? string.Empty,
+            ApiType = apiType,
+        });
+        return await _rpc.RequestAsync(
+            DomainProtocol.Methods.ProviderResolveModelConfig,
+            element,
+            ZCodeJson.Info<ProviderResolveModelConfigResult>(),
+            TimeSpan.FromSeconds(5),
             ct).ConfigureAwait(false);
     }
 }

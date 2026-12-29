@@ -12,6 +12,13 @@ namespace ZCode.ViewModels.Settings;
 
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
+    private readonly Dictionary<string, ProviderFetchedModelDto> _fetchedModelMetadata =
+        new(StringComparer.OrdinalIgnoreCase);
+    private int _newModelResolveSeq;
+    private bool _newModelContextEditedManually;
+    private bool _newModelVisionEditedManually;
+    private bool _syncingNewModelSmartFields;
+
     [RelayCommand]
     public async Task FetchProviderModelsAsync(CancellationToken ct = default)
     {
@@ -42,24 +49,56 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 ApiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType,
             }, ct).ConfigureAwait(true);
 
+            // Guard against the user switching to a different provider while /v1/models was in flight.
+            if (!string.Equals(SelectedManagedProvider?.ProviderId, providerId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             var selected = new HashSet<string>(ParseModelIds(ProviderModelId), StringComparer.OrdinalIgnoreCase);
             _syncingProviderModels = true;
             try
             {
                 ProviderModels.Clear();
                 SelectableProviderModels.Clear();
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var rawModel in result.Models)
+                _fetchedModelMetadata.Clear();
+                if (result.ModelDetails is { Length: > 0 })
                 {
-                    if (string.IsNullOrWhiteSpace(rawModel)) continue;
-                    var model = rawModel.Trim();
-                    if (!seen.Add(model)) continue;
-                    ProviderModels.Add(model);
-                    SelectableProviderModels.Add(new SelectableProviderModelViewModel(
-                        model,
-                        selected.Contains(model),
-                        OnSelectableProviderModelToggled));
+                    foreach (var detail in result.ModelDetails)
+                    {
+                        if (!string.IsNullOrWhiteSpace(detail.ModelId))
+                        {
+                            _fetchedModelMetadata[detail.ModelId.Trim()] = detail;
+                        }
+                    }
                 }
+
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var smartMatchedCount = 0;
+                if (result.Models is { Length: > 0 })
+                {
+                    foreach (var rawModel in result.Models)
+                    {
+                        if (string.IsNullOrWhiteSpace(rawModel)) continue;
+                        var model = rawModel.Trim();
+                        if (!seen.Add(model)) continue;
+                        _fetchedModelMetadata.TryGetValue(model, out var detail);
+                        if (detail?.MatchedSmartConfig == true) smartMatchedCount++;
+                        ProviderModels.Add(model);
+                        SelectableProviderModels.Add(new SelectableProviderModelViewModel(
+                            model,
+                            selected.Contains(model),
+                            OnSelectableProviderModelToggled,
+                            contextWindow: detail?.ContextWindow,
+                            supportsVision: detail?.SupportsVision ?? false,
+                            matchedSmartConfig: detail?.MatchedSmartConfig ?? false));
+                    }
+                }
+                ProviderModelListText = ProviderModels.Count == 0
+                    ? $"未返回模型（{result.BaseUrl}）"
+                    : smartMatchedCount > 0
+                        ? $"已拉取 {ProviderModels.Count} 个模型（{smartMatchedCount} 个已匹配智能配置） · {result.BaseUrl}"
+                        : $"已拉取 {ProviderModels.Count} 个模型 · {result.BaseUrl}";
             }
             finally
             {
@@ -67,9 +106,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             }
             RebuildFilteredProviderModels();
             NotifyProviderModelSelectionSummary();
-            ProviderModelListText = ProviderModels.Count == 0
-                ? $"未返回模型（{result.BaseUrl}）"
-                : $"已拉取 {ProviderModels.Count} 个模型 · {result.BaseUrl}";
         }
         catch (Exception ex)
         {
@@ -186,12 +222,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 }
                 else
                 {
+                    _fetchedModelMetadata.TryGetValue(id, out var fetched);
+                    var ctx = fetched?.ContextWindow is > 0 ? fetched.ContextWindow : defaultCtx;
+                    var supportsVision = fetched?.SupportsVision ?? false;
+                    var matchedSmart = fetched?.MatchedSmartConfig ?? false;
                     SelectedProviderModelRows.Add(new ProviderModelRowViewModel(
                         id,
-                        defaultCtx,
-                        supportsVision: false,
+                        ctx,
+                        supportsVision: supportsVision,
                         isEnabled: true,
-                        OnProviderModelRowEnabledToggled));
+                        OnProviderModelRowEnabledToggled,
+                        matchedSmartConfig: matchedSmart,
+                        onEditModelIdChanged: OnEditModelRowIdChanged));
                 }
             }
         }
@@ -371,11 +413,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectableProviderModels.Clear();
         FilteredProviderModels.Clear();
         SelectedProviderModelRows.Clear();
+        _fetchedModelMetadata.Clear();
         IsAddModelPanelOpen = false;
         IsFetchModelsPickerOpen = false;
-        NewModelId = string.Empty;
-        NewModelContextWindow = "200000";
-        NewModelSupportsVision = false;
+        _syncingNewModelSmartFields = true;
+        try
+        {
+            Interlocked.Increment(ref _newModelResolveSeq);
+            NewModelId = string.Empty;
+            NewModelContextWindow = "200000";
+            NewModelSupportsVision = false;
+            IsNewModelSmartConfigMatched = false;
+            _newModelContextEditedManually = false;
+            _newModelVisionEditedManually = false;
+        }
+        finally
+        {
+            _syncingNewModelSmartFields = false;
+        }
         _syncingSelectedProviderEnabled = true;
         SelectedProviderEnabled = true;
         _syncingSelectedProviderEnabled = false;
@@ -410,17 +465,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 ModelId = r.ModelId,
                 ContextWindow = r.ContextWindow ?? contextWindow,
+                SupportsVision = r.SupportsVision,
                 Enabled = r.IsEnabled,
             }).ToArray();
         }
         else
         {
             var modelIds = ParseModelIds(ProviderModelId);
-            models = modelIds.Select(id => new ProviderModelInput
+            models = modelIds.Select(id =>
             {
-                ModelId = id,
-                ContextWindow = contextWindow,
-                Enabled = true,
+                _fetchedModelMetadata.TryGetValue(id, out var fetched);
+                return new ProviderModelInput
+                {
+                    ModelId = id,
+                    ContextWindow = fetched?.ContextWindow is > 0 ? fetched.ContextWindow : contextWindow,
+                    SupportsVision = fetched?.SupportsVision,
+                    Enabled = true,
+                };
             }).ToArray();
         }
         var request = new ProviderSaveParams
@@ -585,7 +646,145 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    public void ToggleAddModelPanel() => IsAddModelPanelOpen = !IsAddModelPanelOpen;
+    public void ToggleAddModelPanel()
+    {
+        IsAddModelPanelOpen = !IsAddModelPanelOpen;
+        if (!IsAddModelPanelOpen)
+        {
+            Interlocked.Increment(ref _newModelResolveSeq);
+            IsNewModelSmartConfigMatched = false;
+            _newModelContextEditedManually = false;
+            _newModelVisionEditedManually = false;
+        }
+        else if (!string.IsNullOrWhiteSpace(NewModelId))
+        {
+            _ = ResolveNewModelSmartConfigAsync(NewModelId.Trim(), Interlocked.Increment(ref _newModelResolveSeq));
+        }
+    }
+
+    partial void OnNewModelIdChanged(string value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            Interlocked.Increment(ref _newModelResolveSeq);
+            IsNewModelSmartConfigMatched = false;
+            _newModelContextEditedManually = false;
+            _newModelVisionEditedManually = false;
+            return;
+        }
+
+        if (_settingsProvider is null) return;
+        _ = ResolveNewModelSmartConfigAsync(trimmed, Interlocked.Increment(ref _newModelResolveSeq));
+    }
+
+    partial void OnNewModelContextWindowChanged(string value)
+    {
+        if (!_syncingNewModelSmartFields && IsAddModelPanelOpen)
+        {
+            _newModelContextEditedManually = true;
+        }
+    }
+
+    partial void OnNewModelSupportsVisionChanged(bool value)
+    {
+        if (!_syncingNewModelSmartFields && IsAddModelPanelOpen)
+        {
+            _newModelVisionEditedManually = true;
+        }
+    }
+
+    partial void OnProviderApiTypeChanged(string value)
+    {
+        if (_settingsProvider is null) return;
+        if (IsAddModelPanelOpen && !string.IsNullOrWhiteSpace(NewModelId))
+        {
+            _ = ResolveNewModelSmartConfigAsync(NewModelId.Trim(), Interlocked.Increment(ref _newModelResolveSeq));
+        }
+        foreach (var row in SelectedProviderModelRows)
+        {
+            if (row.IsEditing && !string.IsNullOrWhiteSpace(row.EditModelId))
+            {
+                _ = ResolveEditModelSmartConfigAsync(row, row.EditModelId.Trim(), Interlocked.Increment(ref row.EditResolveSeq));
+            }
+        }
+    }
+
+    private async Task ResolveNewModelSmartConfigAsync(string modelId, int seq)
+    {
+        if (_settingsProvider is null) return;
+        try
+        {
+            var apiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType;
+            var res = await _settingsProvider.ResolveModelConfigAsync(modelId, apiType).ConfigureAwait(true);
+            if (seq != Volatile.Read(ref _newModelResolveSeq)) return;
+            if (!string.Equals(NewModelId?.Trim(), modelId, StringComparison.Ordinal)) return;
+
+            IsNewModelSmartConfigMatched = res.MatchedSmartConfig;
+            if (res.MatchedSmartConfig)
+            {
+                _syncingNewModelSmartFields = true;
+                try
+                {
+                    if (!_newModelContextEditedManually && res.ContextWindow is > 0)
+                    {
+                        NewModelContextWindow = res.ContextWindow.Value.ToString();
+                    }
+                    if (!_newModelVisionEditedManually)
+                    {
+                        NewModelSupportsVision = res.SupportsVision;
+                    }
+                }
+                finally
+                {
+                    _syncingNewModelSmartFields = false;
+                }
+            }
+        }
+        catch
+        {
+            // Smart config lookup is best-effort and must never interrupt typing.
+        }
+    }
+
+    private void OnEditModelRowIdChanged(ProviderModelRowViewModel row, string value)
+    {
+        if (_settingsProvider is null) return;
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            Interlocked.Increment(ref row.EditResolveSeq);
+            row.EditMatchedSmartConfig = false;
+            return;
+        }
+        _ = ResolveEditModelSmartConfigAsync(row, trimmed, Interlocked.Increment(ref row.EditResolveSeq));
+    }
+
+    private async Task ResolveEditModelSmartConfigAsync(ProviderModelRowViewModel row, string modelId, int seq)
+    {
+        if (_settingsProvider is null) return;
+        try
+        {
+            var apiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType;
+            var res = await _settingsProvider.ResolveModelConfigAsync(modelId, apiType).ConfigureAwait(true);
+            if (seq != Volatile.Read(ref row.EditResolveSeq)) return;
+            if (!row.IsEditing || !string.Equals(row.EditModelId?.Trim(), modelId, StringComparison.Ordinal)) return;
+
+            row.EditMatchedSmartConfig = res.MatchedSmartConfig;
+            if (res.MatchedSmartConfig && !string.Equals(modelId, row.ModelId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (res.ContextWindow is > 0)
+                {
+                    row.EditContextWindowText = res.ContextWindow.Value.ToString();
+                }
+                row.EditSupportsVision = res.SupportsVision;
+            }
+        }
+        catch
+        {
+            // Best-effort lookup.
+        }
+    }
 
     [RelayCommand]
     public async Task ConfirmAddModelAsync(CancellationToken ct = default)
@@ -598,11 +797,53 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
         var ctx = ParseContextWindowString(NewModelContextWindow) ?? ParseContextWindow();
+        var matchedSmart = IsNewModelSmartConfigMatched;
+        var supportsVision = NewModelSupportsVision;
+        if (_settingsProvider is not null && !matchedSmart)
+        {
+            try
+            {
+                var apiType = string.IsNullOrWhiteSpace(ProviderApiType) ? "openai-chat-completions" : ProviderApiType;
+                var resolved = await _settingsProvider.ResolveModelConfigAsync(id, apiType, ct).ConfigureAwait(true);
+                matchedSmart = resolved.MatchedSmartConfig;
+                if (matchedSmart)
+                {
+                    if (!_newModelContextEditedManually && resolved.ContextWindow is > 0)
+                    {
+                        ctx = resolved.ContextWindow.Value;
+                    }
+                    if (!_newModelVisionEditedManually)
+                    {
+                        supportsVision = resolved.SupportsVision;
+                    }
+                }
+            }
+            catch
+            {
+                // Best-effort.
+            }
+        }
+
         SelectedProviderModelRows.Add(new ProviderModelRowViewModel(
-            id, ctx, NewModelSupportsVision, isEnabled: true, OnProviderModelRowEnabledToggled));
+            id, ctx, supportsVision, isEnabled: true, OnProviderModelRowEnabledToggled,
+            matchedSmartConfig: matchedSmart,
+            onEditModelIdChanged: OnEditModelRowIdChanged));
         SyncProviderModelTextFromRows();
-        NewModelId = string.Empty;
-        NewModelSupportsVision = false;
+        _syncingNewModelSmartFields = true;
+        try
+        {
+            Interlocked.Increment(ref _newModelResolveSeq);
+            NewModelId = string.Empty;
+            NewModelContextWindow = "200000";
+            NewModelSupportsVision = false;
+            IsNewModelSmartConfigMatched = false;
+            _newModelContextEditedManually = false;
+            _newModelVisionEditedManually = false;
+        }
+        finally
+        {
+            _syncingNewModelSmartFields = false;
+        }
         IsAddModelPanelOpen = false;
         if (SelectedManagedProvider is not null && !string.IsNullOrWhiteSpace(ProviderName) && _settingsProvider is not null)
         {
@@ -646,7 +887,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         row.EditModelId = row.ModelId;
         row.EditContextWindowText = row.ContextWindow?.ToString() ?? string.Empty;
         row.EditSupportsVision = row.SupportsVision;
+        row.EditMatchedSmartConfig = row.MatchedSmartConfig;
         row.IsEditing = true;
+        if (_settingsProvider is not null && !string.IsNullOrWhiteSpace(row.ModelId))
+        {
+            _ = ResolveEditModelSmartConfigAsync(row, row.ModelId.Trim(), Interlocked.Increment(ref row.EditResolveSeq));
+        }
     }
 
     [RelayCommand]
@@ -658,6 +904,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         row.ModelId = newId;
         row.ContextWindow = ParseContextWindowString(row.EditContextWindowText);
         row.SupportsVision = row.EditSupportsVision;
+        row.MatchedSmartConfig = row.EditMatchedSmartConfig;
         row.IsEditing = false;
         SyncProviderModelTextFromRows();
         if (SelectedManagedProvider is not null && _settingsProvider is not null)
@@ -732,6 +979,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             ModelId = r.ModelId,
             ContextWindow = r.ContextWindow,
+            SupportsVision = r.SupportsVision,
             Enabled = r.IsEnabled,
         }).ToArray();
         try
@@ -773,14 +1021,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             };
             SelectedProviderEnabled = value.Enabled;
             SelectedProviderModelRows.Clear();
+            _fetchedModelMetadata.Clear();
             foreach (var model in value.Models)
             {
                 SelectedProviderModelRows.Add(new ProviderModelRowViewModel(
                     model.ModelId,
                     model.ContextWindow > 0 ? model.ContextWindow : null,
-                    supportsVision: false,
+                    supportsVision: model.SupportsVision,
                     isEnabled: model.Enabled,
-                    OnProviderModelRowEnabledToggled));
+                    OnProviderModelRowEnabledToggled,
+                    matchedSmartConfig: model.MatchedSmartConfig,
+                    onEditModelIdChanged: OnEditModelRowIdChanged));
             }
             if (SelectedProviderModelRows.Count == 0)
             {
@@ -791,13 +1042,30 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                         value.DefaultContextWindow > 0 ? value.DefaultContextWindow : null,
                         supportsVision: false,
                         isEnabled: true,
-                        OnProviderModelRowEnabledToggled));
+                        OnProviderModelRowEnabledToggled,
+                        matchedSmartConfig: false,
+                        onEditModelIdChanged: OnEditModelRowIdChanged));
                 }
             }
             ProviderModelId = string.Join(", ", value.ModelIds);
             if (value.DefaultContextWindow > 0) ProviderContextWindow = value.DefaultContextWindow.ToString();
             IsAddModelPanelOpen = false;
             IsFetchModelsPickerOpen = false;
+            _syncingNewModelSmartFields = true;
+            try
+            {
+                Interlocked.Increment(ref _newModelResolveSeq);
+                NewModelId = string.Empty;
+                NewModelContextWindow = "200000";
+                NewModelSupportsVision = false;
+                IsNewModelSmartConfigMatched = false;
+                _newModelContextEditedManually = false;
+                _newModelVisionEditedManually = false;
+            }
+            finally
+            {
+                _syncingNewModelSmartFields = false;
+            }
         }
         finally
         {

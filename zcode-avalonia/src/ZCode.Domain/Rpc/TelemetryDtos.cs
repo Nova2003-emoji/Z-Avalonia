@@ -205,11 +205,37 @@ public sealed record ProviderListModelsParams
     [JsonPropertyName("apiType")] public string? ApiType { get; init; }
 }
 
+public sealed record ProviderFetchedModelDto
+{
+    [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
+    [JsonPropertyName("contextWindow")] public long? ContextWindow { get; init; }
+    [JsonPropertyName("supportsVision")] public bool SupportsVision { get; init; }
+    [JsonPropertyName("matchedSmartConfig")] public bool MatchedSmartConfig { get; init; }
+    [JsonPropertyName("maxOutputTokens")] public long? MaxOutputTokens { get; init; }
+}
+
 public sealed record ProviderListModelsResult
 {
     [JsonPropertyName("providerId")] public string? ProviderId { get; init; }
     [JsonPropertyName("baseUrl")] public string BaseUrl { get; init; } = string.Empty;
     [JsonPropertyName("models")] public string[] Models { get; init; } = [];
+    [JsonPropertyName("modelDetails")] public ProviderFetchedModelDto[] ModelDetails { get; init; } = [];
+}
+
+public sealed record ProviderResolveModelConfigParams
+{
+    [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
+    [JsonPropertyName("apiType")] public string? ApiType { get; init; }
+}
+
+public sealed record ProviderResolveModelConfigResult
+{
+    [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
+    [JsonPropertyName("matchedSmartConfig")] public bool MatchedSmartConfig { get; init; }
+    [JsonPropertyName("matchedPattern")] public string? MatchedPattern { get; init; }
+    [JsonPropertyName("contextWindow")] public long? ContextWindow { get; init; }
+    [JsonPropertyName("supportsVision")] public bool SupportsVision { get; init; }
+    [JsonPropertyName("maxOutputTokens")] public long? MaxOutputTokens { get; init; }
 }
 
 public sealed record ProjectSetIconParams

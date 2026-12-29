@@ -207,6 +207,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public partial bool NewModelSupportsVision { get; set; }
 
     [ObservableProperty]
+    public partial bool IsNewModelSmartConfigMatched { get; set; }
+
+    [ObservableProperty]
     public partial bool SelectedProviderEnabled { get; set; } = true;
 
     /// <summary>M7.1 workbench layout (theme / status bar) shown by the Basics group.</summary>

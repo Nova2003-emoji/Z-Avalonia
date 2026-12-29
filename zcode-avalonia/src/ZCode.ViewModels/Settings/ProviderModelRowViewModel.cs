@@ -6,18 +6,23 @@ namespace ZCode.ViewModels.Settings;
 public sealed partial class ProviderModelRowViewModel : ObservableObject
 {
     private readonly Action<ProviderModelRowViewModel, bool>? _onEnabledToggled;
+    private readonly Action<ProviderModelRowViewModel, string>? _onEditModelIdChanged;
     private bool _suppressCallback;
+    internal int EditResolveSeq;
 
     public ProviderModelRowViewModel(
         string modelId,
         long? contextWindow = null,
         bool supportsVision = false,
         bool isEnabled = true,
-        Action<ProviderModelRowViewModel, bool>? onEnabledToggled = null)
+        Action<ProviderModelRowViewModel, bool>? onEnabledToggled = null,
+        bool matchedSmartConfig = false,
+        Action<ProviderModelRowViewModel, string>? onEditModelIdChanged = null)
     {
         ModelId = modelId;
         ContextWindow = contextWindow is > 0 ? contextWindow : null;
         SupportsVision = supportsVision;
+        MatchedSmartConfig = matchedSmartConfig;
         // Install the toggle callback AFTER the initial Enabled assignment: the row may be created
         // with isEnabled = false and must not notify its owner while still being constructed.
         IsEnabled = isEnabled;
@@ -25,6 +30,8 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
         EditModelId = modelId;
         EditContextWindowText = ContextWindow?.ToString() ?? string.Empty;
         EditSupportsVision = supportsVision;
+        EditMatchedSmartConfig = matchedSmartConfig;
+        _onEditModelIdChanged = onEditModelIdChanged;
     }
 
     [ObservableProperty]
@@ -35,6 +42,9 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool SupportsVision { get; set; }
+
+    [ObservableProperty]
+    public partial bool MatchedSmartConfig { get; set; }
 
     [ObservableProperty]
     public partial bool IsEnabled { get; set; }
@@ -53,6 +63,17 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool EditSupportsVision { get; set; }
+
+    [ObservableProperty]
+    public partial bool EditMatchedSmartConfig { get; set; }
+
+    partial void OnEditModelIdChanged(string value)
+    {
+        if (IsEditing)
+        {
+            _onEditModelIdChanged?.Invoke(this, value);
+        }
+    }
 
     public bool HasContextWindow => ContextWindow is > 0;
 

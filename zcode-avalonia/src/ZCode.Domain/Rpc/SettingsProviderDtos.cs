@@ -53,6 +53,8 @@ public sealed record ProviderModelDto
     [JsonPropertyName("displayName")] public string DisplayName { get; init; } = string.Empty;
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
     [JsonPropertyName("contextWindow")] public long ContextWindow { get; init; }
+    [JsonPropertyName("supportsVision")] public bool SupportsVision { get; init; }
+    [JsonPropertyName("matchedSmartConfig")] public bool MatchedSmartConfig { get; init; }
 }
 
 public sealed record ProviderDto
@@ -77,6 +79,7 @@ public sealed record ProviderModelInput
 {
     [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
     [JsonPropertyName("contextWindow")] public long? ContextWindow { get; init; }
+    [JsonPropertyName("supportsVision")] public bool? SupportsVision { get; init; }
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
 }
 

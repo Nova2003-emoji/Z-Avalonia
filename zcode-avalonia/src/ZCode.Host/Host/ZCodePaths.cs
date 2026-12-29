@@ -186,7 +186,10 @@ public sealed class ZCodePaths
         var envEntry = NonEmptyEnv("ZCODE_AGENT_ENTRY");
         if (envEntry is not null && File.Exists(envEntry))
         {
-            return BuildDiscoveredAgent(Path.GetFullPath(envEntry), appExe: null, builtinConfig: null);
+            var full = Path.GetFullPath(envEntry);
+            var entryDir = Path.GetDirectoryName(full);
+            var builtin = entryDir is not null ? FindBuiltinProviderConfig(entryDir) : null;
+            return BuildDiscoveredAgent(full, appExe: null, builtinConfig: builtin);
         }
 
         // 2. Bundled agent beside the current executable
@@ -202,7 +205,11 @@ public sealed class ZCodePaths
         {
             if (File.Exists(candidate))
             {
-                return new DiscoveredAgent(Path.GetFullPath(candidate), AgentEntryKind.NativeExe);
+                var full = Path.GetFullPath(candidate);
+                var agentDir = Path.GetDirectoryName(full);
+                var builtin = (agentDir is not null ? FindBuiltinProviderConfig(agentDir) : null)
+                              ?? FindBuiltinProviderConfig(exeDir);
+                return new DiscoveredAgent(full, AgentEntryKind.NativeExe, BuiltinProviderConfigPath: builtin);
             }
         }
 
@@ -248,7 +255,48 @@ public sealed class ZCodePaths
 
         if (newestPath is not null)
         {
-            return BuildDiscoveredAgent(Path.GetFullPath(newestPath), appExe: null, builtinConfig: null);
+            var full = Path.GetFullPath(newestPath);
+            var runtimeDir = Path.GetDirectoryName(full);
+            var releaseDir = runtimeDir is not null ? Path.GetDirectoryName(runtimeDir) : null;
+            var builtin = (runtimeDir is not null ? FindBuiltinProviderConfig(runtimeDir) : null)
+                          ?? (releaseDir is not null ? FindBuiltinProviderConfig(releaseDir) : null);
+            return BuildDiscoveredAgent(full, appExe: null, builtinConfig: builtin);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Locates the official agent's <c>zcode-builtin.json</c> rule catalog (if available locally).
+    /// </summary>
+    public string? DiscoverBuiltinProviderConfig(string? baseDirectory = null)
+    {
+        var envBuiltin = NonEmptyEnv("ZCODE_BUILTIN_PROVIDER_CONFIG");
+        if (envBuiltin is not null && File.Exists(envBuiltin))
+            return Path.GetFullPath(envBuiltin);
+
+        var discovered = DiscoverAgent(baseDirectory)?.BuiltinProviderConfigPath;
+        if (!string.IsNullOrWhiteSpace(discovered) && File.Exists(discovered))
+            return discovered;
+
+        var exeDir = string.IsNullOrWhiteSpace(baseDirectory) ? AppContext.BaseDirectory : baseDirectory;
+        var probeDirs = new List<string>
+        {
+            Path.Combine(exeDir, "agent"),
+            exeDir,
+            Path.Combine(exeDir, "resources"),
+            ZCodeHome,
+            Path.Combine(HomeDir, ".zcode"),
+        };
+        var osProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(osProfile) && !SamePath(osProfile, HomeDir))
+        {
+            probeDirs.Add(Path.Combine(osProfile, ".zcode"));
+        }
+        foreach (var dir in probeDirs)
+        {
+            var found = FindBuiltinProviderConfig(dir);
+            if (found is not null) return found;
         }
 
         return null;

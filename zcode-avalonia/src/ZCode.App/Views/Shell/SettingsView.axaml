@@ -92,6 +92,22 @@
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,10"/>
     </Style>
+    <Style Selector="Border.smartConfigBadge">
+      <Setter Property="Background" Value="{DynamicResource StatusSuccessBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccess}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="9,3"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
+    <Style Selector="Border.smartConfigChip">
+      <Setter Property="Background" Value="{DynamicResource StatusSuccessBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccess}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,1"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
     <Style Selector="Button.primaryAction">
       <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
@@ -599,9 +615,27 @@
                               <DataTemplate x:DataType="vm:SelectableProviderModelViewModel">
                                 <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                           Padding="8,4" Margin="2,1" HorizontalAlignment="Stretch">
-                                  <TextBlock Text="{Binding ModelId}" FontSize="12"
-                                             FontFamily="{DynamicResource MonoFontFamily}"
-                                             TextTrimming="CharacterEllipsis"/>
+                                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ModelId}" FontSize="12"
+                                               FontFamily="{DynamicResource MonoFontFamily}"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <Border Classes="badgeChip" IsVisible="{Binding HasContextWindow}">
+                                      <TextBlock Text="{Binding ContextWindowLabel}" FontSize="10"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
+                                    <Border Classes="smartConfigChip" IsVisible="{Binding MatchedSmartConfig}"
+                                            ToolTip.Tip="已匹配到内置智能配置">
+                                      <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <controls:LucideIcon Data="{StaticResource IconCheck}" Width="9" Height="9"
+                                                             Foreground="{DynamicResource StatusSuccess}"
+                                                             VerticalAlignment="Center"/>
+                                        <TextBlock Text="智能配置" FontSize="10"
+                                                   Foreground="{DynamicResource StatusSuccess}"
+                                                   VerticalAlignment="Center"/>
+                                      </StackPanel>
+                                    </Border>
+                                  </StackPanel>
                                 </CheckBox>
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -613,20 +647,36 @@
 
                   <!-- Collapsible Add Model Inline Panel -->
                   <Border Classes="resourceCard" Padding="12" IsVisible="{Binding IsAddModelPanelOpen}">
-                    <Grid ColumnDefinitions="*,110,Auto,Auto,Auto" ColumnSpacing="8">
-                      <TextBox Grid.Column="0" Text="{Binding NewModelId, Mode=TwoWay}" FontSize="12"
-                               FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="模型 ID（例如 gpt-5）"/>
-                      <TextBox Grid.Column="1" Text="{Binding NewModelContextWindow, Mode=TwoWay}" FontSize="12"
-                               PlaceholderText="200000" ToolTip.Tip="上下文窗口大小（支持 K/M）"/>
-                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <TextBlock Text="视觉" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                        <ToggleSwitch Classes="sm" IsChecked="{Binding NewModelSupportsVision, Mode=TwoWay}"/>
-                      </StackPanel>
-                      <Button Grid.Column="3" Classes="primaryAction" Content="添加" Padding="10,5"
-                              Command="{Binding ConfirmAddModelCommand}"/>
-                      <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="10,5"
-                              Command="{Binding ToggleAddModelPanelCommand}"/>
-                    </Grid>
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,110,Auto,Auto,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Text="{Binding NewModelId, Mode=TwoWay}" FontSize="12"
+                                 FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="模型 ID（例如 gpt-5.4）"/>
+                        <TextBox Grid.Column="1" Text="{Binding NewModelContextWindow, Mode=TwoWay}" FontSize="12"
+                                 PlaceholderText="200000" ToolTip.Tip="上下文窗口大小（支持 K/M）"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                          <TextBlock Text="视觉" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                          <ToggleSwitch Classes="sm" IsChecked="{Binding NewModelSupportsVision, Mode=TwoWay}"/>
+                        </StackPanel>
+                        <Button Grid.Column="3" Classes="primaryAction" Content="添加" Padding="10,5"
+                                Command="{Binding ConfirmAddModelCommand}"/>
+                        <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="10,5"
+                                Command="{Binding ToggleAddModelPanelCommand}"/>
+                      </Grid>
+                      <Border Classes="smartConfigBadge" IsVisible="{Binding IsNewModelSmartConfigMatched}"
+                              AutomationProperties.AutomationId="NewModelSmartConfigBadge">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Border Width="14" Height="14" CornerRadius="7"
+                                  BorderBrush="{DynamicResource StatusSuccess}" BorderThickness="1.2"
+                                  VerticalAlignment="Center">
+                            <controls:LucideIcon Data="{StaticResource IconCheck}" Width="8" Height="8"
+                                                 Foreground="{DynamicResource StatusSuccess}"
+                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <TextBlock Text="已匹配到智能配置" FontSize="11.5"
+                                     Foreground="{DynamicResource StatusSuccess}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
                   </Border>
 
                   <!-- Structured Model List -->
@@ -650,6 +700,17 @@
                                     <Border Classes="badgePill" IsVisible="{Binding SupportsVision}">
                                       <TextBlock Text="视觉" FontSize="10.5"
                                                  Foreground="{DynamicResource TextSecondary}"/>
+                                    </Border>
+                                    <Border Classes="smartConfigChip" IsVisible="{Binding MatchedSmartConfig}"
+                                            ToolTip.Tip="已匹配到内置智能配置">
+                                      <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <controls:LucideIcon Data="{StaticResource IconCheck}" Width="9" Height="9"
+                                                             Foreground="{DynamicResource StatusSuccess}"
+                                                             VerticalAlignment="Center"/>
+                                        <TextBlock Text="已匹配到智能配置" FontSize="10.5"
+                                                   Foreground="{DynamicResource StatusSuccess}"
+                                                   VerticalAlignment="Center"/>
+                                      </StackPanel>
                                     </Border>
                                   </StackPanel>
                                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -675,23 +736,37 @@
                                 </Grid>
 
                                 <!-- Inline edit sub-row -->
-                                <Grid ColumnDefinitions="*,100,Auto,Auto,Auto" ColumnSpacing="6"
-                                      IsVisible="{Binding IsEditing}">
-                                  <TextBox Grid.Column="0" Text="{Binding EditModelId, Mode=TwoWay}" FontSize="12"
-                                           FontFamily="{DynamicResource MonoFontFamily}"/>
-                                  <TextBox Grid.Column="1" Text="{Binding EditContextWindowText, Mode=TwoWay}" FontSize="12"
-                                           PlaceholderText="上下文"/>
-                                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Text="视觉" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                    <ToggleSwitch Classes="sm" IsChecked="{Binding EditSupportsVision, Mode=TwoWay}"/>
-                                  </StackPanel>
-                                  <Button Grid.Column="3" Classes="primaryAction" Content="保存" Padding="8,4"
-                                          Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).SaveEditModelRowCommand}"
-                                          CommandParameter="{Binding}"/>
-                                  <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="8,4"
-                                          Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).CancelEditModelRowCommand}"
-                                          CommandParameter="{Binding}"/>
-                                </Grid>
+                                <StackPanel Spacing="6" IsVisible="{Binding IsEditing}">
+                                  <Grid ColumnDefinitions="*,100,Auto,Auto,Auto" ColumnSpacing="6">
+                                    <TextBox Grid.Column="0" Text="{Binding EditModelId, Mode=TwoWay}" FontSize="12"
+                                             FontFamily="{DynamicResource MonoFontFamily}"/>
+                                    <TextBox Grid.Column="1" Text="{Binding EditContextWindowText, Mode=TwoWay}" FontSize="12"
+                                             PlaceholderText="上下文"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                      <TextBlock Text="视觉" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                      <ToggleSwitch Classes="sm" IsChecked="{Binding EditSupportsVision, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="3" Classes="primaryAction" Content="保存" Padding="8,4"
+                                            Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).SaveEditModelRowCommand}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Grid.Column="4" Classes="subtleAction" Content="取消" Padding="8,4"
+                                            Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).CancelEditModelRowCommand}"
+                                            CommandParameter="{Binding}"/>
+                                  </Grid>
+                                  <Border Classes="smartConfigBadge" IsVisible="{Binding EditMatchedSmartConfig}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                      <Border Width="14" Height="14" CornerRadius="7"
+                                              BorderBrush="{DynamicResource StatusSuccess}" BorderThickness="1.2"
+                                              VerticalAlignment="Center">
+                                        <controls:LucideIcon Data="{StaticResource IconCheck}" Width="8" Height="8"
+                                                             Foreground="{DynamicResource StatusSuccess}"
+                                                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                      </Border>
+                                      <TextBlock Text="已匹配到智能配置" FontSize="11.5"
+                                                 Foreground="{DynamicResource StatusSuccess}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                  </Border>
+                                </StackPanel>
                               </StackPanel>
                             </Border>
                           </DataTemplate>

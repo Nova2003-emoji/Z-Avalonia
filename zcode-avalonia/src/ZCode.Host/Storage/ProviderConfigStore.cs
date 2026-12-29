@@ -7,7 +7,20 @@ using ZCode.Host.Security;
 
 namespace ZCode.Host.Storage;
 
-public sealed record ProviderModelSummary(string ModelId, string DisplayName, bool Enabled, long ContextWindow);
+public sealed record ProviderModelSummary(
+    string ModelId,
+    string DisplayName,
+    bool Enabled,
+    long ContextWindow,
+    bool SupportsVision = false,
+    bool MatchedSmartConfig = false);
+
+public sealed record FetchedRemoteModel(
+    string ModelId,
+    long? ContextWindow,
+    bool SupportsVision,
+    bool MatchedSmartConfig,
+    long? MaxOutputTokens);
 
 public sealed record ProviderSummaryRecord(
     string ProviderId,
@@ -34,10 +47,15 @@ public sealed class ProviderConfigStore
     private readonly ZCodePaths _paths;
     private readonly CredentialStore _credStore;
     private readonly HttpClient _http;
+    private readonly BuiltinModelRuleCatalog _builtinCatalog;
     private readonly Lock _writeGate = new();
     private long _revision;
 
-    public ProviderConfigStore(ZCodePaths paths, CredentialStore credStore, HttpClient? httpClient = null)
+    public ProviderConfigStore(
+        ZCodePaths paths,
+        CredentialStore credStore,
+        HttpClient? httpClient = null,
+        BuiltinModelRuleCatalog? builtinCatalog = null)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _credStore = credStore ?? throw new ArgumentNullException(nameof(credStore));
@@ -47,7 +65,11 @@ public sealed class ProviderConfigStore
         {
             Timeout = TimeSpan.FromSeconds(ListModelsTimeoutSeconds),
         };
+        _builtinCatalog = builtinCatalog ?? new BuiltinModelRuleCatalog(() => _paths.DiscoverBuiltinProviderConfig());
     }
+
+    public ResolvedModelSmartConfig ResolveModelConfig(string modelId, string? apiType = null) =>
+        _builtinCatalog.Resolve(modelId, apiType);
 
     public long Revision => Volatile.Read(ref _revision);
 
@@ -128,7 +150,7 @@ public sealed class ProviderConfigStore
         var apiKey = HostDatabase.GetTrimmedString(req, "apiKey");
         var clearApiKey = HostDatabase.GetBool(req, "clearApiKey") ?? false;
 
-        var models = new List<(string ModelId, bool Enabled, long ContextWindow)>();
+        var models = new List<(string ModelId, bool Enabled, long? ContextWindow, bool? SupportsVision)>();
         if (obj.TryGetProperty("models", out var modelsEl) && modelsEl.ValueKind == JsonValueKind.Array)
         {
             foreach (var m in modelsEl.EnumerateArray())
@@ -138,9 +160,10 @@ public sealed class ProviderConfigStore
                 var mid = HostDatabase.GetTrimmedString(m, "modelId")
                     ?? throw HostRpcException.InvalidParams("models[].modelId is required");
                 var mEnabled = HostDatabase.GetBool(m, "enabled") ?? true;
-                var cw = HostDatabase.GetInt64(m, "contextWindow") ?? 128000;
-                if (cw <= 0) cw = 128000;
-                models.Add((mid, mEnabled, cw));
+                var cw = HostDatabase.GetInt64(m, "contextWindow");
+                if (cw is <= 0) cw = null;
+                var supportsVision = HostDatabase.GetBool(m, "supportsVision");
+                models.Add((mid, mEnabled, cw, supportsVision));
             }
         }
 
@@ -219,17 +242,37 @@ public sealed class ProviderConfigStore
             if (!providerOrder.Any(n => n?.GetValue<string>() == providerId))
                 providerOrder.Add((JsonNode)JsonValue.Create(providerId)!);
 
-            // Replace model rules for this provider
+            // Snapshot existing providerModelRules so custom fields (displayName, custom optionSpecs,
+            // supportsPdf, etc.) are preserved when updating an existing provider.
+            var existingModelConfigs = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+            foreach (var item in providerModelRules)
+            {
+                if (item is JsonObject ruleObj
+                    && ruleObj["providerId"]?.GetValue<string>() == providerId
+                    && ruleObj["modelId"]?.GetValue<string>() is { Length: > 0 } existingMid
+                    && ruleObj["config"] is JsonObject existingCfg
+                    && !existingModelConfigs.ContainsKey(existingMid))
+                {
+                    existingModelConfigs[existingMid] = existingCfg.DeepClone().AsObject();
+                }
+            }
+
+            // Replace model rules for this provider (deduplicated by ModelId)
             RemoveProviderModelRules(providerModelRules, providerId);
             RemoveProviderModelRules(manualModelRules, providerId);
 
-            foreach (var (mid, mEnabled, cw) in models)
+            var writtenModels = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (mid, mEnabled, cw, supportsVision) in models)
             {
+                if (!writtenModels.Add(mid)) continue;
+                var smart = _builtinCatalog.Resolve(mid, apiType);
+                var effectiveCw = cw ?? smart.ContextWindow ?? 128000;
+                existingModelConfigs.TryGetValue(mid, out var existingCfg);
                 providerModelRules.Add((JsonNode)new JsonObject
                 {
                     ["providerId"] = providerId,
                     ["modelId"] = mid,
-                    ["config"] = BuildPersonalModelConfig(mEnabled, cw),
+                    ["config"] = BuildPersonalModelConfig(mEnabled, effectiveCw, supportsVision, smart, existingCfg),
                 });
             }
 
@@ -312,7 +355,7 @@ public sealed class ProviderConfigStore
 
     // ── Direct /v1/models Probing (Exact port of provider_models.rs) ────────────────────────────
 
-    public async Task<(string? ProviderId, string BaseUrl, List<string> Models)> ListRemoteModelsAsync(
+    public async Task<(string? ProviderId, string BaseUrl, List<string> Models, List<FetchedRemoteModel> ModelDetails)> ListRemoteModelsAsync(
         string? providerId,
         string? explicitBaseUrl,
         string? explicitApiType,
@@ -391,8 +434,25 @@ public sealed class ProviderConfigStore
                 throw ProviderError("provider.failed", $"provider-models.status: HTTP {(int)resp.StatusCode} {snippet}");
             }
 
-            var models = ParseModelsResponse(body);
-            return (providerId, baseUrl, models);
+            var parsed = ParseModelsResponseWithMetadata(body);
+            var ids = new List<string>(parsed.Count);
+            var details = new List<FetchedRemoteModel>(parsed.Count);
+            foreach (var item in parsed)
+            {
+                ids.Add(item.ModelId);
+                var smart = _builtinCatalog.Resolve(item.ModelId, apiType);
+                var contextWindow = smart.ContextWindow ?? item.ContextWindow;
+                var supportsVision = smart.Matched
+                    ? smart.SupportsVision
+                    : (item.SupportsVision ?? false);
+                details.Add(new FetchedRemoteModel(
+                    item.ModelId,
+                    contextWindow,
+                    supportsVision,
+                    smart.Matched,
+                    smart.MaxOutputTokens));
+            }
+            return (providerId, baseUrl, ids, details);
         }
     }
 
@@ -430,7 +490,12 @@ public sealed class ProviderConfigStore
         return trimmed + "/v1/models";
     }
 
-    public static List<string> ParseModelsResponse(string jsonBody)
+    public static List<string> ParseModelsResponse(string jsonBody) =>
+        ParseModelsResponseWithMetadata(jsonBody).Select(m => m.ModelId).ToList();
+
+    public sealed record ParsedRemoteModelMetadata(string ModelId, long? ContextWindow, bool? SupportsVision);
+
+    public static List<ParsedRemoteModelMetadata> ParseModelsResponseWithMetadata(string jsonBody)
     {
         JsonDocument doc;
         try
@@ -461,12 +526,14 @@ public sealed class ProviderConfigStore
                 }
             }
 
-            var set = new SortedSet<string>(StringComparer.Ordinal);
+            var byId = new SortedDictionary<string, ParsedRemoteModelMetadata>(StringComparer.Ordinal);
             if (arr.ValueKind == JsonValueKind.Array)
             {
                 foreach (var entry in arr.EnumerateArray())
                 {
                     string? id = null;
+                    long? contextWindow = null;
+                    bool? supportsVision = null;
                     if (entry.ValueKind == JsonValueKind.String)
                     {
                         id = entry.GetString();
@@ -481,19 +548,92 @@ public sealed class ProviderConfigStore
                                 break;
                             }
                         }
+
+                        contextWindow = TryExtractRemoteContextWindow(entry);
+                        supportsVision = TryExtractRemoteSupportsVision(entry);
                     }
 
                     var trimmed = id?.Trim();
-                    if (!string.IsNullOrEmpty(trimmed))
-                        set.Add(trimmed);
+                    if (!string.IsNullOrEmpty(trimmed) && !byId.ContainsKey(trimmed))
+                    {
+                        byId[trimmed] = new ParsedRemoteModelMetadata(trimmed, contextWindow, supportsVision);
+                    }
                 }
             }
 
-            if (set.Count == 0)
+            if (byId.Count == 0)
                 throw ProviderError("provider.failed", "provider-models.empty: no model ids in the response");
 
-            return [.. set];
+            return [.. byId.Values];
         }
+    }
+
+    private static long? TryExtractRemoteContextWindow(JsonElement entry)
+    {
+        string[] directKeys =
+        [
+            "context_length",
+            "context_window",
+            "contextWindow",
+            "max_model_len",
+            "input_token_limit",
+            "max_context_length",
+        ];
+        foreach (var k in directKeys)
+        {
+            if (entry.TryGetProperty(k, out var v) && TryReadPositiveLong(v) is { } cw)
+                return cw;
+        }
+
+        if (entry.TryGetProperty("top_provider", out var tp) && tp.ValueKind == JsonValueKind.Object
+            && tp.TryGetProperty("context_length", out var tpc) && TryReadPositiveLong(tpc) is { } tpCw)
+        {
+            return tpCw;
+        }
+
+        return null;
+    }
+
+    private static bool? TryExtractRemoteSupportsVision(JsonElement entry)
+    {
+        foreach (var k in new[] { "supports_vision", "supportsVision", "vision" })
+        {
+            if (entry.TryGetProperty(k, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                return v.GetBoolean();
+        }
+
+        if (entry.TryGetProperty("architecture", out var arch) && arch.ValueKind == JsonValueKind.Object
+            && arch.TryGetProperty("input_modalities", out var mods) && mods.ValueKind == JsonValueKind.Array)
+        {
+            bool sawAny = false;
+            foreach (var m in mods.EnumerateArray())
+            {
+                if (m.ValueKind != JsonValueKind.String) continue;
+                sawAny = true;
+                if (string.Equals(m.GetString(), "image", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            if (sawAny) return false;
+        }
+
+        return null;
+    }
+
+    private const long MaxPlausibleContextWindow = 1_000_000_000L;
+
+    private static long? TryReadPositiveLong(JsonElement el)
+    {
+        if (el.ValueKind != JsonValueKind.Number) return null;
+        if (el.TryGetInt64(out var l) && l is > 0 and <= MaxPlausibleContextWindow) return l;
+        if (el.TryGetDouble(out var d)
+            && !double.IsNaN(d)
+            && !double.IsInfinity(d)
+            && d >= 1.0
+            && d <= MaxPlausibleContextWindow)
+        {
+            return (long)Math.Round(d);
+        }
+        return null;
     }
 
     // ── Model Display Humanization (Never leak provider-<uuid>) ─────────────────────────────────
@@ -572,20 +712,39 @@ public sealed class ProviderConfigStore
         {
             bool mEnabled = true;
             long cw = 0;
+            bool supportsVision = false;
             string displayName = mid;
             if (modelRules.TryGetValue((pid, mid), out var mr))
             {
-                mEnabled = mr["enabled"]?.GetValue<bool>()
-                    ?? mr["config"]?["enabled"]?.GetValue<bool>()
+                mEnabled = TryGetBool(mr["enabled"])
+                    ?? TryGetBool(mr["config"]?["enabled"])
                     ?? true;
-                cw = mr["config"]?["properties"]?["contextWindow"]?.GetValue<long>() ?? 0;
-                displayName = mr["config"]?["displayName"]?.GetValue<string>() ?? mid;
+                cw = TryGetLong(mr["config"]?["properties"]?["contextWindow"]) ?? 0;
+                supportsVision = TryGetBool(mr["config"]?["properties"]?["inputFormat"]?["supportsImage"]) ?? false;
+                displayName = TryGetString(mr["config"]?["displayName"]) ?? mid;
             }
-            models.Add(new ProviderModelSummary(mid, displayName, mEnabled, cw));
+            var smart = _builtinCatalog.Resolve(mid, apiType);
+            models.Add(new ProviderModelSummary(mid, displayName, mEnabled, cw, supportsVision, smart.Matched));
         }
 
         return new ProviderSummaryRecord(pid, name, enabled, baseUrl, apiType, hasKey, models);
     }
+
+    private static bool? TryGetBool(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+
+    private static long? TryGetLong(JsonNode? node)
+    {
+        if (node is not JsonValue v) return null;
+        if (v.TryGetValue<long>(out var l) && l >= 0) return l;
+        if (v.TryGetValue<double>(out var d) && !double.IsNaN(d) && !double.IsInfinity(d)
+            && d >= 0 && d <= MaxPlausibleContextWindow)
+            return (long)Math.Round(d);
+        return null;
+    }
+
+    private static string? TryGetString(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private JsonObject LoadCheckedOrEmpty()
     {
@@ -643,37 +802,73 @@ public sealed class ProviderConfigStore
         },
     };
 
-    private static JsonObject BuildPersonalModelConfig(bool enabled, long contextWindow) => new()
+    private static JsonObject BuildPersonalModelConfig(
+        bool enabled,
+        long contextWindow,
+        bool? supportsVision,
+        ResolvedModelSmartConfig smart,
+        JsonObject? existingConfig = null)
     {
-        ["enabled"] = enabled,
-        ["properties"] = new JsonObject
+        if (existingConfig is not null)
         {
-            ["requiresMfjsToolSchema"] = false,
-            ["contextWindow"] = contextWindow,
-            ["inputFormat"] = new JsonObject
+            var preserved = existingConfig.DeepClone().AsObject();
+            preserved["enabled"] = enabled;
+            var props = EnsureObject(preserved, "properties");
+            props["contextWindow"] = contextWindow;
+            if (supportsVision.HasValue)
             {
-                ["supportsText"] = true,
-                ["supportsImage"] = true,
-                ["supportsVideo"] = false,
-                ["supportsAudio"] = false,
-                ["supportsPdf"] = false,
-            },
-            ["outputFormat"] = new JsonObject { ["supportsText"] = true },
-            ["supportsToolCall"] = true,
-            ["supportsJsonSchemaOutput"] = false,
-            ["supportsNativeWebSearch"] = false,
-            ["supportsMidConversationSystem"] = true,
-        },
-        ["optionSpecs"] = new JsonObject
+                var inputFmt = EnsureObject(props, "inputFormat");
+                inputFmt["supportsImage"] = supportsVision.Value;
+            }
+            return preserved;
+        }
+
+        if (smart.Matched && smart.MergedConfig is not null)
         {
-            ["reasoningLevel"] = new JsonObject
+            var merged = smart.MergedConfig.DeepClone().AsObject();
+            merged["enabled"] = enabled;
+            var props = EnsureObject(merged, "properties");
+            props["contextWindow"] = contextWindow;
+            if (supportsVision.HasValue)
             {
-                ["values"] = new JsonArray("low", "high", "max"),
-                ["map"] = "{\"reasoning_effort\": reasoningLevel}",
+                var inputFmt = EnsureObject(props, "inputFormat");
+                inputFmt["supportsImage"] = supportsVision.Value;
+            }
+            return merged;
+        }
+
+        return new JsonObject
+        {
+            ["enabled"] = enabled,
+            ["properties"] = new JsonObject
+            {
+                ["requiresMfjsToolSchema"] = false,
+                ["contextWindow"] = contextWindow,
+                ["inputFormat"] = new JsonObject
+                {
+                    ["supportsText"] = true,
+                    ["supportsImage"] = supportsVision ?? false,
+                    ["supportsVideo"] = false,
+                    ["supportsAudio"] = false,
+                    ["supportsPdf"] = false,
+                },
+                ["outputFormat"] = new JsonObject { ["supportsText"] = true },
+                ["supportsToolCall"] = true,
+                ["supportsJsonSchemaOutput"] = false,
+                ["supportsNativeWebSearch"] = false,
+                ["supportsMidConversationSystem"] = true,
             },
-            ["maxOutputTokens"] = new JsonObject { ["max"] = 8192 },
-        },
-    };
+            ["optionSpecs"] = new JsonObject
+            {
+                ["reasoningLevel"] = new JsonObject
+                {
+                    ["values"] = new JsonArray("low", "high", "max"),
+                    ["map"] = "{\"reasoning_effort\": reasoningLevel}",
+                },
+                ["maxOutputTokens"] = new JsonObject { ["max"] = 8192 },
+            },
+        };
+    }
 
     private static JsonObject EnsureConfigObject(JsonObject root) => EnsureObject(root, "config");
 
