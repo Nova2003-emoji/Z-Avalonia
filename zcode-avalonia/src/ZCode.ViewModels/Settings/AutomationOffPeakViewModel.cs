@@ -27,22 +27,107 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsEditorOpen { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsEditingExisting { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRunsPanelOpen { get; set; }
+
     public int AutomationCount => Automations.Count;
 
     public int OffPeakCount => OffPeakTasks.Count;
+
+    public bool HasAutomationRunLines => AutomationRunLines.Count > 0;
+
+    public string EditorHeading => IsEditingExisting ? "编辑定时任务" : "新建定时任务";
+
+    public string EditorSubmitLabel => IsEditingExisting ? "保存" : "创建";
+
+    public string RunsPanelTitle => SelectedAutomation is { } row
+        ? $"运行记录 · {row.Title}"
+        : "运行记录";
+
+    partial void OnIsEditingExistingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(EditorHeading));
+        OnPropertyChanged(nameof(EditorSubmitLabel));
+    }
 
     [RelayCommand]
     public void OpenNewEditor()
     {
         SelectedAutomation = null;
+        IsEditingExisting = false;
         Title = string.Empty;
         CronExpr = "0 9 * * *";
         Prompt = string.Empty;
+        WorkspacePath = string.Empty;
+        ProviderId = string.Empty;
+        ModelId = string.Empty;
         IsEditorOpen = true;
     }
 
     [RelayCommand]
-    public void CancelEditor() => IsEditorOpen = false;
+    public void OpenEditEditor(AutomationRowViewModel? row)
+    {
+        if (row is null) return;
+        SelectedAutomation = row;
+        IsEditingExisting = true;
+        Title = row.Title;
+        CronExpr = row.CronExpr;
+        Prompt = row.Prompt;
+        WorkspacePath = row.WorkspacePath;
+        ProviderId = row.Automation.ModelSelection?.ProviderId ?? string.Empty;
+        ModelId = row.Automation.ModelSelection?.ModelId ?? string.Empty;
+        IsEditorOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelEditor()
+    {
+        IsEditorOpen = false;
+        IsEditingExisting = false;
+    }
+
+    [RelayCommand]
+    public async Task SubmitEditorAsync()
+    {
+        if (!IsEditingExisting || SelectedAutomation is not { } row)
+        {
+            await CreateAsync();
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Prompt))
+        {
+            StatusText = "保存定时任务需要标题和提示词";
+            return;
+        }
+
+        if (await SaveCoreAsync(row, Title.Trim(), Prompt.Trim(), CronExpr.Trim(), WorkspacePath.Trim()))
+        {
+            IsEditorOpen = false;
+            IsEditingExisting = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task ShowRunsForRowAsync(AutomationRowViewModel? row)
+    {
+        if (row is null) return;
+        if (IsRunsPanelOpen && ReferenceEquals(SelectedAutomation, row))
+        {
+            IsRunsPanelOpen = false;
+            return;
+        }
+
+        SelectedAutomation = row;
+        IsRunsPanelOpen = true;
+        await LoadRunsAsync();
+    }
+
+    [RelayCommand]
+    public void CloseRunsPanel() => IsRunsPanelOpen = false;
 
     [RelayCommand]
     public async Task RunAutomationRowAsync(AutomationRowViewModel? row)
@@ -118,6 +203,7 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
         // Keep the count labels truthful after every insert/remove, wherever it happens.
         Automations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(AutomationCount));
         OffPeakTasks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(OffPeakCount));
+        AutomationRunLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAutomationRunLines));
     }
 
     /// <summary>
@@ -204,25 +290,43 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     [RelayCommand]
     public async Task SaveAsync()
     {
-        if (_service is null || IsBusy || SelectedAutomation is not { } row) return;
+        if (SelectedAutomation is not { } row) return;
+        await SaveCoreAsync(
+            row,
+            string.IsNullOrWhiteSpace(row.Title) ? row.Automation.Title : row.Title.Trim(),
+            string.IsNullOrWhiteSpace(row.Prompt) ? row.Automation.Prompt : row.Prompt.Trim(),
+            row.CronExpr?.Trim() ?? string.Empty,
+            row.WorkspacePath?.Trim() ?? string.Empty);
+    }
+
+    private async Task<bool> SaveCoreAsync(
+        AutomationRowViewModel row,
+        string title,
+        string prompt,
+        string cronExpr,
+        string workspacePath)
+    {
+        if (_service is null || IsBusy) return false;
         IsBusy = true;
         try
         {
             var updated = await _service.UpdateAutomationAsync(new AutomationSaveParams
             {
                 AutomationId = row.Automation.AutomationId,
-                Title = string.IsNullOrWhiteSpace(row.Title) ? row.Automation.Title : row.Title.Trim(),
-                Prompt = string.IsNullOrWhiteSpace(row.Prompt) ? row.Automation.Prompt : row.Prompt.Trim(),
-                CronExpr = string.IsNullOrWhiteSpace(row.CronExpr) ? null : row.CronExpr.Trim(),
-                WorkspacePath = string.IsNullOrWhiteSpace(row.WorkspacePath) ? null : row.WorkspacePath.Trim(),
+                Title = title,
+                Prompt = prompt,
+                CronExpr = string.IsNullOrWhiteSpace(cronExpr) ? null : cronExpr,
+                WorkspacePath = string.IsNullOrWhiteSpace(workspacePath) ? null : workspacePath,
                 ModelSelection = BuildSelection(ProviderId, ModelId),
             });
             row.Apply(updated);
             StatusText = $"已保存 {updated.Title}";
+            return true;
         }
         catch (Exception ex)
         {
             StatusText = "保存失败：" + ex.Message;
+            return false;
         }
         finally
         {
@@ -485,7 +589,17 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     partial void OnSelectedAutomationChanged(AutomationRowViewModel? value)
     {
         AutomationRunLines.Clear();
-        if (value is null) return;
+        OnPropertyChanged(nameof(RunsPanelTitle));
+        if (IsEditingExisting)
+        {
+            IsEditorOpen = false;
+            IsEditingExisting = false;
+        }
+        if (value is null)
+        {
+            IsRunsPanelOpen = false;
+            return;
+        }
         StatusText = value.SummaryText;
     }
 

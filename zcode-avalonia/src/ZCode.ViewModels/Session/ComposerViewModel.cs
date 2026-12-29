@@ -26,6 +26,11 @@ public sealed partial class ComposerViewModel : ObservableObject
     public static readonly string[] Modes = ["plan", "guarded", "build", "yolo"];
 
     private bool _suppressSelection;
+    private bool _suppressCompletion;
+    private int _caretIndex = -1;
+
+    /// <summary>Raised after accepting a candidate so the view can place the caret right after the insertion.</summary>
+    public event Action<int>? CaretMoveRequested;
     private ModelDescriptor? _confirmedModel;
     private string? _confirmedMode;
     private readonly ISessionGoalService? _goals;
@@ -329,9 +334,19 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     partial void OnTextChanged(string value)
     {
+        if (_caretIndex > value.Length) _caretIndex = value.Length;
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(Length));
         OnPropertyChanged(nameof(LengthLabel));
+        UpdateCompletion();
+    }
+
+    /// <summary>Keep the completion parser aligned with the TextBox caret (negative = end of text).</summary>
+    public void UpdateCaretIndex(int caretIndex)
+    {
+        var clamped = caretIndex < 0 ? -1 : Math.Clamp(caretIndex, 0, Text.Length);
+        if (_caretIndex == clamped) return;
+        _caretIndex = clamped;
         UpdateCompletion();
     }
 
@@ -497,10 +512,14 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     // ── inline completion (`/` slash commands, `@` mentions) ────────────────────────────────
 
-    /// <summary>Parse the trailing token and ask the shell for candidates (or close the list).</summary>
+    private int EffectiveCaretIndex =>
+        _caretIndex >= 0 ? Math.Min(_caretIndex, Text.Length) : Text.Length;
+
+    /// <summary>Parse the token at the current caret and ask the shell for candidates (or close the list).</summary>
     private void UpdateCompletion()
     {
-        if (!ComposerCompletion.TryParse(Text, out var request) || IsComposing)
+        if (_suppressCompletion) return;
+        if (!ComposerCompletion.TryParse(Text, EffectiveCaretIndex, out var request) || IsComposing)
         {
             DismissCandidates();
             return;
@@ -548,14 +567,27 @@ public sealed partial class ComposerViewModel : ObservableObject
         SelectedCandidate = Candidates[next];
     }
 
+    /// <summary>Click-to-accept a specific candidate row from the inline completion list.</summary>
+    [RelayCommand]
+    public void AcceptCandidate(ComposerCandidateViewModel? candidate) =>
+        TryAcceptCandidate(candidate);
+
+    /// <summary>Select and accept <paramref name="candidate"/> if it is in the active candidate list.</summary>
+    public bool TryAcceptCandidate(ComposerCandidateViewModel? candidate)
+    {
+        if (candidate is null || !HasCandidates || !Candidates.Contains(candidate)) return false;
+        SelectedCandidate = candidate;
+        return TryAcceptSelectedCandidate();
+    }
+
     /// <summary>
-    /// Insert the selected candidate's text in place of the trailing token. Returns false when
-    /// there is nothing to accept (the caller then handles the key normally).
+    /// Insert the selected candidate's text in place of the active token at the caret. Returns
+    /// false when there is nothing to accept (the caller then handles the key normally).
     /// </summary>
     public bool TryAcceptSelectedCandidate()
     {
         if (!HasCandidates || SelectedCandidate is not { } candidate) return false;
-        if (!ComposerCompletion.TryParse(Text, out var request)) return false;
+        if (!ComposerCompletion.TryParse(Text, EffectiveCaretIndex, out var request)) return false;
 
         var insert = string.IsNullOrEmpty(candidate.InsertText)
             ? candidate.Label
@@ -563,10 +595,23 @@ public sealed partial class ComposerViewModel : ObservableObject
         var head = Text[..request.Start];
         var tailStart = Math.Min(request.Start + request.Length, Text.Length);
         var tail = Text[tailStart..];
-        var text = head + insert + tail;
-        if (!text.EndsWith(' ')) text += " ";
+        var needsTrailingSpace = !insert.EndsWith(' ') && (tail.Length == 0 || !char.IsWhiteSpace(tail[0]));
+        var inserted = needsTrailingSpace ? insert + " " : insert;
+        var combined = head + inserted + tail;
+        var clamped = combined.Length > MaxLength ? combined[..MaxLength] : combined;
+        var nextCaret = Math.Min(head.Length + inserted.Length, clamped.Length);
         DismissCandidates();
-        Text = text.Length > MaxLength ? text[..MaxLength] : text;
+        _suppressCompletion = true;
+        try
+        {
+            if (_caretIndex >= 0) _caretIndex = nextCaret;
+            Text = clamped;
+        }
+        finally
+        {
+            _suppressCompletion = false;
+        }
+        CaretMoveRequested?.Invoke(nextCaret);
         return true;
     }
 
@@ -646,37 +691,46 @@ public readonly record struct ComposerCompletionRequest(
 /// </summary>
 public static class ComposerCompletion
 {
-    public static bool TryParse(string text, out ComposerCompletionRequest request)
+    public static bool TryParse(string text, out ComposerCompletionRequest request) =>
+        TryParse(text, text?.Length ?? 0, out request);
+
+    public static bool TryParse(string text, int caretIndex, out ComposerCompletionRequest request)
     {
         request = default;
         if (string.IsNullOrEmpty(text)) return false;
 
+        var caret = Math.Clamp(caretIndex, 0, text.Length);
         var start = 0;
-        for (var i = text.Length - 1; i >= 0; i--)
+        for (var i = caret - 1; i >= 0; i--)
         {
             if (!char.IsWhiteSpace(text[i])) continue;
             start = i + 1;
             break;
         }
 
-        var token = text[start..];
-        if (token.Length < 1) return false;
+        // Caret must sit inside or at the end of a non-empty token (at least after the sigil).
+        if (caret <= start) return false;
 
-        var sigil = token[0];
+        var end = caret;
+        while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+
+        var sigil = text[start];
+        var query = text[(start + 1)..caret];
+        var tokenLength = end - start;
         if (sigil == '/')
         {
             // Only line-leading command tokens, and never the second slash of a path/URL.
             var lineStart = start == 0 || text[start - 1] == '\n' || text[start - 1] == '\r';
             if (!lineStart) return false;
             request = new ComposerCompletionRequest(ComposerCompletionKind.Slash,
-                token[1..], start, token.Length);
+                query, start, tokenLength);
             return true;
         }
 
         if (sigil == '@')
         {
             request = new ComposerCompletionRequest(ComposerCompletionKind.Mention,
-                token[1..], start, token.Length);
+                query, start, tokenLength);
             return true;
         }
 

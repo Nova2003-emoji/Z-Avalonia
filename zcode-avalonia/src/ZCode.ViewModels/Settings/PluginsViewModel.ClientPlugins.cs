@@ -75,6 +75,10 @@ public sealed partial class PluginsViewModel
 
     private void InitializeClientPlugins()
     {
+        if (_decisionGate is not null)
+        {
+            _decisionGate.AuditRecorded += OnDecisionAuditRecorded;
+        }
         if (_clientPlugins is null) return;
         LoadDecisionConfigFields();
         RefreshDecisionAudits();
@@ -83,6 +87,22 @@ public sealed partial class PluginsViewModel
         {
             StatusText = $"{CountLabel}（客户端内置扩展已就绪）";
         }
+    }
+
+    private void OnDecisionAuditRecorded(DecisionAuditEntry entry)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        var summary = entry.SummaryLine;
+        _dispatcher.Post(() =>
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            RecentDecisionAudits.Insert(0, summary);
+            while (RecentDecisionAudits.Count > 20)
+            {
+                RecentDecisionAudits.RemoveAt(RecentDecisionAudits.Count - 1);
+            }
+            OnPropertyChanged(nameof(HasRecentDecisionAudits));
+        });
     }
 
     private void RebuildAllPluginLists()

@@ -7,6 +7,7 @@ using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
 using ZCode.Services.ClientPlugins;
+using ZCode.ViewModels.Shell;
 
 namespace ZCode.ViewModels.Settings;
 
@@ -21,26 +22,39 @@ namespace ZCode.ViewModels.Settings;
 /// <c>capability.supported/reason</c> so the limitation is visible instead of hidden.
 /// </para>
 /// </summary>
-public sealed partial class PluginsViewModel : ObservableObject
+public sealed partial class PluginsViewModel : ObservableObject, IDisposable
 {
     private readonly IPluginsService? _plugins;
     private readonly Func<string?>? _workspace;
     private readonly ClientPluginRegistry? _clientPlugins;
     private readonly AutonomousPermissionGate? _decisionGate;
+    private readonly IUiDispatcher _dispatcher;
+    private int _disposed;
 
     public PluginsViewModel(
         IPluginsService? plugins = null,
         Func<string?>? workspace = null,
         ClientPluginRegistry? clientPlugins = null,
-        AutonomousPermissionGate? decisionGate = null)
+        AutonomousPermissionGate? decisionGate = null,
+        IUiDispatcher? dispatcher = null)
     {
         _plugins = plugins;
         _workspace = workspace;
         _clientPlugins = clientPlugins;
         _decisionGate = decisionGate;
+        _dispatcher = dispatcher ?? InlineUiDispatcher.Instance;
         StatusText = plugins is null ? "本地服务未就绪（插件管理不可用）" : "插件未加载";
         CapabilityText = "插件能力未读取";
         InitializeClientPlugins();
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        if (_decisionGate is not null)
+        {
+            _decisionGate.AuditRecorded -= OnDecisionAuditRecorded;
+        }
     }
 
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];

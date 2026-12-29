@@ -47,6 +47,20 @@
         </StackPanel>
       </Button>
 
+      <Button x:Name="ScrollToBottomButton" Classes="pill"
+              Click="OnScrollToBottomClick"
+              IsVisible="False"
+              HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12"
+              Padding="10,4"
+              Background="{DynamicResource BgElevated}"
+              AutomationProperties.AutomationId="ScrollToBottomButton">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
+                               Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock Text="回到底部" FontSize="11.5" Foreground="{DynamicResource TextPrimary}"/>
+        </StackPanel>
+      </Button>
+
       <ProgressBar IsIndeterminate="True" Height="2"
                    VerticalAlignment="Top" HorizontalAlignment="Stretch"
                    Foreground="{DynamicResource AccentPrimary}"

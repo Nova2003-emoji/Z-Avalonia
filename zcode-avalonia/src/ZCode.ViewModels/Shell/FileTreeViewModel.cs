@@ -89,11 +89,22 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     /// <summary>Text save is only safe for a complete, non-binary preview that is not busy.</summary>
     public bool CanSave => !string.IsNullOrEmpty(SelectedFilePath) && !IsBinary && !IsTruncated && !IsBusy;
 
+    /// <summary>Preview TextBox must stay read-only for binary or >256 KB truncated files.</summary>
+    public bool IsPreviewReadOnly => IsBinary || IsTruncated;
+
     partial void OnSelectedFilePathChanged(string? value) => OnPropertyChanged(nameof(CanSave));
 
-    partial void OnIsBinaryChanged(bool value) => OnPropertyChanged(nameof(CanSave));
+    partial void OnIsBinaryChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(IsPreviewReadOnly));
+    }
 
-    partial void OnIsTruncatedChanged(bool value) => OnPropertyChanged(nameof(CanSave));
+    partial void OnIsTruncatedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(IsPreviewReadOnly));
+    }
 
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanSave));
 

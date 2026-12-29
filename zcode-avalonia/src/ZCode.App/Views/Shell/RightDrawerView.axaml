@@ -617,6 +617,7 @@
 
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,4">
               <TextBox Grid.Column="0" Text="{Binding Files.SearchQuery, Mode=TwoWay}"
+                       KeyDown="OnFilesSearchKeyDown"
                        FontSize="{DynamicResource FontSizeSm}" PlaceholderText="搜索文件名或内容"/>
               <Button Grid.Column="1" Content="搜索" FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
                       Command="{Binding Files.SearchCommand}"/>
@@ -659,17 +660,25 @@
               </ListBox.ItemTemplate>
             </ListBox>
 
-            <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-              <TextBlock Grid.Column="0" Text="{Binding Files.PreviewLabel}"
+            <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+              <Border Grid.Column="0" Width="6" Height="6" CornerRadius="3"
+                      Background="{DynamicResource AccentPrimary}"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding Files.IsDirty}"
+                      ToolTip.Tip="有未保存的修改（Ctrl+S 保存）"/>
+              <TextBlock Grid.Column="1" Text="{Binding Files.PreviewLabel}"
                          FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                         VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis"/>
-              <Button Grid.Column="1" Content="保存" FontSize="{DynamicResource FontSizeXs}"
+              <Button Grid.Column="2" Content="保存" FontSize="{DynamicResource FontSizeXs}"
                       Padding="8,3" Command="{Binding Files.SaveCommand}"
-                      IsEnabled="{Binding Files.CanSave}"/>
+                      IsEnabled="{Binding Files.CanSave}"
+                      ToolTip.Tip="保存文件（Ctrl+S）"/>
             </Grid>
 
             <TextBox Grid.Row="5" Text="{Binding Files.PreviewText, Mode=TwoWay}" AcceptsReturn="True"
-                     IsReadOnly="{Binding Files.IsBinary}" FontFamily="{DynamicResource MonoFontFamily}"
+                     KeyDown="OnFilePreviewKeyDown"
+                     IsReadOnly="{Binding Files.IsPreviewReadOnly}" FontFamily="{DynamicResource MonoFontFamily}"
                      FontSize="{DynamicResource FontSizeXs}" MinHeight="140" TextWrapping="NoWrap"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                      ScrollViewer.HorizontalScrollBarVisibility="Auto"/>

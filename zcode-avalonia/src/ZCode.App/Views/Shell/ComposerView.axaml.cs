@@ -1,7 +1,12 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using ZCode.ViewModels.Session;
 using ZCode.ViewModels.Shell;
 
 namespace ZCode.App.Views.Shell;
@@ -13,6 +18,10 @@ namespace ZCode.App.Views.Shell;
 /// </summary>
 public partial class ComposerView : UserControl
 {
+    private MainViewModel? _attachedViewModel;
+    private TextPresenter? _textPresenter;
+    private bool _syncingCaret;
+
     private MainViewModel? ViewModel => DataContext as MainViewModel;
 
     public ComposerView()
@@ -20,9 +29,32 @@ public partial class ComposerView : UserControl
         InitializeComponent();
         // Tunnel: TextBox handles Enter itself (AcceptsReturn) before a bubbling handler runs.
         ComposerBox.AddHandler(KeyDownEvent, OnComposerKeyDown, RoutingStrategies.Tunnel);
+        ComposerBox.TemplateApplied += OnComposerTemplateApplied;
+        ComposerBox.PropertyChanged += OnComposerBoxPropertyChanged;
         // Soft accent focus ring on the whole card while the user types.
         ComposerBox.GotFocus += (_, _) => ComposerCard.Classes.Add("focused");
-        ComposerBox.LostFocus += (_, _) => ComposerCard.Classes.Remove("focused");
+        ComposerBox.LostFocus += (_, _) =>
+        {
+            ComposerCard.Classes.Remove("focused");
+            if (ViewModel is { } vm && string.IsNullOrEmpty(_textPresenter?.PreeditText))
+            {
+                vm.Composer.IsComposing = false;
+            }
+        };
+        DataContextChanged += (_, _) => AttachViewModel();
+        AttachedToVisualTree += (_, _) =>
+        {
+            AttachViewModel();
+            if (_textPresenter is null)
+            {
+                HookTextPresenter(ComposerBox.FindDescendantOfType<TextPresenter>());
+            }
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            DetachViewModel();
+            UnhookTextPresenter();
+        };
     }
 
     public event EventHandler? AttachmentRequested;
@@ -31,14 +63,111 @@ public partial class ComposerView : UserControl
 
     public void FocusInput() => Dispatcher.UIThread.Post(() => ComposerBox.Focus(), DispatcherPriority.Input);
 
-    private async void OnComposerKeyDown(object? sender, KeyEventArgs e)
+    private void AttachViewModel()
+    {
+        var next = DataContext as MainViewModel;
+        if (ReferenceEquals(next, _attachedViewModel)) return;
+        DetachViewModel();
+        _attachedViewModel = next;
+        if (_attachedViewModel is not null)
+        {
+            _attachedViewModel.Composer.CaretMoveRequested += OnCaretMoveRequested;
+            _attachedViewModel.Composer.IsComposing = !string.IsNullOrEmpty(_textPresenter?.PreeditText);
+        }
+    }
+
+    private void DetachViewModel()
+    {
+        if (_attachedViewModel is null) return;
+        _attachedViewModel.Composer.CaretMoveRequested -= OnCaretMoveRequested;
+        _attachedViewModel = null;
+    }
+
+    private void OnComposerTemplateApplied(object? sender, TemplateAppliedEventArgs e) =>
+        HookTextPresenter(e.NameScope.Find<TextPresenter>("PART_TextPresenter"));
+
+    private void HookTextPresenter(TextPresenter? presenter)
+    {
+        if (ReferenceEquals(presenter, _textPresenter)) return;
+        UnhookTextPresenter();
+        _textPresenter = presenter;
+        if (_textPresenter is not null)
+        {
+            _textPresenter.PropertyChanged += OnTextPresenterPropertyChanged;
+            if (ViewModel is { } vm)
+            {
+                vm.Composer.IsComposing = !string.IsNullOrEmpty(_textPresenter.PreeditText);
+            }
+        }
+    }
+
+    private void UnhookTextPresenter()
+    {
+        if (_textPresenter is null) return;
+        _textPresenter.PropertyChanged -= OnTextPresenterPropertyChanged;
+        _textPresenter = null;
+    }
+
+    private void OnTextPresenterPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != TextPresenter.PreeditTextProperty) return;
+        if (ViewModel is not { } vm) return;
+        vm.Composer.IsComposing = !string.IsNullOrEmpty(e.NewValue as string);
+    }
+
+    private void OnComposerBoxPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (_syncingCaret || e.Property != TextBox.CaretIndexProperty) return;
+        if (ViewModel is not { } vm) return;
+        vm.Composer.UpdateCaretIndex(ComposerBox.CaretIndex);
+    }
+
+    private void OnCaretMoveRequested(int caretIndex)
+    {
+        void Apply()
+        {
+            _syncingCaret = true;
+            try
+            {
+                var len = ComposerBox.Text?.Length ?? 0;
+                ComposerBox.CaretIndex = Math.Clamp(caretIndex, 0, len);
+                ComposerBox.Focus();
+            }
+            finally
+            {
+                _syncingCaret = false;
+            }
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) Apply();
+        else Dispatcher.UIThread.Post(Apply, DispatcherPriority.Input);
+    }
+
+    private void OnCandidateListTapped(object? sender, TappedEventArgs e)
+    {
+        if (ViewModel is not { } viewModel || !viewModel.Composer.HasCandidates) return;
+        if ((e.Source as Control)?.DataContext is ComposerCandidateViewModel candidate
+            && viewModel.Composer.TryAcceptCandidate(candidate))
+        {
+            e.Handled = true;
+            FocusInput();
+        }
+    }
+
+    private void OnComposerKeyDown(object? sender, KeyEventArgs e)
     {
         var viewModel = ViewModel;
         if (viewModel is null) return;
 
+        var composing = viewModel.Composer.IsComposing || !string.IsNullOrEmpty(_textPresenter?.PreeditText);
+        if (composing != viewModel.Composer.IsComposing)
+        {
+            viewModel.Composer.IsComposing = composing;
+        }
+
         // M6.3 inline completion owns these keys while it is open, but never during an IME
         // composition: the preedit must be committed by the IME first (Chinese input safety).
-        if (viewModel.Composer.HasCandidates && !viewModel.Composer.IsComposing)
+        if (viewModel.Composer.HasCandidates && !composing)
         {
             switch (e.Key)
             {
@@ -72,7 +201,7 @@ public partial class ComposerView : UserControl
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) return; // newline handled by TextBox
 
         // IME guard: while a composition is active Enter must only commit the preedit.
-        if (viewModel.Composer.IsComposing)
+        if (composing)
         {
             e.Handled = true;
             return;
@@ -80,7 +209,6 @@ public partial class ComposerView : UserControl
 
         e.Handled = true;
         viewModel.SendCommand.Execute(null);
-        await Task.CompletedTask;
     }
 
     private void OnAddAttachmentClick(object? sender, RoutedEventArgs e) =>

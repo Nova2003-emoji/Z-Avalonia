@@ -218,7 +218,9 @@ public sealed partial class GitPanelViewModel : ObservableObject
         Error = null;
         try
         {
-            CommitMessage = await _git.GenerateCommitMessageAsync(_workspace(), locale: "zh-CN");
+            var hasStaged = Files.Any(file => file.IsStaged);
+            CommitMessage = await _git.GenerateCommitMessageAsync(_workspace(), locale: "zh-CN",
+                includeUnstaged: !hasStaged);
             StatusLabel = "已生成提交信息（可编辑后提交）";
         }
         catch (Exception ex)

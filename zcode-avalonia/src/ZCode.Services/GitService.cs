@@ -27,7 +27,7 @@ public interface IGitService
     Task<IReadOnlyList<GitBranch>> GetBranchesAsync(string? workspacePath = null, CancellationToken ct = default);
 
     Task<string> GenerateCommitMessageAsync(string? workspacePath = null, string? locale = null,
-        CancellationToken ct = default);
+        bool includeUnstaged = true, CancellationToken ct = default);
 }
 
 public sealed class RpcGitService(RpcClient rpc) : IGitService
@@ -110,11 +110,12 @@ public sealed class RpcGitService(RpcClient rpc) : IGitService
     }
 
     public async Task<string> GenerateCommitMessageAsync(string? workspacePath = null, string? locale = null,
-        CancellationToken ct = default)
+        bool includeUnstaged = true, CancellationToken ct = default)
     {
         var parameters = ZCodeJson.SerializeToElement(new GitCommitMessageParams
         {
             WorkspacePath = workspacePath,
+            IncludeUnstaged = includeUnstaged,
             Locale = locale,
         });
         var result = await _rpc.RequestAsync(

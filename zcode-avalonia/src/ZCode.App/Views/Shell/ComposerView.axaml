@@ -10,6 +10,7 @@
     <Style Selector="ListBox.composerCandidates ListBoxItem">
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.modePill">
       <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
@@ -107,9 +108,10 @@
               Background="{DynamicResource BgSurface}"
               BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
               CornerRadius="8" Padding="4" Margin="0,0,0,6" MaxHeight="240">
-        <ListBox Classes="composerCandidates"
+        <ListBox x:Name="CandidateListBox" Classes="composerCandidates"
                  ItemsSource="{Binding Composer.Candidates}"
                  SelectedItem="{Binding Composer.SelectedCandidate, Mode=TwoWay}"
+                 Tapped="OnCandidateListTapped"
                  Background="Transparent" BorderThickness="0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="session:ComposerCandidateViewModel">

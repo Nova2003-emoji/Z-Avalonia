@@ -51,6 +51,24 @@ public partial class RightDrawerView : UserControl
         vm.SearchFilesFromDrawerHomeCommand.Execute(null);
     }
 
+    private void OnFilesSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (ViewModel is not { } vm) return;
+        e.Handled = true;
+        vm.Files.SearchCommand.Execute(null);
+    }
+
+    private void OnFilePreviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.S) return;
+        if (!(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta))) return;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
+        if (ViewModel is not { } vm || !vm.Files.CanSave) return;
+        e.Handled = true;
+        vm.Files.SaveCommand.Execute(null);
+    }
+
     private void OnRecentFileOpenClick(object? sender, RoutedEventArgs e)
     {
         if (ViewModel is not { } vm) return;

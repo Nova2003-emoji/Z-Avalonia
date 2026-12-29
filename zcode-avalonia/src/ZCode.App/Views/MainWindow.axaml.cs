@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private bool _initialized;
     private bool _syncingDrawerWidth;
     private bool _closing;
+    private bool _allowClose;
     private int _confirmInFlight;
 
     public MainWindow()
@@ -108,7 +109,48 @@ public partial class MainWindow : Window
 #endif
     }
 
-    private void OnClosing(object? sender, WindowClosingEventArgs e) => _closing = true;
+    private void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (!_allowClose
+            && e.CloseReason == WindowCloseReason.WindowClosing
+            && IsVisible
+            && (_viewModel.Session.IsStreaming || _viewModel.Terminal.IsOpen))
+        {
+            e.Cancel = true;
+            if (Volatile.Read(ref _confirmInFlight) == 0)
+            {
+                _ = ConfirmCloseAsync();
+            }
+            return;
+        }
+
+        _closing = true;
+    }
+
+    private async Task ConfirmCloseAsync()
+    {
+        try
+        {
+            var active = new List<string>(2);
+            if (_viewModel.Session.IsStreaming) active.Add("正在进行的对话回复");
+            if (_viewModel.Terminal.IsOpen) active.Add("已打开的内置终端");
+            if (active.Count == 0)
+            {
+                _allowClose = true;
+                Close();
+                return;
+            }
+
+            var message = $"当前仍有{string.Join("和", active)}，关闭窗口会中断它们。确定要退出 ZCode 吗？";
+            if (!await ConfirmDestructiveAsync("确认退出", message)) return;
+            _allowClose = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[close-confirm] failed: " + ex);
+        }
+    }
 
     private void OnClosed(object? sender, EventArgs e)
     {

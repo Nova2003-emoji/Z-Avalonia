@@ -82,7 +82,7 @@
 
       <Border Classes="resourceCard" IsVisible="{Binding Automation.IsEditorOpen}">
         <StackPanel Spacing="10">
-          <TextBlock Text="新建定时任务" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding Automation.EditorHeading}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
           <Grid ColumnDefinitions="*,10,200">
             <TextBox Grid.Column="0" Text="{Binding Automation.Title, Mode=TwoWay}" PlaceholderText="任务标题"/>
             <TextBox Grid.Column="2" Text="{Binding Automation.CronExpr, Mode=TwoWay}" PlaceholderText="Cron（分 时 日 月 周）"/>
@@ -95,7 +95,7 @@
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
             <Button Classes="subtleAction" Content="取消" Command="{Binding Automation.CancelEditorCommand}"/>
-            <Button Classes="primaryAction" Content="创建" Command="{Binding Automation.CreateCommand}"/>
+            <Button Classes="primaryAction" Content="{Binding Automation.EditorSubmitLabel}" Command="{Binding Automation.SubmitEditorCommand}"/>
           </StackPanel>
         </StackPanel>
       </Border>
@@ -129,6 +129,8 @@
                   <TextBlock Text="{Binding WorkspacePath}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Classes="subtleAction" Content="立即运行" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.RunAutomationRowCommand}" CommandParameter="{Binding}"/>
+                    <Button Classes="subtleAction" Content="编辑" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.OpenEditEditorCommand}" CommandParameter="{Binding}"/>
+                    <Button Classes="subtleAction" Content="运行记录" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.ShowRunsForRowCommand}" CommandParameter="{Binding}"/>
                     <Button Classes="subtleAction" Content="{Binding ToggleActionLabel}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.ToggleAutomationRowCommand}" CommandParameter="{Binding}"/>
                     <Button Classes="dangerAction" Content="删除" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.DeleteAutomationRowCommand}" CommandParameter="{Binding}"/>
                   </StackPanel>
@@ -139,6 +141,32 @@
         </ItemsControl>
         <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Automation.AutomationCount}">
           <TextBlock Text="暂无定时任务，点击右上角「新建任务」创建。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+        </Border>
+        <Border Classes="resourceCard" IsVisible="{Binding Automation.IsRunsPanelOpen}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0" Text="{Binding Automation.RunsPanelTitle}"
+                         FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
+                         VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <Button Classes="subtleAction" Content="刷新" Command="{Binding Automation.LoadRunsCommand}"/>
+                <Button Classes="subtleAction" Content="收起" Command="{Binding Automation.CloseRunsPanelCommand}"/>
+              </StackPanel>
+            </Grid>
+            <ListBox ItemsSource="{Binding Automation.AutomationRunLines}"
+                     IsVisible="{Binding Automation.HasAutomationRunLines}"
+                     MinHeight="60" MaxHeight="180" Background="Transparent" BorderThickness="0"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Text="{Binding}" FontSize="11.5" FontFamily="{DynamicResource MonoFontFamily}"
+                             Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="2,2"/>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="暂无运行记录。" FontSize="12" Foreground="{DynamicResource TextMuted}"
+                       IsVisible="{Binding !Automation.HasAutomationRunLines}"/>
+          </StackPanel>
         </Border>
       </StackPanel>
 

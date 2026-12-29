@@ -78,6 +78,9 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
     private int _totalMatchCount;
     private bool _disposed;
 
+    /// <summary>Raised whenever the viewport switches between pinned-to-bottom and scrolled-up.</summary>
+    public event Action<bool>? PinnedToBottomChanged;
+
     public ArcTranscriptRenderer()
     {
         _view = new TranscriptView
@@ -88,6 +91,7 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         _view.Panel.Margin = new Thickness(16, 16, 16, 24);
+        _view.AttachedToVisualTree += OnViewAttachedToVisualTree;
 
         _root = new Border
         {
@@ -96,6 +100,9 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
             ClipToBounds = true,
         };
     }
+
+    private void OnViewAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e) =>
+        EnsureScrollHooked();
 
     public Control View => _root;
 
@@ -142,6 +149,11 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
         }
 
         var wasEmpty = _entries.Count == 0;
+        if (wasEmpty || cards.Count == 0 || (prefix == 0 && suffix == 0))
+        {
+            _selectAll = false;
+        }
+
         for (var i = _entries.Count - suffix - 1; i >= prefix; i--)
         {
             _view.Entries.RemoveAt(i);
@@ -155,15 +167,19 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
             _view.Entries.Insert(i, entry);
         }
 
-        if (wasEmpty && cards.Count > 0)
+        if (cards.Count == 0)
+        {
+            SetStickToBottom(true);
+        }
+        else if (wasEmpty)
         {
             // A freshly opened session starts pinned to the newest row, exactly like the old
             // MarkdownView path (no "looks like there is nothing below" confusion at 1280×800).
-            _stickToBottom = true;
+            SetStickToBottom(true);
             Avalonia.Threading.Dispatcher.UIThread.Post(ScrollToEnd,
                 Avalonia.Threading.DispatcherPriority.Loaded);
         }
-        else if (_stickToBottom && cards.Count > 0)
+        else if (_stickToBottom)
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(ScrollToEnd,
                 Avalonia.Threading.DispatcherPriority.Background);
@@ -184,14 +200,21 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
     {
         if (sender is not ScrollViewer sv) return;
         var distance = sv.Extent.Height - sv.Viewport.Height - sv.Offset.Y;
-        if (distance <= BottomEpsilonPx)
+        if (distance <= BottomEpsilonPx || sv.Extent.Height <= sv.Viewport.Height + 1.0)
         {
-            _stickToBottom = true;
+            SetStickToBottom(true);
         }
         else if (e.OffsetDelta.Y < -0.5)
         {
-            _stickToBottom = false;
+            SetStickToBottom(false);
         }
+    }
+
+    private void SetStickToBottom(bool pinned)
+    {
+        if (_stickToBottom == pinned) return;
+        _stickToBottom = pinned;
+        PinnedToBottomChanged?.Invoke(pinned);
     }
 
     public void Flush() => _view.Panel.ApplyLatest();
@@ -355,7 +378,7 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
 
     public void ScrollToEnd()
     {
-        _stickToBottom = true;
+        SetStickToBottom(true);
         _view.ScrollToEnd();
     }
 
@@ -420,6 +443,7 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
     {
         if (_disposed) return;
         _disposed = true;
+        _view.AttachedToVisualTree -= OnViewAttachedToVisualTree;
         if (_scrollViewer is not null)
         {
             _scrollViewer.ScrollChanged -= OnScrollChanged;

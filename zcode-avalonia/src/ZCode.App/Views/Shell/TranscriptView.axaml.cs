@@ -14,11 +14,14 @@ public partial class TranscriptView : UserControl
 {
     private readonly ArcTranscriptRenderer _renderer = new();
     private MainViewModel? _viewModel;
+    private bool _isPinnedToBottom = true;
+    private int _cardCount;
 
     public TranscriptView()
     {
         InitializeComponent();
         TranscriptHost.Content = _renderer.View;
+        _renderer.PinnedToBottomChanged += OnPinnedToBottomChanged;
         DataContextChanged += (_, _) => Attach();
         DetachedFromVisualTree += (_, _) => Detach();
     }
@@ -26,7 +29,11 @@ public partial class TranscriptView : UserControl
     /// <summary>Renderer handed to the E2E harness and the window-level clipboard handlers.</summary>
     public ITranscriptRenderer Renderer => _renderer;
 
-    public void DisposeRenderer() => _renderer.Dispose();
+    public void DisposeRenderer()
+    {
+        _renderer.PinnedToBottomChanged -= OnPinnedToBottomChanged;
+        _renderer.Dispose();
+    }
 
     private void Attach()
     {
@@ -64,9 +71,23 @@ public partial class TranscriptView : UserControl
 
     private void UpdateWelcomeState(int count)
     {
+        _cardCount = count;
         WelcomePanel.IsVisible = count == 0;
         TranscriptHost.IsVisible = count > 0;
+        UpdateScrollToBottomButton();
     }
+
+    private void OnPinnedToBottomChanged(bool pinned)
+    {
+        _isPinnedToBottom = pinned;
+        UpdateScrollToBottomButton();
+    }
+
+    private void UpdateScrollToBottomButton() =>
+        ScrollToBottomButton.IsVisible = _cardCount > 0 && !_isPinnedToBottom;
+
+    private void OnScrollToBottomClick(object? sender, RoutedEventArgs e) =>
+        _renderer.ScrollToEnd();
 
     private void OnStarterPromptClick(object? sender, RoutedEventArgs e)
     {

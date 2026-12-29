@@ -71,7 +71,7 @@ jobs:
       is_draft: ${{ steps.resolve.outputs.is_draft }}
       is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Resolve package parameters
         id: resolve
@@ -107,7 +107,7 @@ jobs:
           "is_draft=$draft" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "is_prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 

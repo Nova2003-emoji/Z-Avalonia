@@ -706,7 +706,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             () => ActiveWorkspacePath?.Invoke());
         Remote = new RemoteDevicesViewModel(features.Remote, _dispatcher);
         Plugins = new PluginsViewModel(features.Plugins, () => ActiveWorkspacePath?.Invoke(),
-            features.ClientPlugins, decisionGate);
+            features.ClientPlugins, decisionGate, _dispatcher);
         Memory = new MemoryViewModel(features.Memory, () => ActiveWorkspacePath?.Invoke());
         Diagnostics = new DiagnosticsViewModel(features.Diagnostics);
         SystemEditors = new SystemEditorsViewModel(features.SystemEditors);
@@ -1066,5 +1066,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _metricsCts?.Dispose();
         _metricsCts = null;
         CancelLogin();
+        Plugins.Dispose();
     }
 }
