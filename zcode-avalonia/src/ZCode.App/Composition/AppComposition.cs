@@ -2,6 +2,7 @@ using ZCode.Domain.Rpc;
 using ZCode.Host.Host;
 using ZCode.Rpc;
 using ZCode.Services;
+using ZCode.Services.WebRemote;
 #if ZCODE_DEV_HARNESS
 using ZCode.Services.Mock;
 using ZCode.Services.Replay;
@@ -58,6 +59,7 @@ public sealed class AppComposition : IAsyncDisposable
         RpcDiagnosticsService diagnostics,
         RpcSystemEditorsService systemEditors,
         RpcWorkspacePreferencesService workspacePreferences,
+        LocalWebRemoteService localWebRemote,
         bool isMock)
     {
         Transport = transport;
@@ -93,6 +95,7 @@ public sealed class AppComposition : IAsyncDisposable
         Diagnostics = diagnostics;
         SystemEditors = systemEditors;
         WorkspacePreferences = workspacePreferences;
+        LocalWebRemote = localWebRemote;
         IsMock = isMock;
     }
 
@@ -129,6 +132,7 @@ public sealed class AppComposition : IAsyncDisposable
     public RpcDiagnosticsService Diagnostics { get; }
     public RpcSystemEditorsService SystemEditors { get; }
     public RpcWorkspacePreferencesService WorkspacePreferences { get; }
+    public LocalWebRemoteService LocalWebRemote { get; }
     public bool IsMock { get; }
 
     public static AppComposition Create(IRpcLogger logger)
@@ -202,6 +206,7 @@ public sealed class AppComposition : IAsyncDisposable
             new RpcDiagnosticsService(rpc),
             new RpcSystemEditorsService(rpc),
             new RpcWorkspacePreferencesService(rpc),
+            new LocalWebRemoteService(logger: logger),
             isMock);
     }
 
@@ -216,6 +221,7 @@ public sealed class AppComposition : IAsyncDisposable
         Remote.Dispose();
         SessionContext.Dispose();
         Telemetry.Dispose();
+        await LocalWebRemote.DisposeAsync().ConfigureAwait(false);
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 }

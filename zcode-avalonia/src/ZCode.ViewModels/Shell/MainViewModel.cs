@@ -7,6 +7,7 @@ using ZCode.Rpc;
 using ZCode.Services;
 using ZCode.Services.ClientPlugins;
 using ZCode.Services.DeepLinks;
+using ZCode.Services.WebRemote;
 using ZCode.ViewModels.Git;
 using ZCode.ViewModels.Interaction;
 using ZCode.ViewModels.Session;
@@ -59,6 +60,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IRpcLogger _log;
 
     private readonly InteractionCoordinator _coordinator;
+
+    private readonly LocalWebRemoteService? _localWebRemote;
+
+    private readonly DesktopWebRemoteBridge? _webRemoteBridge;
+
+    private readonly Action<string>? _onWebRemoteClipboardText;
 
     private readonly ClientPluginRegistry _clientPlugins;
 
@@ -394,6 +401,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             ActiveWorkspacePath = () => Projects.SelectedProject?.PrimaryRoot,
         };
+        _localWebRemote = settings.LocalWebRemote;
+        if (_localWebRemote is not null)
+        {
+            _webRemoteBridge = new DesktopWebRemoteBridge(
+                this,
+                _sessions,
+                _projects,
+                _tasks,
+                _interactions,
+                _coordinator,
+                _dispatcher);
+            _localWebRemote.AttachBridge(_webRemoteBridge);
+        }
+        _onWebRemoteClipboardText = text => ClipboardTextRequested?.Invoke(text);
+        Settings.WebRemote.ClipboardTextRequested += _onWebRemoteClipboardText;
         Settings.SettingsModelCatalogChanged += models => Automation.SyncAvailableModels(models);
         _clientPlugins.PluginStateChanged += OnClientPluginStateChanged;
         ToolDetail = new ToolDetailViewModel();
@@ -803,6 +825,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             await LoadComposerModelsAsync();
 
+            if (_localWebRemote is not null)
+            {
+                await _localWebRemote.StartIfEnabledAsync();
+            }
+
             if (HasGit)
             {
                 if (!IsHomePanelVisible && !IsFilesPanelVisible && !IsPlansPanelVisible &&
@@ -886,6 +913,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings.ModelsChanged -= OnSettingsModelsChanged;
         Settings.PropertyChanged -= OnSettingsPropertyChanged;
         Settings.Shortcuts.BindingsChanged -= OnShortcutBindingsChanged;
+        if (_onWebRemoteClipboardText is not null)
+        {
+            Settings.WebRemote.ClipboardTextRequested -= _onWebRemoteClipboardText;
+        }
+        if (_localWebRemote is not null)
+        {
+            _localWebRemote.AttachBridge(null);
+        }
+        _webRemoteBridge?.Dispose();
         _coordinator.Dispose();
         _decisionGate.Dispose();
         Settings.Dispose();

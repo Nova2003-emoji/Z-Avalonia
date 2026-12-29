@@ -76,7 +76,8 @@ public partial class App : Application
                     Diagnostics: _composition.Diagnostics,
                     SystemEditors: _composition.SystemEditors,
                     WorkspacePreferences: _composition.WorkspacePreferences,
-                    Telemetry: _composition.Telemetry),
+                    Telemetry: _composition.Telemetry,
+                    LocalWebRemote: _composition.LocalWebRemote),
                 new AvaloniaUiDispatcher(),
                 logger);
 

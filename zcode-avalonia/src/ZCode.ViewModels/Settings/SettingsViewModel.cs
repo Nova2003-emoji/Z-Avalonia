@@ -441,7 +441,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ("appearance", 0, "外观与工作台", "外观 主题 明暗 跟随系统 状态条 样式 显示 指标 布局 theme appearance statusbar"),
         ("account", 0, "账号与模型", "账号 登录 退出 oauth auth 模型 目录 可用 account model"),
         ("providers", 0, "自定义 Provider", "provider api key base url 个人 模型 拉取 协议 openai anthropic"),
-        ("remote", 0, "远端设备 (SSH)", "ssh 远端 主机 设备 连接 自动重连 remote"),
+        ("remote", 0, "远端设备 (SSH)", "ssh 远端 主机 设备 连接 自动重连 remote web 本地 网页 手机 局域网 tailscale lan 远程 控制"),
         ("notifications", 0, "通知与系统偏好", "通知 桌面 系统 偏好 编辑器 文件管理器 动态工作流 dwf 回复语言 notifications editor"),
         ("shortcuts", 0, "快捷键", "快捷键 ctrl 命令面板 侧栏 终端 键盘 shortcut keybinding"),
         ("instructions", 1, "指令与记忆", "用户指令 agents.md 规则 提示词 记忆 memory markdown 作用域 instructions"),
@@ -731,6 +731,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             "IconKey", new RelayCommand(() => Go("providers")));
         yield return new SettingsTopicViewModel("远端设备 (SSH)", "基础设置", "ssh 主机 远端 项目 连接",
             "IconServer", new RelayCommand(() => Go("remote")));
+        yield return new SettingsTopicViewModel("本地 Web 远程控制 (局域网 / Tailscale)", "基础设置", "web 远程 局域网 tailscale lan 手机 网页 控制 令牌",
+            "IconSmartphone", new RelayCommand(() => Go("remote")));
         yield return new SettingsTopicViewModel("通知与系统偏好", "基础设置", "通知 桌面 编辑器 文件管理器 动态工作流 回复语言",
             "IconBell", new RelayCommand(() => Go("notifications")));
         yield return new SettingsTopicViewModel("快捷键总览", "基础设置", "快捷键 ctrl 命令面板 侧栏 终端",
@@ -788,6 +790,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         UsageDetail = new UsageDetailViewModel(features.Telemetry, _sessionId,
             () => ActiveWorkspacePath?.Invoke(), () => Models);
         Remote = new RemoteDevicesViewModel(features.Remote, _dispatcher);
+        WebRemote = new LocalWebRemoteViewModel(features.LocalWebRemote, _dispatcher);
         Plugins = new PluginsViewModel(features.Plugins, () => ActiveWorkspacePath?.Invoke(),
             features.ClientPlugins, decisionGate, _dispatcher);
         Memory = new MemoryViewModel(features.Memory, () => ActiveWorkspacePath?.Invoke());
@@ -814,6 +817,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public UsageDetailViewModel UsageDetail { get; }
 
     public RemoteDevicesViewModel Remote { get; }
+
+    public LocalWebRemoteViewModel WebRemote { get; }
 
     public PluginsViewModel Plugins { get; }
 
@@ -1208,5 +1213,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         CancelLogin();
         CancelQuotaRequest();
         Plugins.Dispose();
+        Remote.Dispose();
+        WebRemote.Dispose();
     }
 }

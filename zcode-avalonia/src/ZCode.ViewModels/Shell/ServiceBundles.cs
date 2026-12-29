@@ -1,5 +1,6 @@
 using ZCode.Services;
 using ZCode.Services.ClientPlugins;
+using ZCode.Services.WebRemote;
 
 namespace ZCode.ViewModels.Shell;
 
@@ -55,6 +56,7 @@ public sealed record SettingsFeatureServices(
     ClientPluginRegistry? ClientPlugins = null,
     IDecisionModelClient? DecisionModelClient = null,
     IAutomationOffPeakService? AutomationOffPeak = null,
+    LocalWebRemoteService? LocalWebRemote = null,
     Func<DateTimeOffset>? UtcNow = null)
 {
     public static SettingsFeatureServices Empty { get; } = new();

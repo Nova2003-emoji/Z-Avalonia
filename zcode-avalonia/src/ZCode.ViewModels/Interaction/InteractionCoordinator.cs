@@ -78,6 +78,19 @@ public sealed class InteractionCoordinator : IDisposable
         }
     }
 
+    /// <summary>Thread-safe snapshot of the active prompt followed by any queued prompts.</summary>
+    public IReadOnlyList<PermissionRequest> GetPendingRequestsSnapshot()
+    {
+        lock (_gate)
+        {
+            if (_active is null && _queue.Count == 0) return [];
+            var list = new List<PermissionRequest>((_active is not null ? 1 : 0) + _queue.Count);
+            if (_active is not null) list.Add(_active);
+            foreach (var item in _queue) list.Add(item);
+            return list;
+        }
+    }
+
     private void Enqueue(PermissionRequest request)
     {
         lock (_gate)
@@ -333,6 +346,28 @@ public sealed class InteractionCoordinator : IDisposable
         }
 
         return source.TrySetResult(new InteractionDecision(request.Id, request.Kind, optionId, answers));
+    }
+
+    /// <summary>
+    /// Cancel/deny the active prompt inline (closes any open modal and cancels the interaction on host).
+    /// </summary>
+    public bool CancelInline(string requestId)
+    {
+        TaskCompletionSource<InteractionDecision?>? source;
+        PermissionRequest? request;
+        lock (_gate)
+        {
+            source = _activeDecision;
+            request = _active;
+        }
+
+        if (source is null || request is null ||
+            !string.Equals(request.Id, requestId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return source.TrySetResult(null);
     }
 
     public void Dispose()
