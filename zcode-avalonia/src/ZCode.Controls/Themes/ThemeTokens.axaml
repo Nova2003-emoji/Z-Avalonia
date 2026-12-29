@@ -105,6 +105,8 @@
   <x:Double x:Key="FontSizeBase">14</x:Double>
   <x:Double x:Key="FontSizeLg">16</x:Double>
   <x:Double x:Key="FontSizeTitle">20</x:Double>
+  <x:Double x:Key="CodeFontSize">12</x:Double>
+  <TextWrapping x:Key="CodeTextWrapping">NoWrap</TextWrapping>
 
   <CornerRadius x:Key="RadiusSm">4</CornerRadius>
   <CornerRadius x:Key="RadiusMd">6</CornerRadius>

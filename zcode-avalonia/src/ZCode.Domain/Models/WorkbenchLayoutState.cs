@@ -38,6 +38,24 @@ public sealed record WorkbenchLayoutState
     /// <summary><c>default</c> | <c>pill</c> | <c>compact</c>.</summary>
     [JsonPropertyName("statusBarStyle")] public string StatusBarStyle { get; init; } = "default";
 
+    /// <summary>Application UI font size in px (11–20, default 14).</summary>
+    [JsonPropertyName("uiFontSize")] public double UiFontSize { get; init; } = 14;
+
+    /// <summary>Code highlight theme id used in light UI mode.</summary>
+    [JsonPropertyName("lightCodeTheme")] public string LightCodeTheme { get; init; } = "minimal-light";
+
+    /// <summary>Code highlight theme id used in dark UI mode.</summary>
+    [JsonPropertyName("darkCodeTheme")] public string DarkCodeTheme { get; init; } = "github-dark";
+
+    /// <summary>Show line numbers in code blocks and diff views.</summary>
+    [JsonPropertyName("codeShowLineNumbers")] public bool CodeShowLineNumbers { get; init; } = true;
+
+    /// <summary>Soft-wrap long lines in code blocks, file previews, and diff views.</summary>
+    [JsonPropertyName("codeWordWrap")] public bool CodeWordWrap { get; init; }
+
+    /// <summary>Default font size in px for code blocks, file previews, and diffs (10–20, default 12).</summary>
+    [JsonPropertyName("codeFontSize")] public double CodeFontSize { get; init; } = 12;
+
     /// <summary>Client-persisted pinned task ids (survives restart).</summary>
     [JsonPropertyName("pinnedTaskIds")] public string[] PinnedTaskIds { get; init; } = [];
 }

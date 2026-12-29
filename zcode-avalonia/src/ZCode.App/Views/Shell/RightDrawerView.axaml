@@ -530,8 +530,8 @@
                 </Border>
                 <TextBox Grid.Row="1" Text="{Binding Git.DiffText}" IsReadOnly="True" AcceptsReturn="True"
                          IsVisible="{Binding Git.HasDiff}"
-                         FontFamily="{DynamicResource MonoFontFamily}" FontSize="11"
-                         TextWrapping="NoWrap"
+                         FontFamily="{DynamicResource MonoFontFamily}" FontSize="{DynamicResource CodeFontSize}"
+                         TextWrapping="{DynamicResource CodeTextWrapping}"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
               </Grid>
@@ -679,7 +679,7 @@
             <TextBox Grid.Row="5" Text="{Binding Files.PreviewText, Mode=TwoWay}" AcceptsReturn="True"
                      KeyDown="OnFilePreviewKeyDown"
                      IsReadOnly="{Binding Files.IsPreviewReadOnly}" FontFamily="{DynamicResource MonoFontFamily}"
-                     FontSize="{DynamicResource FontSizeXs}" MinHeight="140" TextWrapping="NoWrap"
+                     FontSize="{DynamicResource CodeFontSize}" MinHeight="140" TextWrapping="{DynamicResource CodeTextWrapping}"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                      ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
           </Grid>

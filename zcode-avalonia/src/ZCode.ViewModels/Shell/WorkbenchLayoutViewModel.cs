@@ -27,6 +27,32 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     public const double MinTerminalHeight = 120;
     public const double MaxTerminalHeight = 600;
     public const double DefaultTerminalHeight = 220;
+    public const double MinUiFontSize = 11;
+    public const double MaxUiFontSize = 20;
+    public const double DefaultUiFontSize = 14;
+    public const double MinCodeFontSize = 10;
+    public const double MaxCodeFontSize = 20;
+    public const double DefaultCodeFontSize = 12;
+    public const string DefaultLightCodeTheme = "minimal-light";
+    public const string DefaultDarkCodeTheme = "github-dark";
+
+    public static readonly string[] AllowedLightCodeThemes =
+    [
+        "minimal-light",
+        "github-light",
+        "one-light",
+        "catppuccin-latte",
+        "solarized-light",
+    ];
+
+    public static readonly string[] AllowedDarkCodeThemes =
+    [
+        "github-dark",
+        "one-dark",
+        "catppuccin-mocha",
+        "dracula",
+        "tokyo-night",
+    ];
 
     private readonly string _path;
     private bool _loading;
@@ -56,6 +82,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             TerminalHeight = DefaultTerminalHeight;
             StatusBarVisible = true;
             StatusBarStyle = "default";
+            UiFontSize = DefaultUiFontSize;
+            LightCodeTheme = DefaultLightCodeTheme;
+            DarkCodeTheme = DefaultDarkCodeTheme;
+            CodeShowLineNumbers = true;
+            CodeWordWrap = false;
+            CodeFontSize = DefaultCodeFontSize;
         }
         finally
         {
@@ -82,6 +114,168 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     /// <summary>Fired after the theme mode changed (so the Avalonia layer can update the app theme).</summary>
     public event Action<string>? ThemeModeChanged;
+
+    /// <summary>Fired after any typography or code appearance property changed.</summary>
+    public event Action? AppearanceChanged;
+
+    /// <summary>Actual resolved theme darkness reported by the Avalonia host (handles system theme).</summary>
+    public bool IsActualDarkTheme
+    {
+        get => field;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            OnPropertyChanged(nameof(IsActualDarkTheme));
+            OnPropertyChanged(nameof(IsLightPreviewActive));
+            OnPropertyChanged(nameof(IsDarkPreviewActive));
+            OnPropertyChanged(nameof(LightPreviewBadgeText));
+            OnPropertyChanged(nameof(DarkPreviewBadgeText));
+        }
+    }
+
+    public bool IsLightPreviewActive => !IsActualDarkTheme;
+    public bool IsDarkPreviewActive => IsActualDarkTheme;
+    public string LightPreviewBadgeText => IsActualDarkTheme ? "浅色" : "当前生效";
+    public string DarkPreviewBadgeText => IsActualDarkTheme ? "当前生效" : "深色";
+
+    public double UiFontSize
+    {
+        get => field;
+        set
+        {
+            var next = Math.Round(Clamp(value, MinUiFontSize, MaxUiFontSize, DefaultUiFontSize));
+            if (Math.Abs(field - next) < 0.01) return;
+            field = next;
+            NotifyFieldChanged(nameof(UiFontSize));
+            OnPropertyChanged(nameof(UiFontSizeText));
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public string UiFontSizeText
+    {
+        get => ((int)Math.Round(UiFontSize)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (double.TryParse(value?.Trim(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                UiFontSize = parsed;
+            }
+            OnPropertyChanged(nameof(UiFontSizeText));
+        }
+    }
+
+    public string LightCodeTheme
+    {
+        get => field ?? DefaultLightCodeTheme;
+        set
+        {
+            var normalized = Normalize(value, AllowedLightCodeThemes);
+            if (field == normalized) return;
+            field = normalized;
+            NotifyFieldChanged(nameof(LightCodeTheme));
+            OnPropertyChanged(nameof(LightCodeThemeLabel));
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public string LightCodeThemeLabel => LightCodeTheme switch
+    {
+        "github-light" => "GitHub Light",
+        "one-light" => "One Light",
+        "catppuccin-latte" => "Catppuccin Latte",
+        "solarized-light" => "Solarized Light",
+        _ => "Minimal Light",
+    };
+
+    public string DarkCodeTheme
+    {
+        get => field ?? DefaultDarkCodeTheme;
+        set
+        {
+            var normalized = Normalize(value, AllowedDarkCodeThemes);
+            if (field == normalized) return;
+            field = normalized;
+            NotifyFieldChanged(nameof(DarkCodeTheme));
+            OnPropertyChanged(nameof(DarkCodeThemeLabel));
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public string DarkCodeThemeLabel => DarkCodeTheme switch
+    {
+        "one-dark" => "One Dark Pro",
+        "catppuccin-mocha" => "Catppuccin Mocha",
+        "dracula" => "Dracula",
+        "tokyo-night" => "Tokyo Night",
+        _ => "GitHub Dark",
+    };
+
+    public bool CodeShowLineNumbers
+    {
+        get => field;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            NotifyFieldChanged(nameof(CodeShowLineNumbers));
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public bool CodeWordWrap
+    {
+        get => field;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            NotifyFieldChanged(nameof(CodeWordWrap));
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public double CodeFontSize
+    {
+        get => field;
+        set
+        {
+            var next = Math.Round(Clamp(value, MinCodeFontSize, MaxCodeFontSize, DefaultCodeFontSize));
+            if (Math.Abs(field - next) < 0.01) return;
+            field = next;
+            NotifyFieldChanged(nameof(CodeFontSize));
+            OnPropertyChanged(nameof(CodeFontSizeText));
+            AppearanceChanged?.Invoke();
+        }
+    }
+
+    public string CodeFontSizeText
+    {
+        get => ((int)Math.Round(CodeFontSize)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (double.TryParse(value?.Trim(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                CodeFontSize = parsed;
+            }
+            OnPropertyChanged(nameof(CodeFontSizeText));
+        }
+    }
+
+    [RelayCommand]
+    private void IncrementUiFontSize() => UiFontSize += 1;
+
+    [RelayCommand]
+    private void DecrementUiFontSize() => UiFontSize -= 1;
+
+    [RelayCommand]
+    private void IncrementCodeFontSize() => CodeFontSize += 1;
+
+    [RelayCommand]
+    private void DecrementCodeFontSize() => CodeFontSize -= 1;
 
     public string ThemeMode
     {
@@ -380,6 +574,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             TerminalHeight = DefaultTerminalHeight;
             StatusBarVisible = true;
             StatusBarStyle = "default";
+            UiFontSize = DefaultUiFontSize;
+            LightCodeTheme = DefaultLightCodeTheme;
+            DarkCodeTheme = DefaultDarkCodeTheme;
+            CodeShowLineNumbers = true;
+            CodeWordWrap = false;
+            CodeFontSize = DefaultCodeFontSize;
         }
         finally
         {
@@ -387,6 +587,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         }
 
         Save();
+        AppearanceChanged?.Invoke();
     }
 
     /// <summary>Force a write (used by tests and app shutdown).</summary>
@@ -405,6 +606,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         TerminalHeight = TerminalHeight,
         StatusBarVisible = StatusBarVisible,
         StatusBarStyle = StatusBarStyle,
+        UiFontSize = UiFontSize,
+        LightCodeTheme = LightCodeTheme,
+        DarkCodeTheme = DarkCodeTheme,
+        CodeShowLineNumbers = CodeShowLineNumbers,
+        CodeWordWrap = CodeWordWrap,
+        CodeFontSize = CodeFontSize,
         PinnedTaskIds = _pinnedTaskIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
     };
 
@@ -485,6 +692,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
                 DefaultTerminalHeight);
             StatusBarVisible = state.StatusBarVisible;
             StatusBarStyle = Normalize(state.StatusBarStyle, "default", "pill", "compact");
+            UiFontSize = Math.Round(Clamp(state.UiFontSize, MinUiFontSize, MaxUiFontSize, DefaultUiFontSize));
+            LightCodeTheme = Normalize(state.LightCodeTheme, AllowedLightCodeThemes);
+            DarkCodeTheme = Normalize(state.DarkCodeTheme, AllowedDarkCodeThemes);
+            CodeShowLineNumbers = state.CodeShowLineNumbers;
+            CodeWordWrap = state.CodeWordWrap;
+            CodeFontSize = Math.Round(Clamp(state.CodeFontSize, MinCodeFontSize, MaxCodeFontSize, DefaultCodeFontSize));
             _pinnedTaskIds = new HashSet<string>(
                 (state.PinnedTaskIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
                 StringComparer.Ordinal);

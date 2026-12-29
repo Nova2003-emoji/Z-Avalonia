@@ -295,53 +295,272 @@
           </Border>
 
           <!-- ═══ 1. 外观与工作台 ═══ -->
-          <StackPanel Spacing="14" IsVisible="{Binding IsAppearancePage}">
-            <Border Classes="rowCard">
-              <StackPanel>
-                <Border Classes="settingRow">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Classes="rowLabel" Text="外观主题"/>
-                      <TextBlock Classes="hint" Text="选择跟随系统、浅色或深色主题，修改立即生效。"/>
-                    </StackPanel>
-                    <ComboBox Grid.Column="1" MinWidth="168" FontSize="12.5" VerticalAlignment="Center"
-                              ItemsSource="{Binding ThemeModeOptions}"
-                              SelectedValue="{Binding Layout.ThemeMode, Mode=TwoWay}"
-                              SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                  </Grid>
-                </Border>
-                <Border Classes="settingRow">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Classes="rowLabel" Text="状态条样式"/>
-                      <TextBlock Classes="hint" Text="在默认、胶囊与紧凑三种底部状态条视觉密度间切换。"/>
-                    </StackPanel>
-                    <ComboBox Grid.Column="1" MinWidth="168" FontSize="12.5" VerticalAlignment="Center"
-                              ItemsSource="{Binding StatusBarStyleOptions}"
-                              SelectedValue="{Binding Layout.StatusBarStyle, Mode=TwoWay}"
-                              SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                  </Grid>
-                </Border>
-                <Border Classes="settingRowLast">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Classes="rowLabel" Text="显示底部状态条"/>
-                      <TextBlock Classes="hint" Text="在主窗口底部展示 Git 分支、上下文占用、Token 速率与费用。"/>
-                    </StackPanel>
-                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
-                                  IsChecked="{Binding Layout.StatusBarVisible, Mode=TwoWay}" OnContent="" OffContent=""/>
-                  </Grid>
-                </Border>
+          <StackPanel Spacing="18" IsVisible="{Binding IsAppearancePage}">
+            <!-- 界面设置 -->
+            <StackPanel Spacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Text="界面设置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Classes="hint" Text="设置应用主题和界面文字大小。"/>
               </StackPanel>
-            </Border>
+              <Border Classes="rowCard">
+                <StackPanel>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="界面主题"/>
+                        <TextBlock Classes="hint" Text="选择浅色、深色或跟随系统主题。"/>
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
+                                ItemsSource="{Binding ThemeModeOptions}"
+                                SelectedValue="{Binding Layout.ThemeMode, Mode=TwoWay}"
+                                SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}"
+                                AutomationProperties.AutomationId="ThemeModeComboBox">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRowLast">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="界面字号"/>
+                        <TextBlock Classes="hint" Text="调整应用界面的文字大小，图标和布局尺寸不受影响。"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="subtleAction" Content="−" Padding="8,4" MinWidth="28"
+                                Command="{Binding Layout.DecrementUiFontSizeCommand}"
+                                ToolTip.Tip="减小界面字号"/>
+                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputBorder}"
+                                BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <TextBox Grid.Column="0" Text="{Binding Layout.UiFontSizeText, Mode=TwoWay}"
+                                     BorderThickness="0" Background="Transparent" Padding="0,2" MinHeight="22"
+                                     HorizontalContentAlignment="Right" VerticalContentAlignment="Center"
+                                     FontSize="{DynamicResource FontSizeSm}"
+                                     AutomationProperties.AutomationId="UiFontSizeInput"/>
+                            <TextBlock Grid.Column="1" Text="px" FontSize="{DynamicResource FontSizeSm}"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Button Classes="subtleAction" Content="+" Padding="8,4" MinWidth="28"
+                                Command="{Binding Layout.IncrementUiFontSizeCommand}"
+                                ToolTip.Tip="增大界面字号"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 代码设置 -->
+            <StackPanel Spacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Text="代码设置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Classes="hint" Text="设置代码内容的主题、字号和显示方式，不受界面字号影响。"/>
+              </StackPanel>
+              <Border Classes="rowCard">
+                <StackPanel>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="浅色代码主题"/>
+                        <TextBlock Classes="hint" Text="浅色界面下代码内容使用的高亮主题。"/>
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
+                                ItemsSource="{Binding LightCodeThemeOptions}"
+                                SelectedValue="{Binding Layout.LightCodeTheme, Mode=TwoWay}"
+                                SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}"
+                                AutomationProperties.AutomationId="LightCodeThemeComboBox">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="深色代码主题"/>
+                        <TextBlock Classes="hint" Text="深色界面下代码内容使用的高亮主题。"/>
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
+                                ItemsSource="{Binding DarkCodeThemeOptions}"
+                                SelectedValue="{Binding Layout.DarkCodeTheme, Mode=TwoWay}"
+                                SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}"
+                                AutomationProperties.AutomationId="DarkCodeThemeComboBox">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="显示行号"/>
+                        <TextBlock Classes="hint" Text="在代码内容和差异视图中显示行号。"/>
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                    IsChecked="{Binding Layout.CodeShowLineNumbers, Mode=TwoWay}"
+                                    OnContent="" OffContent=""
+                                    AutomationProperties.AutomationId="CodeShowLineNumbersToggle"/>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="长行自动换行"/>
+                        <TextBlock Classes="hint" Text="代码内容过长时自动换行。"/>
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                    IsChecked="{Binding Layout.CodeWordWrap, Mode=TwoWay}"
+                                    OnContent="" OffContent=""
+                                    AutomationProperties.AutomationId="CodeWordWrapToggle"/>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRowLast">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="代码字号"/>
+                        <TextBlock Classes="hint" Text="调整代码块、文件预览和差异视图的默认字号。"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="subtleAction" Content="−" Padding="8,4" MinWidth="28"
+                                Command="{Binding Layout.DecrementCodeFontSizeCommand}"
+                                ToolTip.Tip="减小代码字号"/>
+                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputBorder}"
+                                BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <TextBox Grid.Column="0" Text="{Binding Layout.CodeFontSizeText, Mode=TwoWay}"
+                                     BorderThickness="0" Background="Transparent" Padding="0,2" MinHeight="22"
+                                     HorizontalContentAlignment="Right" VerticalContentAlignment="Center"
+                                     FontSize="{DynamicResource FontSizeSm}"
+                                     AutomationProperties.AutomationId="CodeFontSizeInput"/>
+                            <TextBlock Grid.Column="1" Text="px" FontSize="{DynamicResource FontSizeSm}"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Button Classes="subtleAction" Content="+" Padding="8,4" MinWidth="28"
+                                Command="{Binding Layout.IncrementCodeFontSizeCommand}"
+                                ToolTip.Tip="增大代码字号"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- 代码预览（浅色 / 深色并排实时预览） -->
+            <StackPanel Spacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Text="代码预览" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Classes="hint" Text="同时预览浅色与深色代码主题，当前界面使用的主题会标记为“当前生效”。"/>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,14,*">
+                <!-- 浅色预览卡片 -->
+                <Border Grid.Column="0" Classes="card" Padding="14">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="1">
+                        <TextBlock Text="浅色预览" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="{Binding Layout.LightCodeThemeLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                        <Border IsVisible="{Binding Layout.IsLightPreviewActive}" CornerRadius="6" Padding="8,3"
+                                Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentPrimary}" BorderThickness="1">
+                          <TextBlock Text="当前生效" FontSize="{DynamicResource FontSizeXs}"
+                                     FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}"/>
+                        </Border>
+                        <Border IsVisible="{Binding !Layout.IsLightPreviewActive}" CornerRadius="6" Padding="8,3"
+                                Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                          <TextBlock Text="浅色" FontSize="{DynamicResource FontSizeXs}"
+                                     FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                    <controls:CodePreviewControl ThemeId="{Binding Layout.LightCodeTheme}"
+                                                 ShowLineNumbers="{Binding Layout.CodeShowLineNumbers}"
+                                                 WordWrap="{Binding Layout.CodeWordWrap}"
+                                                 CodeFontSize="{Binding Layout.CodeFontSize}"/>
+                  </StackPanel>
+                </Border>
+
+                <!-- 深色预览卡片 -->
+                <Border Grid.Column="2" Classes="card" Padding="14">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="1">
+                        <TextBlock Text="深色预览" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="{Binding Layout.DarkCodeThemeLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                        <Border IsVisible="{Binding Layout.IsDarkPreviewActive}" CornerRadius="6" Padding="8,3"
+                                Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentPrimary}" BorderThickness="1">
+                          <TextBlock Text="当前生效" FontSize="{DynamicResource FontSizeXs}"
+                                     FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}"/>
+                        </Border>
+                        <Border IsVisible="{Binding !Layout.IsDarkPreviewActive}" CornerRadius="6" Padding="8,3"
+                                Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                          <TextBlock Text="深色" FontSize="{DynamicResource FontSizeXs}"
+                                     FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                    <controls:CodePreviewControl ThemeId="{Binding Layout.DarkCodeTheme}"
+                                                 ShowLineNumbers="{Binding Layout.CodeShowLineNumbers}"
+                                                 WordWrap="{Binding Layout.CodeWordWrap}"
+                                                 CodeFontSize="{Binding Layout.CodeFontSize}"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </StackPanel>
+
+            <!-- 工作台状态条 -->
+            <StackPanel Spacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Text="工作台" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Classes="hint" Text="配置底部状态条的显示与视觉密度。"/>
+              </StackPanel>
+              <Border Classes="rowCard">
+                <StackPanel>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="状态条样式"/>
+                        <TextBlock Classes="hint" Text="在默认、胶囊与紧凑三种底部状态条视觉密度间切换。"/>
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
+                                ItemsSource="{Binding StatusBarStyleOptions}"
+                                SelectedValue="{Binding Layout.StatusBarStyle, Mode=TwoWay}"
+                                SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRowLast">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="rowLabel" Text="显示底部状态条"/>
+                        <TextBlock Classes="hint" Text="在主窗口底部展示 Git 分支、上下文占用、Token 速率与费用。"/>
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                    IsChecked="{Binding Layout.StatusBarVisible, Mode=TwoWay}" OnContent="" OffContent=""/>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- ═══ 2. 账号与模型 ═══ -->

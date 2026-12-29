@@ -319,6 +319,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new("dark", "深色"),
     ];
 
+    public LocalizedOption[] LightCodeThemeOptions { get; } =
+    [
+        new("minimal-light", "Minimal Light"),
+        new("github-light", "GitHub Light"),
+        new("one-light", "One Light"),
+        new("catppuccin-latte", "Catppuccin Latte"),
+        new("solarized-light", "Solarized Light"),
+    ];
+
+    public LocalizedOption[] DarkCodeThemeOptions { get; } =
+    [
+        new("github-dark", "GitHub Dark"),
+        new("one-dark", "One Dark Pro"),
+        new("catppuccin-mocha", "Catppuccin Mocha"),
+        new("dracula", "Dracula"),
+        new("tokyo-night", "Tokyo Night"),
+    ];
+
     public LocalizedOption[] StatusBarStyleOptions { get; } =
     [
         new("default", "默认"),

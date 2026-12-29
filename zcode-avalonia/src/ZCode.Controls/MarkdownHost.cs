@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using StreamMark.Avalonia;
@@ -11,12 +10,8 @@ namespace ZCode.Controls;
 
 /// <summary>
 /// Hosts one StreamMark <see cref="MarkdownView"/> for a single transcript card.
-/// <para>
-/// The M7.1 QA bug at 1280×800 was a long Rust line silently clipped at the code block's right
-/// edge. StreamMark exposes a per-block soft-wrap toggle; we turn it on for every realized
-/// <see cref="CodeBlockView"/> so long lines wrap inside the card at any window width. The block
-/// keeps its language label and copy button.
-/// </para>
+/// Subscribes to <see cref="ArcSyntaxHighlighting.AppearanceChanged"/> while attached so theme,
+/// line-number, word-wrap, and code-font changes propagate live without leaking detached hosts.
 /// </summary>
 public sealed class MarkdownHost : ContentControl
 {
@@ -25,6 +20,8 @@ public sealed class MarkdownHost : ContentControl
 
     private readonly MarkdownView _view;
     private bool _initialized;
+    private bool _appearanceHooked;
+    private CodeAppearanceSettings _appliedAppearance = ArcSyntaxHighlighting.CurrentAppearance;
 
     public MarkdownHost()
     {
@@ -57,11 +54,51 @@ public sealed class MarkdownHost : ContentControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        if (!_appearanceHooked)
+        {
+            ArcSyntaxHighlighting.AppearanceChanged += OnCodeAppearanceChanged;
+            _appearanceHooked = true;
+        }
+        var current = ArcSyntaxHighlighting.CurrentAppearance;
+        var appearanceDrifted = _appliedAppearance != current;
+        _appliedAppearance = current;
+        MarkdownServices.SetServices(_view, ArcSyntaxHighlighting.CreateServices());
         if (_initialized)
         {
+            if (appearanceDrifted)
+            {
+                _view.Markdown = Markdown ?? string.Empty;
+            }
             _view.ApplyLatest();
         }
         Dispatcher.UIThread.Post(ApplyCodeWrap, DispatcherPriority.Loaded);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (_appearanceHooked)
+        {
+            ArcSyntaxHighlighting.AppearanceChanged -= OnCodeAppearanceChanged;
+            _appearanceHooked = false;
+        }
+    }
+
+    private void OnCodeAppearanceChanged(CodeAppearanceSettings settings)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_appearanceHooked) return;
+            _appliedAppearance = settings;
+            MarkdownServices.SetServices(_view, ArcSyntaxHighlighting.CreateServices());
+            if (_initialized)
+            {
+                var current = Markdown ?? string.Empty;
+                _view.Markdown = current;
+                _view.ApplyLatest();
+            }
+            ApplyCodeWrap();
+        }, DispatcherPriority.Background);
     }
 
     private void Apply(string? markdown)
@@ -91,12 +128,12 @@ public sealed class MarkdownHost : ContentControl
         Dispatcher.UIThread.Post(ApplyCodeWrap, DispatcherPriority.Loaded);
     }
 
-    /// <summary>Soft-wrap every realized code block (no horizontal clipping at 1280×800).</summary>
     private void ApplyCodeWrap()
     {
+        var wrap = ArcSyntaxHighlighting.CurrentAppearance.WordWrap;
         foreach (var block in _view.GetVisualDescendants().OfType<CodeBlockView>())
         {
-            if (!block.Wrap) block.Wrap = true;
+            if (block.Wrap != wrap) block.Wrap = wrap;
         }
     }
 }

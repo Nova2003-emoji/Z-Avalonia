@@ -2,12 +2,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using StreamMark.Avalonia;
 using ZCode.App.Composition;
 using ZCode.App.Dialogs;
 using ZCode.App.Platform;
 using ZCode.App.Views;
+using ZCode.Controls;
 using ZCode.Rpc;
 using ZCode.Services;
 using ZCode.Services.DeepLinks;
@@ -81,10 +84,13 @@ public partial class App : Application
             _viewModel.NotificationReceived += OnTaskNotification;
             _notifications.Activated += OnNotificationActivated;
 
-            // M7.0: theme lives in the persisted workbench layout; applying it here keeps the
-            // Avalonia layer free of view-model references and works before/after window creation.
+            // M7.0: theme & typography live in the persisted workbench layout; applying them here
+            // keeps the Avalonia layer free of view-model references and works before/after window creation.
             _viewModel.Layout.ThemeModeChanged += ApplyThemeMode;
+            _viewModel.Layout.AppearanceChanged += ApplyAppearance;
+            ActualThemeVariantChanged += OnActualThemeVariantChanged;
             ApplyThemeMode(_viewModel.Layout.ThemeMode);
+            ApplyAppearance();
 
             _viewModel.Settings.OpenBrowser = PlatformBrowser.OpenAsync;
             _viewModel.ModelPickerRequested += OnModelPickerRequested;
@@ -92,6 +98,7 @@ public partial class App : Application
             _viewModel.WorkflowsRequested += OnWorkflowsRequested;
 
             var window = new MainWindow(_viewModel, _composition);
+            window.FontSize = _viewModel.Layout.UiFontSize;
             desktop.MainWindow = window;
             window.Activated += (_, _) => _ = _viewModel.ReportNotificationFocusAsync(true);
             window.Deactivated += (_, _) => _ = _viewModel.ReportNotificationFocusAsync(false);
@@ -137,6 +144,73 @@ public partial class App : Application
             "dark" => ThemeVariant.Dark,
             _ => ThemeVariant.Default,
         };
+        SyncActualDarkThemeAndCodePalette();
+    }
+
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e) =>
+        SyncActualDarkThemeAndCodePalette();
+
+    private void SyncActualDarkThemeAndCodePalette()
+    {
+        if (_viewModel is null) return;
+        var isDark = ActualThemeVariant == ThemeVariant.Dark;
+        _viewModel.Layout.IsActualDarkTheme = isDark;
+        ApplyCodeSurfaceResources(isDark);
+    }
+
+    /// <summary>
+    /// Propagates persisted UI font size and code theme/typography settings into dynamic Avalonia
+    /// resources and StreamMark's syntax highlighter without altering icon or layout geometry.
+    /// </summary>
+    private void ApplyAppearance()
+    {
+        if (_viewModel is null) return;
+        var layout = _viewModel.Layout;
+        var uiSize = layout.UiFontSize;
+        var delta = uiSize - WorkbenchLayoutViewModel.DefaultUiFontSize;
+
+        Resources["FontSizeXs"] = Math.Max(9.0, 10.0 + delta);
+        Resources["FontSizeSm"] = Math.Max(10.0, 12.0 + delta);
+        Resources["FontSizeCaption"] = Math.Max(11.0, 13.0 + delta);
+        Resources["FontSizeBase"] = uiSize;
+        Resources["FontSizeLg"] = uiSize + 2.0;
+        Resources["FontSizeTitle"] = uiSize + 6.0;
+
+        var codeSize = layout.CodeFontSize;
+        Resources["CodeFontSize"] = codeSize;
+        Resources["CodeTextWrapping"] = layout.CodeWordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+
+        // StreamMark dynamic typography resources.
+        Resources[MarkdownResourceKeys.FontSize] = uiSize;
+        Resources[MarkdownResourceKeys.LineHeight] = Math.Round(uiSize * 1.55);
+        Resources[MarkdownResourceKeys.CodeFontSize] = codeSize;
+        Resources[MarkdownResourceKeys.CodeLineHeight] = Math.Round(codeSize * 1.55);
+
+        ArcSyntaxHighlighting.ApplyCodeAppearance(
+            layout.LightCodeTheme,
+            layout.DarkCodeTheme,
+            layout.CodeShowLineNumbers,
+            layout.CodeWordWrap,
+            codeSize);
+
+        var isDark = ActualThemeVariant == ThemeVariant.Dark;
+        layout.IsActualDarkTheme = isDark;
+        ApplyCodeSurfaceResources(isDark);
+
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } mainWindow })
+        {
+            mainWindow.FontSize = uiSize;
+        }
+    }
+
+    private void ApplyCodeSurfaceResources(bool isDark)
+    {
+        if (_viewModel is null) return;
+        var palette = isDark
+            ? CodeThemeCatalog.ResolveDark(_viewModel.Layout.DarkCodeTheme)
+            : CodeThemeCatalog.ResolveLight(_viewModel.Layout.LightCodeTheme);
+        Resources[MarkdownResourceKeys.CodeBackground] = new SolidColorBrush(Color.FromUInt32(palette.Background));
+        Resources[MarkdownResourceKeys.CodeBorderBrush] = new SolidColorBrush(Color.FromUInt32(palette.Border));
     }
 
     private async Task HandleDeepLinkAsync(string raw)
@@ -243,7 +317,12 @@ public partial class App : Application
         {
             _tray?.Dispose();
             _tray = null;
-            if (_viewModel is not null) _viewModel.Layout.ThemeModeChanged -= ApplyThemeMode;
+            if (_viewModel is not null)
+            {
+                _viewModel.Layout.ThemeModeChanged -= ApplyThemeMode;
+                _viewModel.Layout.AppearanceChanged -= ApplyAppearance;
+            }
+            ActualThemeVariantChanged -= OnActualThemeVariantChanged;
             _viewModel?.Dispose();
             _modelPickerWindow?.Close();
             _trustWindow?.Close();
