@@ -1,7 +1,7 @@
-name: Package Windows Releases
+name: Package Releases (Windows & Linux)
 
 run-name: >-
-  Windows Package · ${{ github.event_name == 'push' && github.ref_name || format('v{0} ({1} / {2} / {3})', inputs.version, inputs.variants, inputs.formats, inputs.publish_mode) }}
+  Release Package · ${{ github.event_name == 'push' && github.ref_name || format('v{0} ({1} / {2} / {3} / linux={4})', inputs.version, inputs.variants, inputs.formats, inputs.publish_mode, inputs.include_linux) }}
 
 on:
   push:
@@ -10,12 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 0.1.5)"
+        description: "Release version (e.g. 0.1.6)"
         required: true
-        default: "0.1.5"
+        default: "0.1.6"
         type: string
       variants:
-        description: "Build variants"
+        description: "Windows build variants"
         required: true
         default: "full,slim"
         type: choice
@@ -24,7 +24,7 @@ on:
           - "full"
           - "slim"
       formats:
-        description: "Package formats (Inno Setup installer and/or Portable ZIP)"
+        description: "Windows package formats (Inno Setup installer and/or Portable ZIP)"
         required: true
         default: "installer,portable"
         type: choice
@@ -40,6 +40,11 @@ on:
         options:
           - "aot"
           - "self-contained"
+      include_linux:
+        description: "Also package Linux x64 NativeAOT slim .tar.gz"
+        required: false
+        default: true
+        type: boolean
       publish_release:
         description: "Automatically publish GitHub Release after packaging"
         required: false
@@ -134,24 +139,115 @@ jobs:
             dist/installers/SHA256SUMS.txt
           retention-days: 14
 
+  package-linux-x64:
+    name: Linux x64 Package
+    if: ${{ github.event_name == 'push' || inputs.include_linux }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      artifact_name: ${{ steps.resolve.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve package parameters
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH_MODE: ${{ inputs.publish_mode }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            ver="${REF_NAME#v}"
+            mode="aot"
+          else
+            ver="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
+            ver="${ver#v}"
+            ver="${ver#V}"
+            mode="$INPUT_PUBLISH_MODE"
+          fi
+          artifact="zcode-avalonia-${ver}-linux-x64-packages"
+
+          {
+            echo "version=$ver"
+            echo "publish_mode=$mode"
+            echo "artifact_name=$artifact"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install NativeAOT native toolchain (Linux)
+        if: ${{ steps.resolve.outputs.publish_mode == 'aot' }}
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      - name: Audit NuGet vulnerabilities
+        shell: pwsh
+        run: ./scripts/audit-nuget.ps1
+
+      - name: Build Linux x64 slim tarball
+        env:
+          PKG_VERSION: ${{ steps.resolve.outputs.version }}
+          PKG_PUBLISH_MODE: ${{ steps.resolve.outputs.publish_mode }}
+        run: |
+          chmod +x ./scripts/package-linux.sh
+          ./scripts/package-linux.sh \
+            --version "$PKG_VERSION" \
+            --publish-mode "$PKG_PUBLISH_MODE" \
+            --output dist/installers
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.resolve.outputs.artifact_name }}
+          path: |
+            dist/installers/*.tar.gz
+            dist/installers/SHA256SUMS-linux.txt
+          retention-days: 14
+
   publish-release:
     name: Publish GitHub Release (${{ needs.package-win-x64.outputs.tag }})
-    needs: [package-win-x64]
-    if: ${{ needs.package-win-x64.outputs.should_publish == 'true' }}
+    needs: [package-win-x64, package-linux-x64]
+    if: >-
+      ${{ !cancelled() &&
+          needs.package-win-x64.result == 'success' &&
+          (needs.package-linux-x64.result == 'success' || needs.package-linux-x64.result == 'skipped') &&
+          needs.package-win-x64.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download built packages
+      - name: Download Windows packages
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.package-win-x64.outputs.artifact_name }}
           path: release-assets
 
-      - name: Verify SHA256SUMS
+      - name: Download Linux packages
+        if: ${{ needs.package-linux-x64.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.package-linux-x64.outputs.artifact_name }}
+          path: release-assets
+
+      - name: Merge and verify SHA256SUMS
         working-directory: release-assets
         run: |
+          if [ -f SHA256SUMS-linux.txt ]; then
+            {
+              cat SHA256SUMS.txt
+              cat SHA256SUMS-linux.txt
+            } | tr -d '\r' | sed '/^[[:space:]]*$/d' > SHA256SUMS.merged.txt
+            mv SHA256SUMS.merged.txt SHA256SUMS.txt
+            rm -f SHA256SUMS-linux.txt
+          else
+            tr -d '\r' < SHA256SUMS.txt | sed '/^[[:space:]]*$/d' > SHA256SUMS.clean.txt
+            mv SHA256SUMS.clean.txt SHA256SUMS.txt
+          fi
           ls -lh
+          cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
       - name: Create or update GitHub Release
@@ -163,7 +259,7 @@ jobs:
           IS_PRERELEASE: ${{ needs.package-win-x64.outputs.is_prerelease }}
         run: |
           shopt -s nullglob
-          files=( *.exe *.zip SHA256SUMS.txt )
+          files=( *.exe *.zip *.tar.gz SHA256SUMS.txt )
           if [ "${#files[@]}" -eq 0 ]; then
             echo "No release assets found" >&2
             exit 1

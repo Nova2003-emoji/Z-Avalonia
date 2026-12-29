@@ -45,7 +45,7 @@ public static class AppUpdateChecker
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.1.5";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.1.6";
     }
 
     /// <summary>
@@ -233,6 +233,6 @@ public static class AppUpdateChecker
         {
             if (char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '_') sb.Append(ch);
         }
-        return sb.Length > 0 ? sb.ToString() : "0.1.5";
+        return sb.Length > 0 ? sb.ToString() : "0.1.6";
     }
 }
