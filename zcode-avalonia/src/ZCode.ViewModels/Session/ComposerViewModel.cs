@@ -38,6 +38,15 @@ public sealed partial class ComposerViewModel : ObservableObject
     private readonly Func<string?> _sessionId;
     private readonly Func<string?> _workspacePath;
     private long _predictionRevision;
+    private readonly Dictionary<string, SessionQueueState> _queuesBySession = new(StringComparer.Ordinal);
+    private string? _activeQueueSessionId;
+
+    private sealed class SessionQueueState
+    {
+        public List<QueuedMessageViewModel> Items { get; } = [];
+        public bool IsPaused { get; set; }
+        public string? PauseReason { get; set; }
+    }
 
     public ComposerViewModel(Func<string?>? sessionId = null, Func<string?>? workspacePath = null,
         ISessionGoalService? goals = null)
@@ -176,6 +185,32 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     /// <summary>Committed uploads waiting to ride the next <c>session.send</c>.</summary>
     public ObservableCollection<AttachmentRefDto> PendingAttachments { get; } = [];
+
+    /// <summary>Per-session FIFO queue projection for the currently active session.</summary>
+    public ObservableCollection<QueuedMessageViewModel> QueuedMessages { get; } = [];
+
+    public int QueuedCount => QueuedMessages.Count;
+
+    public bool HasQueuedMessages => QueuedMessages.Count > 0;
+
+    public string QueueHeaderLabel => $"待发送队列 ({QueuedCount})";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowQueuePausedBadge))]
+    public partial bool IsQueuePaused { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QueuePausedLabel))]
+    public partial string? QueuePauseReason { get; set; }
+
+    public bool ShowQueuePausedBadge => HasQueuedMessages && IsQueuePaused;
+
+    public string QueuePausedLabel => string.IsNullOrWhiteSpace(QueuePauseReason)
+        ? "已暂停"
+        : QueuePauseReason!;
+
+    /// <summary>Last reasoning level confirmed by the backend for the active session.</summary>
+    public string? ConfirmedReasoningLevel => _confirmedReasoningLevel;
 
     public bool HasAttachments => PendingAttachments.Count > 0;
 
@@ -556,6 +591,338 @@ public sealed partial class ComposerViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(_confirmedMode)) return;
         SetMode(_confirmedMode);
+    }
+
+    /// <summary>
+    /// Restore a reasoning level into the composer draft (e.g. when editing a queued item) without
+    /// emitting an immediate <c>model.select</c> RPC.
+    /// </summary>
+    public void RestoreReasoningLevel(string? level)
+    {
+        if (string.IsNullOrWhiteSpace(level)) return;
+        if (AvailableReasoningLevels.Count > 0 && !AvailableReasoningLevels.Contains(level)) return;
+
+        var prevSuppress = _suppressSelection;
+        _suppressSelection = true;
+        try
+        {
+            SelectedReasoningLevel = level;
+        }
+        finally
+        {
+            _suppressSelection = prevSuppress;
+        }
+    }
+
+    /// <summary>Update the confirmed reasoning level after a queued item's level was applied on dispatch.</summary>
+    public void SetReasoningLevelConfirmed(string? level)
+    {
+        if (string.IsNullOrWhiteSpace(level)) return;
+        var prevSuppress = _suppressSelection;
+        _suppressSelection = true;
+        try
+        {
+            SelectedReasoningLevel = level;
+            _confirmedReasoningLevel = level;
+        }
+        finally
+        {
+            _suppressSelection = prevSuppress;
+        }
+    }
+
+    // ── Per-session Input Queue ────────────────────────────────────────────────────────────
+
+    private string? ResolveActiveQueueSessionId() =>
+        !string.IsNullOrWhiteSpace(_activeQueueSessionId)
+            ? _activeQueueSessionId
+            : _sessionId();
+
+    /// <summary>Switch the visible queue projection to <paramref name="sessionId"/> without losing other sessions' queues.</summary>
+    public void SyncActiveSession(string? sessionId)
+    {
+        _activeQueueSessionId = string.IsNullOrWhiteSpace(sessionId) ? null : sessionId;
+        SyncActiveQueueProjection();
+    }
+
+    /// <summary>Capture the current composer draft (text, cloned attachments, reasoning level) and enqueue it for the active session.</summary>
+    public QueuedMessageViewModel? EnqueueCurrentInput(string? sessionId = null)
+    {
+        var targetSessionId = !string.IsNullOrWhiteSpace(sessionId) ? sessionId : ResolveActiveQueueSessionId();
+        if (string.IsNullOrWhiteSpace(targetSessionId) || !CanSend) return null;
+
+        var text = Text.Trim();
+        var attachments = PendingAttachments.ToArray();
+        if (text.Length == 0 && attachments.Length == 0) return null;
+
+        var reasoningLevel = SelectedReasoningLevel;
+        Text = string.Empty;
+        ClearAttachments();
+
+        return EnqueueMessage(targetSessionId, text, attachments, reasoningLevel);
+    }
+
+    /// <summary>Append an immutable queued message snapshot to <paramref name="sessionId"/>'s queue.</summary>
+    public QueuedMessageViewModel EnqueueMessage(
+        string sessionId,
+        string text,
+        IReadOnlyList<AttachmentRefDto>? attachments = null,
+        string? reasoningLevel = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var trimmed = (text ?? string.Empty).Trim();
+        var hasAttachments = attachments is { Count: > 0 };
+        if (trimmed.Length == 0 && !hasAttachments)
+        {
+            throw new ArgumentException("text or an attachment is required", nameof(text));
+        }
+
+        if (!_queuesBySession.TryGetValue(sessionId, out var state))
+        {
+            state = new SessionQueueState();
+            _queuesBySession[sessionId] = state;
+        }
+
+        var item = new QueuedMessageViewModel(sessionId, trimmed, attachments, reasoningLevel);
+        state.Items.Add(item);
+        RefreshOrderIndices(state.Items);
+
+        if (IsActiveQueueSession(sessionId))
+        {
+            _activeQueueSessionId = sessionId;
+            SyncActiveQueueProjection();
+        }
+
+        return item;
+    }
+
+    /// <summary>FIFO dequeue from <paramref name="sessionId"/>'s queue.</summary>
+    public bool TryDequeueForSession(string sessionId, out QueuedMessageViewModel item)
+    {
+        item = null!;
+        if (string.IsNullOrWhiteSpace(sessionId)) return false;
+        if (!_queuesBySession.TryGetValue(sessionId, out var state) || state.Items.Count == 0) return false;
+
+        item = state.Items[0];
+        state.Items.RemoveAt(0);
+        if (state.Items.Count == 0)
+        {
+            state.IsPaused = false;
+            state.PauseReason = null;
+            _queuesBySession.Remove(sessionId);
+        }
+        else
+        {
+            RefreshOrderIndices(state.Items);
+        }
+
+        if (IsActiveQueueSession(sessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+
+        return true;
+    }
+
+    /// <summary>Put a previously dequeued item back at the front of its session queue (e.g. on send failure).</summary>
+    public void RequeueAtFront(QueuedMessageViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!_queuesBySession.TryGetValue(item.SessionId, out var state))
+        {
+            state = new SessionQueueState();
+            _queuesBySession[item.SessionId] = state;
+        }
+
+        state.Items.Insert(0, item);
+        RefreshOrderIndices(state.Items);
+
+        if (IsActiveQueueSession(item.SessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+    }
+
+    /// <summary>Pause automatic FIFO dispatch for <paramref name="sessionId"/> without discarding queued items.</summary>
+    public void PauseQueue(string sessionId, string? reason = null)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+        if (!_queuesBySession.TryGetValue(sessionId, out var state) || state.Items.Count == 0) return;
+
+        state.IsPaused = true;
+        state.PauseReason = string.IsNullOrWhiteSpace(reason) ? "已暂停" : reason.Trim();
+
+        if (IsActiveQueueSession(sessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+    }
+
+    /// <summary>Clear the paused state for <paramref name="sessionId"/>.</summary>
+    public void ResumeQueue(string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+        if (!_queuesBySession.TryGetValue(sessionId, out var state)) return;
+
+        state.IsPaused = false;
+        state.PauseReason = null;
+
+        if (IsActiveQueueSession(sessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+    }
+
+    public bool IsSessionQueuePaused(string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId) &&
+        _queuesBySession.TryGetValue(sessionId, out var state) &&
+        state.IsPaused;
+
+    public int GetQueuedCount(string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId) &&
+        _queuesBySession.TryGetValue(sessionId, out var state)
+            ? state.Items.Count
+            : 0;
+
+    /// <summary>Move a queued item up by one position toward the front of its session queue.</summary>
+    public bool MoveQueuedMessageUp(QueuedMessageViewModel? item)
+    {
+        if (item is null) return false;
+        if (!_queuesBySession.TryGetValue(item.SessionId, out var state)) return false;
+
+        var index = state.Items.IndexOf(item);
+        if (index <= 0) return false;
+
+        state.Items.RemoveAt(index);
+        state.Items.Insert(index - 1, item);
+        RefreshOrderIndices(state.Items);
+
+        if (IsActiveQueueSession(item.SessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+
+        return true;
+    }
+
+    /// <summary>Remove a single queued item from its session queue.</summary>
+    public bool RemoveQueuedMessage(QueuedMessageViewModel? item)
+    {
+        if (item is null) return false;
+        if (!_queuesBySession.TryGetValue(item.SessionId, out var state)) return false;
+
+        if (!state.Items.Remove(item)) return false;
+
+        if (state.Items.Count == 0)
+        {
+            state.IsPaused = false;
+            state.PauseReason = null;
+            _queuesBySession.Remove(item.SessionId);
+        }
+        else
+        {
+            RefreshOrderIndices(state.Items);
+        }
+
+        if (IsActiveQueueSession(item.SessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Move a queued item back into the composer input, restoring its text, cloned attachments,
+    /// and reasoning level, and removing it from the queue.
+    /// </summary>
+    public bool EditQueuedMessage(QueuedMessageViewModel? item)
+    {
+        if (item is null) return false;
+        if (!RemoveQueuedMessage(item)) return false;
+
+        Text = item.Text;
+        PendingAttachments.Clear();
+        foreach (var attachment in item.CloneAttachments())
+        {
+            PendingAttachments.Add(attachment);
+        }
+        RaiseAttachmentState();
+        RestoreReasoningLevel(item.ReasoningLevel);
+        CaretMoveRequested?.Invoke(Text.Length);
+        return true;
+    }
+
+    /// <summary>Clear all queued items for <paramref name="sessionId"/> (or the active session).</summary>
+    public int ClearQueue(string? sessionId = null)
+    {
+        var target = !string.IsNullOrWhiteSpace(sessionId) ? sessionId : ResolveActiveQueueSessionId();
+        if (string.IsNullOrWhiteSpace(target)) return 0;
+        if (!_queuesBySession.TryGetValue(target, out var state)) return 0;
+
+        var count = state.Items.Count;
+        _queuesBySession.Remove(target);
+
+        if (IsActiveQueueSession(target))
+        {
+            SyncActiveQueueProjection();
+        }
+
+        return count;
+    }
+
+    /// <summary>Remove any stored queue state for a deleted or closed session.</summary>
+    public void RemoveSessionQueue(string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+        var removed = _queuesBySession.Remove(sessionId);
+        if (removed && IsActiveQueueSession(sessionId))
+        {
+            SyncActiveQueueProjection();
+        }
+    }
+
+    private bool IsActiveQueueSession(string sessionId)
+    {
+        var active = ResolveActiveQueueSessionId();
+        return !string.IsNullOrWhiteSpace(active) &&
+               string.Equals(active, sessionId, StringComparison.Ordinal);
+    }
+
+    private static void RefreshOrderIndices(List<QueuedMessageViewModel> items)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            items[i].OrderIndex = i + 1;
+        }
+    }
+
+    private void SyncActiveQueueProjection()
+    {
+        var active = ResolveActiveQueueSessionId();
+        QueuedMessages.Clear();
+
+        if (!string.IsNullOrWhiteSpace(active) && _queuesBySession.TryGetValue(active, out var state))
+        {
+            RefreshOrderIndices(state.Items);
+            foreach (var item in state.Items)
+            {
+                QueuedMessages.Add(item);
+            }
+            IsQueuePaused = state.IsPaused;
+            QueuePauseReason = state.PauseReason;
+        }
+        else
+        {
+            IsQueuePaused = false;
+            QueuePauseReason = null;
+        }
+
+        OnPropertyChanged(nameof(QueuedCount));
+        OnPropertyChanged(nameof(HasQueuedMessages));
+        OnPropertyChanged(nameof(QueueHeaderLabel));
+        OnPropertyChanged(nameof(ShowQueuePausedBadge));
+        OnPropertyChanged(nameof(QueuePausedLabel));
     }
 
     /// <summary>Command used by the Send button; no-ops while composing.</summary>

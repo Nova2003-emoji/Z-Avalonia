@@ -219,18 +219,131 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Bound to the send button / Enter: takes text from the composer, then sends.</summary>
+    /// <summary>True while a <c>session.send</c> RPC is actively in flight.</summary>
+    public bool IsSending => _isSending;
+
+    /// <summary>True when the user can append the current composer draft to the active session's queue.</summary>
+    public bool CanQueueCurrentInput => Session.HasSession && Composer.CanSend;
+
+    /// <summary>True when the active session is idle and has queued messages ready to dispatch.</summary>
+    public bool CanResumeInputQueue =>
+        Session.HasSession && Composer.HasQueuedMessages && !Session.IsStreaming && !_isSending;
+
+    /// <summary>Context-aware input placeholder reminding the user they can queue while streaming.</summary>
+    public string ComposerPlaceholder => Session.IsStreaming
+        ? "回复生成中，可直接输入下一条消息按 Enter 排队…（Shift+Enter 换行）"
+        : "向 ZCode 提问，或输入 / 命令、@ 文件…（Shift+Enter 换行）";
+
+    private void SetIsSending(bool value)
+    {
+        if (_isSending == value) return;
+        _isSending = value;
+        OnPropertyChanged(nameof(IsSending));
+        OnPropertyChanged(nameof(CanQueueCurrentInput));
+        OnPropertyChanged(nameof(CanResumeInputQueue));
+    }
+
+    /// <summary>Bound to the send button / Enter: sends immediately when idle, or queues while streaming/paused.</summary>
     [RelayCommand]
     private void Send() => Composer.SendCommand.Execute(null);
+
+    /// <summary>Explicitly enqueue the current composer draft (used by the Queue button while streaming).</summary>
+    [RelayCommand]
+    private void QueueMessage()
+    {
+        if (!Session.HasSession || Session.SessionId is not { Length: > 0 } sessionId)
+        {
+            StatusText = "没有活动会话";
+            return;
+        }
+
+        var queued = Composer.EnqueueCurrentInput(sessionId);
+        if (queued is null) return;
+
+        if (!Session.IsStreaming && !_isSending)
+        {
+            Composer.ResumeQueue(sessionId);
+            _ = TryDispatchNextQueuedMessageAsync(sessionId);
+        }
+        else
+        {
+            StatusText = $"已加入待发送队列（共 {Composer.QueuedCount} 条）";
+        }
+    }
+
+    /// <summary>Resume a paused queue (or dispatch the head item immediately when idle).</summary>
+    [RelayCommand]
+    private void ResumeQueue()
+    {
+        if (!Session.HasSession || Session.SessionId is not { Length: > 0 } sessionId) return;
+        if (Composer.GetQueuedCount(sessionId) == 0) return;
+
+        Composer.ResumeQueue(sessionId);
+        if (!Session.IsStreaming && !_isSending)
+        {
+            _ = TryDispatchNextQueuedMessageAsync(sessionId);
+        }
+        else
+        {
+            StatusText = $"已恢复待发送队列（剩余 {Composer.QueuedCount} 条，当前回合结束后自动发送）";
+        }
+    }
+
+    /// <summary>Clear all queued messages for the active session.</summary>
+    [RelayCommand]
+    private void ClearQueue()
+    {
+        var cleared = Composer.ClearQueue(Session.SessionId);
+        if (cleared > 0)
+        {
+            StatusText = $"已清空待发送队列（移除 {cleared} 条）";
+        }
+    }
+
+    [RelayCommand]
+    private void MoveQueuedMessageUp(QueuedMessageViewModel? item)
+    {
+        if (Composer.MoveQueuedMessageUp(item))
+        {
+            StatusText = "已上移队列消息";
+        }
+    }
+
+    [RelayCommand]
+    private void EditQueuedMessage(QueuedMessageViewModel? item)
+    {
+        if (Composer.EditQueuedMessage(item))
+        {
+            StatusText = "已将队列消息放回输入框编辑";
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveQueuedMessage(QueuedMessageViewModel? item)
+    {
+        if (Composer.RemoveQueuedMessage(item))
+        {
+            StatusText = "已移除队列消息";
+        }
+    }
 
     [RelayCommand]
     private async Task StopAsync()
     {
         IsSessionMenuOpen = false;
+        var sessionId = Session.SessionId;
+        var hadQueued = !string.IsNullOrEmpty(sessionId) && Composer.GetQueuedCount(sessionId) > 0;
+        if (hadQueued)
+        {
+            Composer.PauseQueue(sessionId!, "已暂停（当前回合已停止）");
+        }
+
         try
         {
             await Session.StopAsync();
-            StatusText = "已请求停止当前回合";
+            StatusText = hadQueued
+                ? $"已停止当前回合，待发送队列已暂停（保留 {Composer.GetQueuedCount(sessionId!)} 条）"
+                : "已请求停止当前回合";
         }
         catch (Exception ex)
         {
@@ -333,36 +446,105 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnComposerSend(string text) => _ = SendTextAsync(text);
-
-    private async Task SendTextAsync(string text)
+    private void OnComposerSend(string text)
     {
-        if (!Session.HasSession)
+        var attachments = Composer.PendingAttachments.ToArray();
+        var reasoningLevel = Composer.SelectedReasoningLevel;
+
+        if (Session.HasSession && Session.SessionId is { Length: > 0 } sessionId)
+        {
+            var shouldQueue = Session.IsStreaming || _isSending || Composer.HasQueuedMessages;
+            if (shouldQueue)
+            {
+                Composer.ClearAttachments();
+                Composer.EnqueueMessage(sessionId, text, attachments, reasoningLevel);
+                if (!Session.IsStreaming && !_isSending)
+                {
+                    // Idle & paused (or idle with pending queue items): resume and immediately
+                    // dispatch the FIFO head item so ordering is strictly preserved.
+                    Composer.ResumeQueue(sessionId);
+                    _ = TryDispatchNextQueuedMessageAsync(sessionId);
+                }
+                else
+                {
+                    StatusText = $"已加入待发送队列（共 {Composer.QueuedCount} 条）";
+                }
+                return;
+            }
+        }
+
+        _ = SendTextAsync(text, attachments, reasoningLevel);
+    }
+
+    private async Task ApplyReasoningLevelIfNeededAsync(string sessionId, string? reasoningLevel)
+    {
+        if (string.IsNullOrWhiteSpace(reasoningLevel)) return;
+        if (Composer.SelectedModel is not { } selectedModel) return;
+        if (Composer.AvailableReasoningLevels.Count > 0 &&
+            !Composer.AvailableReasoningLevels.Contains(reasoningLevel))
+        {
+            return;
+        }
+        if (string.Equals(Composer.ConfirmedReasoningLevel, reasoningLevel, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            await _authModels.SelectAsync(
+                selectedModel.ProviderId,
+                selectedModel.ModelId,
+                "session",
+                sessionId,
+                reasoningLevel);
+            Composer.SetReasoningLevelConfirmed(reasoningLevel);
+        }
+        catch (Exception ex)
+        {
+            _log.Log(RpcLogLevel.Debug, "apply reasoning level before send skipped: " + ex.Message);
+        }
+    }
+
+    private async Task SendTextAsync(string text, AttachmentRefDto[] attachments, string? reasoningLevel)
+    {
+        if (!Session.HasSession || Session.SessionId is not { Length: > 0 } sessionId)
         {
             StatusText = "没有活动会话";
             return;
         }
 
-        var attachments = Composer.PendingAttachments.ToArray();
-        if (!string.IsNullOrWhiteSpace(Session.SessionId))
-        {
-            _latestUserPromptBySession[Session.SessionId] = text;
-            _decisionGate.ResetCircuitBreaker(Session.SessionId);
-        }
+        SetIsSending(true);
+        _pendingAutoDispatchSessionId = null;
         try
         {
+            await ApplyReasoningLevelIfNeededAsync(sessionId, reasoningLevel);
+            if (!string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal)) return;
+
+            _latestUserPromptBySession[sessionId] = text;
+            _decisionGate.ResetCircuitBreaker(sessionId);
+
             var receipt = await Session.SendAsync(text, attachments);
             if (receipt.Accepted)
             {
                 Composer.ClearAttachments();
                 ScheduleSidebarRefresh("session.send");
             }
+            else if (Composer.GetQueuedCount(sessionId) > 0)
+            {
+                Composer.PauseQueue(sessionId, "已暂停（发送被拒绝）");
+            }
+
             StatusText = receipt.Accepted
                 ? $"已发送 {receipt.TurnId}{(attachments.Length > 0 ? $" · {attachments.Length} 个附件" : string.Empty)}"
                 : "发送被本地服务拒绝";
         }
         catch (RpcException ex)
         {
+            if (Composer.GetQueuedCount(sessionId) > 0)
+            {
+                Composer.PauseQueue(sessionId, "已暂停（发送失败）");
+            }
             LastError = ex.Message;
             StatusText = ex.DomainCode switch
             {
@@ -374,8 +556,151 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            if (Composer.GetQueuedCount(sessionId) > 0)
+            {
+                Composer.PauseQueue(sessionId, "已暂停（发送失败）");
+            }
             LastError = ex.Message;
             StatusText = "发送失败：" + ex.Message;
+        }
+        finally
+        {
+            SetIsSending(false);
+        }
+
+        if (string.Equals(_pendingAutoDispatchSessionId, sessionId, StringComparison.Ordinal))
+        {
+            _pendingAutoDispatchSessionId = null;
+            await TryDispatchNextQueuedMessageAsync(sessionId);
+        }
+    }
+
+    private void OnSessionCleared(string sessionId) =>
+        Composer.RemoveSessionQueue(sessionId);
+
+    private void OnSessionTurnEnded(string sessionId, TurnEndReason reason)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+
+        if (reason == TurnEndReason.Cancelled)
+        {
+            if (Composer.GetQueuedCount(sessionId) > 0)
+            {
+                Composer.PauseQueue(sessionId, "已暂停（当前回合已停止）");
+                if (string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal))
+                {
+                    StatusText = $"当前回合已停止，待发送队列已暂停（保留 {Composer.GetQueuedCount(sessionId)} 条）";
+                }
+            }
+            return;
+        }
+
+        if (reason == TurnEndReason.Error)
+        {
+            if (Composer.GetQueuedCount(sessionId) > 0)
+            {
+                Composer.PauseQueue(sessionId, "已暂停（上一回合出错）");
+                if (string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal))
+                {
+                    StatusText = $"上一回合出错，待发送队列已暂停（保留 {Composer.GetQueuedCount(sessionId)} 条）";
+                }
+            }
+            return;
+        }
+
+        // Normal completion: only auto-dispatch if this session is still active, unpaused, and has items.
+        if (!string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal)) return;
+        if (Composer.IsSessionQueuePaused(sessionId) || Composer.GetQueuedCount(sessionId) == 0) return;
+
+        if (_isDispatchingQueue || _isSending)
+        {
+            _pendingAutoDispatchSessionId = sessionId;
+            return;
+        }
+
+        _dispatcher.Post(() => _ = TryDispatchNextQueuedMessageAsync(sessionId));
+    }
+
+    private async Task TryDispatchNextQueuedMessageAsync(string sessionId)
+    {
+        while (true)
+        {
+            if (_isDispatchingQueue || _isSending) return;
+            if (!Session.HasSession || !string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal)) return;
+            if (Session.IsStreaming) return;
+            if (Composer.IsSessionQueuePaused(sessionId)) return;
+            if (!Composer.TryDequeueForSession(sessionId, out var next)) return;
+
+            _pendingAutoDispatchSessionId = null;
+            _isDispatchingQueue = true;
+            SetIsSending(true);
+            try
+            {
+                await ApplyReasoningLevelIfNeededAsync(sessionId, next.ReasoningLevel);
+
+                // Re-verify per-session isolation and state after any await.
+                if (!string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal) ||
+                    Session.IsStreaming ||
+                    Composer.IsSessionQueuePaused(sessionId))
+                {
+                    Composer.RequeueAtFront(next);
+                    return;
+                }
+
+                _latestUserPromptBySession[sessionId] = next.Text;
+                _decisionGate.ResetCircuitBreaker(sessionId);
+
+                var receipt = await Session.SendAsync(next.Text, next.Attachments);
+                if (!receipt.Accepted)
+                {
+                    Composer.RequeueAtFront(next);
+                    Composer.PauseQueue(sessionId, "已暂停（发送被拒绝）");
+                    StatusText = "队列消息发送被本地服务拒绝，队列已暂停";
+                    return;
+                }
+
+                ScheduleSidebarRefresh("session.send");
+                var remaining = Composer.GetQueuedCount(sessionId);
+                var attachSuffix = next.AttachmentCount > 0 ? $" · {next.AttachmentCount} 个附件" : string.Empty;
+                StatusText = remaining > 0
+                    ? $"已发送队列消息 {receipt.TurnId}{attachSuffix}（队列剩余 {remaining} 条）"
+                    : $"已发送队列消息 {receipt.TurnId}{attachSuffix}";
+            }
+            catch (RpcException ex)
+            {
+                Composer.RequeueAtFront(next);
+                Composer.PauseQueue(sessionId, "已暂停（发送失败）");
+                LastError = ex.Message;
+                StatusText = ex.DomainCode switch
+                {
+                    DomainErrorCodes.AgentStarting => "agent 正在启动，队列已暂停",
+                    DomainErrorCodes.AgentNotReady => "agent 尚未就绪，队列已暂停",
+                    DomainErrorCodes.AgentExited => "agent 已退出，队列已暂停",
+                    _ => "队列消息发送失败（已暂停）：" + ex.Message,
+                };
+                return;
+            }
+            catch (Exception ex)
+            {
+                Composer.RequeueAtFront(next);
+                Composer.PauseQueue(sessionId, "已暂停（发送失败）");
+                LastError = ex.Message;
+                StatusText = "队列消息发送失败（已暂停）：" + ex.Message;
+                return;
+            }
+            finally
+            {
+                SetIsSending(false);
+                _isDispatchingQueue = false;
+            }
+
+            if (string.Equals(_pendingAutoDispatchSessionId, sessionId, StringComparison.Ordinal))
+            {
+                _pendingAutoDispatchSessionId = null;
+                continue;
+            }
+
+            return;
         }
     }
 
@@ -731,10 +1056,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
 
                 _agentLost = status.State == AgentState.Exited || _agentLost;
+                if (Session.SessionId is { Length: > 0 } lostSessionId &&
+                    Composer.GetQueuedCount(lostSessionId) > 0)
+                {
+                    Composer.PauseQueue(lostSessionId,
+                        status.State == AgentState.Exited ? "已暂停（agent 已退出）" : "已暂停（agent 已回收）");
+                }
                 // The process is gone: its turn can never complete and its prompts can never be
                 // answered. End the spinner, drop the stale inline approval, and release every
                 // pending interaction so a cold-restart does not resurface a dead prompt.
-                Session.FinishStreaming();
+                Session.FinishStreaming(TurnEndReason.Error);
                 PendingApproval = null;
                 _coordinator.CancelAll(status.State == AgentState.Exited ? "agent-exited" : "agent-cold");
                 break;
@@ -940,6 +1271,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             await _tasks.DeleteAsync(deletedId, workspace);
             Tasks.RemoveLocal(deletedId);
+            Composer.RemoveSessionQueue(deletedId);
             if (wasActive)
             {
                 // Stop an in-flight turn and drop the subscription *before* clearing/switching, so

@@ -110,7 +110,8 @@ public sealed record TranscriptDelta(
     string? Text,
     TranscriptRole Role,
     bool IsFinal,
-    DateTimeOffset? CreatedAt = null);
+    DateTimeOffset? CreatedAt = null,
+    string? TurnOutcome = null);
 
 public enum TranscriptDeltaKind
 {

@@ -58,7 +58,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 !string.IsNullOrEmpty(notification.SessionId) &&
                 string.Equals(notification.SessionId, Session.SessionId, StringComparison.Ordinal))
             {
-                Session.FinishStreaming();
+                Session.FinishStreaming(TurnEndReason.Completed);
             }
             StatusText = $"通知：{notification.Title}";
             NotificationReceived?.Invoke(notification);

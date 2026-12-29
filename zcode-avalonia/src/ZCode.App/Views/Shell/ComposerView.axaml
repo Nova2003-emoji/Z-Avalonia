@@ -44,6 +44,157 @@
           Padding="16,12,12,10">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto">
       <StackPanel Grid.Row="0" Spacing="6">
+        <!-- Per-session input queue strip (visible whenever the active session has queued follow-ups). -->
+        <Border Background="{DynamicResource BgElevated}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10,7"
+                Margin="0,0,0,2"
+                IsVisible="{Binding Composer.HasQueuedMessages}"
+                AutomationProperties.AutomationId="InputQueueStrip">
+          <StackPanel Spacing="5">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <controls:LucideIcon Data="{StaticResource IconListChecks}" Width="12" Height="12"
+                                     Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Composer.QueueHeaderLabel}"
+                           FontSize="11.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}"
+                           VerticalAlignment="Center"
+                           AutomationProperties.AutomationId="InputQueueCountLabel"/>
+                <Border Background="{DynamicResource StatusWarningBg}"
+                        CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
+                        IsVisible="{Binding Composer.ShowQueuePausedBadge}"
+                        AutomationProperties.AutomationId="InputQueuePausedBadge">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconAlertTriangle}" Width="10" Height="10"
+                                         Foreground="{DynamicResource StatusWarning}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Composer.QueuePausedLabel}"
+                               FontSize="10.5" FontWeight="Medium"
+                               Foreground="{DynamicResource StatusWarning}"
+                               VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Background="{DynamicResource AccentSoft}"
+                        BorderThickness="0"
+                        CornerRadius="6"
+                        Padding="8,2"
+                        MinHeight="0"
+                        IsVisible="{Binding CanResumeInputQueue}"
+                        AutomationProperties.AutomationId="InputQueueResumeButton"
+                        Command="{Binding ResumeQueueCommand}"
+                        ToolTip.Tip="恢复队列并立即发送下一条消息">
+                  <TextBlock Text="继续发送" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                </Button>
+                <Button Classes="ghost" Content="清空" FontSize="11" Padding="6,2" MinHeight="0"
+                        Foreground="{DynamicResource TextMuted}"
+                        AutomationProperties.AutomationId="InputQueueClearButton"
+                        Command="{Binding ClearQueueCommand}"
+                        ToolTip.Tip="清空当前会话的待发送队列"/>
+              </StackPanel>
+            </Grid>
+
+            <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Composer.QueuedMessages}"
+                            AutomationProperties.AutomationId="InputQueueItems">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="session:QueuedMessageViewModel">
+                    <Border Background="{DynamicResource BgSurface}"
+                            BorderBrush="{DynamicResource BorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,4"
+                            Margin="0,2,0,0">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource BgHover}"
+                                CornerRadius="4"
+                                MinWidth="18" Height="18"
+                                Padding="4,0"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding OrderLabel}"
+                                     FontSize="10.5" FontWeight="SemiBold"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     Foreground="{DynamicResource TextSecondary}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding PreviewText}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1"
+                                   VerticalAlignment="Center"
+                                   ToolTip.Tip="{Binding Text}"/>
+
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource BgHover}"
+                                CornerRadius="4" Padding="5,1"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding HasReasoningLevel}">
+                          <TextBlock Text="{Binding ReasoningLevelLabel}"
+                                     FontSize="10"
+                                     Foreground="{DynamicResource TextMuted}"
+                                     VerticalAlignment="Center"/>
+                        </Border>
+
+                        <Border Grid.Column="3"
+                                Background="{DynamicResource AccentSoft}"
+                                CornerRadius="4" Padding="5,1"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding HasAttachments}">
+                          <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <controls:LucideIcon Data="{StaticResource IconPaperclip}" Width="10" Height="10"
+                                                 Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding AttachmentCount}"
+                                       FontSize="10"
+                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                       Foreground="{DynamicResource AccentPrimary}"
+                                       VerticalAlignment="Center"/>
+                          </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                          <Button Classes="ghost" Padding="4,2" MinWidth="22" MinHeight="22"
+                                  IsVisible="{Binding CanMoveUp}"
+                                  AutomationProperties.AutomationId="QueueItemMoveUpButton"
+                                  Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).MoveQueuedMessageUpCommand}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip.Tip="上移">
+                            <controls:LucideIcon Data="{StaticResource IconChevronUp}" Width="12" Height="12"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                          </Button>
+                          <Button Classes="ghost" Padding="4,2" MinWidth="22" MinHeight="22"
+                                  AutomationProperties.AutomationId="QueueItemEditButton"
+                                  Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).EditQueuedMessageCommand}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip.Tip="放回输入框编辑">
+                            <controls:LucideIcon Data="{StaticResource IconPencil}" Width="11" Height="11"
+                                                 Foreground="{DynamicResource TextSecondary}"/>
+                          </Button>
+                          <Button Classes="ghost" Padding="4,2" MinWidth="22" MinHeight="22"
+                                  AutomationProperties.AutomationId="QueueItemRemoveButton"
+                                  Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RemoveQueuedMessageCommand}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip.Tip="移除">
+                            <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
+                                                 Foreground="{DynamicResource TextMuted}"/>
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
         <ItemsControl ItemsSource="{Binding Composer.PendingAttachments}"
                       IsVisible="{Binding Composer.HasAttachments}">
           <ItemsControl.ItemsPanel>
@@ -169,7 +320,7 @@
                MinHeight="44" MaxHeight="240"
                FontSize="{DynamicResource FontSizeBase}"
                LineHeight="21"
-               PlaceholderText="向 ZCode 提问，或输入 / 命令、@ 文件…（Shift+Enter 换行）"
+               PlaceholderText="{Binding ComposerPlaceholder}"
                ScrollViewer.VerticalScrollBarVisibility="Auto"
                Margin="0,2,0,8"/>
       </StackPanel>
@@ -399,6 +550,28 @@
             <controls:LucideIcon Data="{StaticResource IconArrowUp}" Width="15" Height="15"
                                  StrokeThickness="2.2"
                                  Foreground="{DynamicResource OnAccentFg}"/>
+          </Button>
+
+          <Button Height="28" Padding="9,0" CornerRadius="14"
+                  Background="{DynamicResource AccentSoft}"
+                  BorderBrush="{DynamicResource AccentPrimary}"
+                  BorderThickness="1"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  IsVisible="{Binding Session.IsStreaming}"
+                  AutomationProperties.AutomationId="QueueButton"
+                  Command="{Binding QueueMessageCommand}"
+                  IsEnabled="{Binding CanQueueCurrentInput}"
+                  ToolTip.Tip="加入待发送队列 (Enter · Shift+Enter 换行)">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <controls:LucideIcon Data="{StaticResource IconPlus}" Width="12" Height="12"
+                                   StrokeThickness="2.2"
+                                   Foreground="{DynamicResource AccentPrimary}"
+                                   VerticalAlignment="Center"/>
+              <TextBlock Text="排队" FontSize="11.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentPrimary}"
+                         VerticalAlignment="Center"/>
+            </StackPanel>
           </Button>
 
           <Button Width="28" Height="28" Padding="0" CornerRadius="14"

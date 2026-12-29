@@ -140,4 +140,104 @@ public sealed class ComposerDrawerAndTerminalGuiTests
         Assert.Equal(initial, h.ViewModel.Layout.TerminalVisible);
         Assert.Equal(initial ? h.ViewModel.Layout.TerminalHeight : 0.0, h.ViewModel.Layout.TerminalAnimatedHeight);
     }
+
+    [AvaloniaFact]
+    public async Task T35_Input_queue_strip_renders_coexists_with_Stop_and_buttons_work()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+        var sessionId = h.ViewModel.Session.SessionId!;
+
+        var queueStrip = GuiTestHarness.FindById<Border>(h.Window, "InputQueueStrip");
+        var sendBtn = GuiTestHarness.FindById<Button>(h.Window, "SendButton");
+        var queueBtn = GuiTestHarness.FindById<Button>(h.Window, "QueueButton");
+        var stopBtn = GuiTestHarness.FindById<Button>(h.Window, "StopButton");
+        var input = GuiTestHarness.FindById<TextBox>(h.Window, "ComposerInput");
+
+        Assert.False(queueStrip.IsVisible);
+        Assert.True(sendBtn.IsVisible);
+        Assert.False(queueBtn.IsVisible);
+        Assert.False(stopBtn.IsVisible);
+
+        // Simulate an active streaming turn: both QueueButton and StopButton are accessible.
+        h.ViewModel.Session.ApplyDelta(new ZCode.Domain.Models.TranscriptDelta(
+            sessionId,
+            string.Empty,
+            ZCode.Domain.Models.TranscriptDeltaKind.TurnStart,
+            null,
+            null,
+            ZCode.Domain.Models.TranscriptRole.Assistant,
+            IsFinal: false));
+        GuiTestHarness.PumpUi();
+
+        Assert.True(h.ViewModel.Session.IsStreaming);
+        Assert.False(sendBtn.IsVisible);
+        Assert.True(queueBtn.IsVisible);
+        Assert.True(stopBtn.IsVisible);
+        Assert.False(queueBtn.IsEnabled);
+
+        // Type first follow-up and click QueueButton.
+        h.ViewModel.Composer.Text = "第一条排队消息";
+        GuiTestHarness.PumpUi();
+        Assert.True(queueBtn.IsEnabled);
+        GuiTestHarness.ClickButton(queueBtn);
+
+        Assert.True(queueStrip.IsVisible);
+        Assert.Equal(string.Empty, input.Text ?? string.Empty);
+        var countLabel = GuiTestHarness.FindById<TextBlock>(h.Window, "InputQueueCountLabel");
+        Assert.Equal("待发送队列 (1)", countLabel.Text);
+
+        // Attach a file, type second follow-up, click QueueButton.
+        h.ViewModel.Composer.AddAttachment(new AttachmentRefDto
+        {
+            Ref = "att-gui-q2",
+            FileName = "plan.md",
+            Mime = "text/markdown",
+            Bytes = 64,
+        });
+        h.ViewModel.Composer.Text = "第二条排队消息";
+        GuiTestHarness.PumpUi();
+        GuiTestHarness.ClickButton(queueBtn);
+
+        Assert.Equal("待发送队列 (2)", countLabel.Text);
+        Assert.Equal(["第一条排队消息", "第二条排队消息"],
+            h.ViewModel.Composer.QueuedMessages.Select(q => q.Text));
+
+        // Click Move Up on the second item -> reorders to front.
+        var moveUpButtons = GuiTestHarness.FindAll<Button>(queueStrip)
+            .Where(b => string.Equals(Avalonia.Automation.AutomationProperties.GetAutomationId(b),
+                "QueueItemMoveUpButton", StringComparison.Ordinal) && b.IsVisible)
+            .ToList();
+        Assert.Single(moveUpButtons);
+        GuiTestHarness.ClickButton(moveUpButtons[0]);
+        Assert.Equal(["第二条排队消息", "第一条排队消息"],
+            h.ViewModel.Composer.QueuedMessages.Select(q => q.Text));
+
+        // Click Stop -> pauses queue without discarding items, shows paused badge and Resume button.
+        GuiTestHarness.ClickButton(stopBtn);
+        await GuiTestHarness.WaitUntilAsync(() => !h.ViewModel.Session.IsStreaming);
+
+        var pausedBadge = GuiTestHarness.FindById<Border>(h.Window, "InputQueuePausedBadge");
+        var resumeBtn = GuiTestHarness.FindById<Button>(h.Window, "InputQueueResumeButton");
+        Assert.True(pausedBadge.IsVisible);
+        Assert.True(resumeBtn.IsVisible);
+        Assert.Equal(2, h.ViewModel.Composer.QueuedCount);
+
+        // Click Edit on the first item ("第二条排队消息") -> moves text + attachment back to ComposerInput.
+        var editButtons = GuiTestHarness.FindAll<Button>(queueStrip)
+            .Where(b => string.Equals(Avalonia.Automation.AutomationProperties.GetAutomationId(b),
+                "QueueItemEditButton", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(2, editButtons.Count);
+        GuiTestHarness.ClickButton(editButtons[0]);
+
+        Assert.Equal("第二条排队消息", h.ViewModel.Composer.Text);
+        Assert.Single(h.ViewModel.Composer.PendingAttachments);
+        Assert.Equal(1, h.ViewModel.Composer.QueuedCount);
+
+        // Click Clear -> empties queue and hides strip.
+        var clearBtn = GuiTestHarness.FindById<Button>(h.Window, "InputQueueClearButton");
+        GuiTestHarness.ClickButton(clearBtn);
+        Assert.False(h.ViewModel.Composer.HasQueuedMessages);
+        Assert.False(queueStrip.IsVisible);
+    }
 }

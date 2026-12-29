@@ -15,6 +15,18 @@ public enum TranscriptUpdateKind
     Append,
 }
 
+public enum TurnEndReason
+{
+    /// <summary>The turn completed normally without cancellation or turn-level error.</summary>
+    Completed,
+
+    /// <summary>The turn was manually stopped, interrupted, or cancelled.</summary>
+    Cancelled,
+
+    /// <summary>The turn ended with an error, crash, or connection loss.</summary>
+    Error,
+}
+
 /// <summary>What the view should do with the transcript renderer.</summary>
 public sealed record TranscriptUpdate(
     TranscriptUpdateKind Kind,
@@ -66,6 +78,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     private int _disposed;
     private bool _turnActive;
     private bool _turnEnded;
+    private string? _activeTurnId;
+    private bool _currentTurnHadError;
+    private bool _currentTurnWasCancelled;
     private long _lastFlushTicks;
     private int _perfFlushCount;
     private int _perfPeakFlushBatch;
@@ -278,6 +293,15 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     /// <summary>Diagnostic/status text for a gap heal or checkpoint action.</summary>
     public event Action<string>? RecoveryStatus;
 
+    /// <summary>Raised once when an active turn ends, distinguishing normal completion from cancel/error.</summary>
+    public event Action<string, TurnEndReason>? TurnEnded;
+
+    /// <summary>Raised when <see cref="Clear"/> explicitly clears a loaded session.</summary>
+    public event Action<string>? SessionCleared;
+
+    /// <summary>The turn id of the currently streaming turn, if known.</summary>
+    public string? ActiveTurnId => _activeTurnId;
+
     /// <summary>True while a same-epoch frame gap is being healed through <c>session.resync</c>.</summary>
     public bool IsResyncing => Volatile.Read(ref _resyncing) != 0;
 
@@ -294,6 +318,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         IsStreaming = false;
         _turnActive = false;
         _turnEnded = false;
+        _activeTurnId = null;
+        _currentTurnHadError = false;
+        _currentTurnWasCancelled = false;
         _lastFlushTicks = 0;
         StreamRecoveryBanner = null;
         _coalescer.Clear();
@@ -387,6 +414,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             }
             _turnActive = true;
             _turnEnded = false;
+            _activeTurnId = string.IsNullOrEmpty(receipt.TurnId) ? null : receipt.TurnId;
+            _currentTurnHadError = false;
+            _currentTurnWasCancelled = false;
             _lastFlushTicks = 0;
             IsStreaming = true;
             RaiseWindowChanged(newDocument: false, forceAppend: TranscriptDocument.FormatMessage(TranscriptRole.User, text + AttachmentNote(attachments)));
@@ -413,8 +443,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     public async Task StopAsync(CancellationToken ct = default)
     {
         if (SessionId is not { Length: > 0 } sessionId) return;
+        _currentTurnWasCancelled = true;
         await _sessions.InterruptAsync(sessionId, "user-stop", ct);
-        FinishStreaming();
+        FinishStreaming(TurnEndReason.Cancelled);
     }
 
     public async Task RenameAsync(string title, CancellationToken ct = default)
@@ -574,6 +605,11 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
                 break;
 
             case TranscriptDeltaKind.TurnStart:
+                if (!_turnActive)
+                {
+                    _currentTurnHadError = false;
+                    _currentTurnWasCancelled = false;
+                }
                 _turnActive = true;
                 _turnEnded = false;
                 _lastFlushTicks = 0;
@@ -582,7 +618,13 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
             case TranscriptDeltaKind.TurnEnd:
                 ClearStreamRecovery();
-                FinishStreaming();
+                var endReason = delta.TurnOutcome switch
+                {
+                    "cancelled" or "interrupted" or "stopped" => TurnEndReason.Cancelled,
+                    "error" or "failed" => TurnEndReason.Error,
+                    _ => TurnEndReason.Completed,
+                };
+                FinishStreaming(endReason);
                 break;
         }
     }
@@ -673,6 +715,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         if (!string.IsNullOrEmpty(snapshot.Mode)) Mode = snapshot.Mode;
         _turnActive = snapshot.CanStop;
         _turnEnded = !snapshot.CanStop;
+        _activeTurnId = null;
+        _currentTurnHadError = false;
+        _currentTurnWasCancelled = false;
         _lastFlushTicks = 0;
         IsStreaming = snapshot.CanStop;
         ClearStreamRecovery();
@@ -694,6 +739,11 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
         // A real tool/assistant row means the model stream is alive again.
         ClearStreamRecovery();
+
+        if (string.Equals(row.Kind, "error", StringComparison.OrdinalIgnoreCase))
+        {
+            _currentTurnHadError = true;
+        }
 
         MergeOptimisticUserRow(row);
         var existed = _document.Contains(row.PartId);
@@ -777,14 +827,31 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     /// Authoritatively end the active turn: flush buffered deltas, clear streaming flags on both
     /// the session and all resident cards, and re-sync cards so "生成中" can never stay stuck.
     /// </summary>
-    public void FinishStreaming()
+    public void FinishStreaming(TurnEndReason reason = TurnEndReason.Completed)
     {
+        var wasActive = _turnActive || IsStreaming;
+        var sessionId = SessionId;
+        var effectiveReason = reason;
+        if (effectiveReason == TurnEndReason.Completed)
+        {
+            if (_currentTurnWasCancelled) effectiveReason = TurnEndReason.Cancelled;
+            else if (_currentTurnHadError) effectiveReason = TurnEndReason.Error;
+        }
+
         FlushPending();
         _turnActive = false;
         _turnEnded = true;
+        _activeTurnId = null;
+        _currentTurnHadError = false;
+        _currentTurnWasCancelled = false;
         _lastFlushTicks = 0;
         IsStreaming = false;
         if (_document.EndAllStreaming()) SyncCards();
+
+        if (wasActive && !string.IsNullOrEmpty(sessionId))
+        {
+            TurnEnded?.Invoke(sessionId, effectiveReason);
+        }
     }
 
     /// <summary>Merge buffered deltas into the document and notify the renderer once.</summary>
@@ -946,6 +1013,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
     public void Clear()
     {
+        var clearedSessionId = SessionId;
         _coalescer.Clear();
         DisarmFlushTimer();
         _pendingUserRows.Clear();
@@ -961,11 +1029,18 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         Mode = string.Empty;
         _turnActive = false;
         _turnEnded = false;
+        _activeTurnId = null;
+        _currentTurnHadError = false;
+        _currentTurnWasCancelled = false;
         _lastFlushTicks = 0;
         IsStreaming = false;
         DroppedLiveDeltas = 0;
         StreamRecoveryBanner = null;
         RaiseWindowCounters();
+        if (!string.IsNullOrEmpty(clearedSessionId))
+        {
+            SessionCleared?.Invoke(clearedSessionId);
+        }
     }
 
     public void Dispose()
