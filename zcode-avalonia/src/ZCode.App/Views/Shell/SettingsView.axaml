@@ -231,20 +231,6 @@
                 <TextBlock Text="指令与记忆" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-            <Button Classes="navItem" Classes.active="{Binding IsMcpPage}" IsVisible="{Binding ShowNavMcp}"
-                    Command="{Binding SelectPageCommand}" CommandParameter="mcp">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:LucideIcon Data="{StaticResource IconPlug}" Width="14" Height="14"/>
-                <TextBlock Text="MCP 服务器" VerticalAlignment="Center"/>
-              </StackPanel>
-            </Button>
-            <Button Classes="navItem" Classes.active="{Binding IsSkillsPage}" IsVisible="{Binding ShowNavSkills}"
-                    Command="{Binding SelectPageCommand}" CommandParameter="skills">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="14" Height="14"/>
-                <TextBlock Text="Skills" VerticalAlignment="Center"/>
-              </StackPanel>
-            </Button>
             <Button Classes="navItem" Classes.active="{Binding IsSubagentsPage}" IsVisible="{Binding ShowNavSubagents}"
                     Command="{Binding SelectPageCommand}" CommandParameter="subagents">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -980,8 +966,9 @@
                   <TextBlock Grid.Column="1" Text="{Binding Memory.StatusText}" Classes="hint" VerticalAlignment="Center"/>
                   <Button Grid.Column="2" Classes="subtleAction" Content="刷新" Command="{Binding Memory.LoadCommand}"/>
                 </Grid>
-                <Grid ColumnDefinitions="230,14,*" MinHeight="300" MaxHeight="480">
+                <Grid ColumnDefinitions="230,14,*" MinHeight="320">
                   <ListBox Grid.Column="0" ItemsSource="{Binding Memory.Memories}" SelectedItem="{Binding Memory.SelectedMemory, Mode=TwoWay}"
+                           MaxHeight="460" ScrollViewer.VerticalScrollBarVisibility="Auto"
                            Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="7">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:MemoryRowViewModel">
@@ -995,13 +982,13 @@
                   <StackPanel Grid.Column="2" Spacing="8">
                     <TextBox Text="{Binding Memory.Name, Mode=TwoWay}" FontSize="12.5" PlaceholderText="名称（自动补 .md）"/>
                     <TextBox Text="{Binding Memory.Content, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
-                             FontFamily="{DynamicResource MonoFontFamily}" FontSize="12.5" MinHeight="220" MaxHeight="380"
+                             FontFamily="{DynamicResource MonoFontFamily}" FontSize="12.5" MinHeight="200" MaxHeight="360"
                              ScrollViewer.VerticalScrollBarVisibility="Auto" PlaceholderText="记忆内容（Markdown）"/>
-                    <WrapPanel>
-                      <Button Classes="subtleAction" Content="读取选中" Margin="0,0,6,0" Command="{Binding Memory.ReadSelectedCommand}"/>
-                      <Button Classes="primaryAction" Content="保存" Margin="0,0,6,0" Command="{Binding Memory.SaveCommand}"/>
-                      <Button Classes="dangerAction" Content="删除选中" Margin="0,0,6,0" Command="{Binding Memory.DeleteSelectedCommand}"/>
-                      <Button Classes="dangerAction" Content="清空作用域" Command="{Binding Memory.ClearCommand}"/>
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Classes="subtleAction" Content="读取选中" Margin="0,0,6,6" Command="{Binding Memory.ReadSelectedCommand}"/>
+                      <Button Classes="primaryAction" Content="保存" Margin="0,0,6,6" Command="{Binding Memory.SaveCommand}"/>
+                      <Button Classes="dangerAction" Content="删除选中" Margin="0,0,6,6" Command="{Binding Memory.DeleteSelectedCommand}"/>
+                      <Button Classes="dangerAction" Content="清空作用域" Margin="0,0,0,6" Command="{Binding Memory.ClearCommand}"/>
                     </WrapPanel>
                   </StackPanel>
                 </Grid>
@@ -1009,50 +996,7 @@
             </Border>
           </StackPanel>
 
-          <!-- ═══ 8. MCP 服务器 ═══ -->
-          <views:McpSectionView DataContext="{Binding Mcp}" IsVisible="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).IsMcpPage}"/>
-
-          <!-- ═══ 9. Skills ═══ -->
-          <StackPanel Spacing="14" IsVisible="{Binding IsSkillsPage}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-              <TextBlock Grid.Column="0" Text="{Binding Skills.StatusText}"
-                         FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-              <Button Grid.Column="1" Classes="ghost-icon" Command="{Binding Skills.LoadCommand}" ToolTip.Tip="刷新 Skills 列表">
-                <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
-              </Button>
-            </Grid>
-            <Border Classes="resourceCard">
-              <Grid ColumnDefinitions="230,1,*" MinHeight="320" MaxHeight="500">
-                <ListBox Grid.Column="0" Margin="10,12" ItemsSource="{Binding Skills.Skills}" SelectedItem="{Binding Skills.SelectedSkill, Mode=TwoWay}"
-                         Background="Transparent" BorderThickness="0">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SkillRowViewModel">
-                      <StackPanel Spacing="2" Margin="3,4">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"/>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <TextBlock Text="{Binding ScopeLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                          <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                        </StackPanel>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
-                <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
-                  <TextBox Text="{Binding Skills.Name, Mode=TwoWay}" PlaceholderText="技能名称（小写-连字符）" FontSize="12.5"/>
-                  <TextBox Text="{Binding Skills.Description, Mode=TwoWay}" PlaceholderText="描述" FontSize="12.5"/>
-                  <CheckBox Content="项目作用域" IsChecked="{Binding Skills.IsProjectScope, Mode=TwoWay}" FontSize="12.5"/>
-                  <TextBox Text="{Binding Skills.Body, Mode=TwoWay}" AcceptsReturn="True" MinHeight="180" MaxHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12.5" TextWrapping="Wrap" PlaceholderText="SKILL.md 正文"/>
-                  <WrapPanel>
-                    <Button Classes="subtleAction" Content="读取" Margin="0,0,6,0" Command="{Binding Skills.ReadCommand}" CommandParameter="{Binding Skills.SelectedSkill}"/>
-                    <Button Classes="primaryAction" Content="保存" Margin="0,0,6,0" Command="{Binding Skills.SaveCommand}"/>
-                    <Button Classes="subtleAction" Content="启用/停用" Margin="0,0,6,0" Command="{Binding Skills.ToggleCommand}" CommandParameter="{Binding Skills.SelectedSkill}"/>
-                    <Button Classes="dangerAction" Content="删除" Command="{Binding Skills.DeleteCommand}" CommandParameter="{Binding Skills.SelectedSkill}"/>
-                  </WrapPanel>
-                </StackPanel>
-              </Grid>
-            </Border>
-          </StackPanel>
+          <!-- MCP 服务器与 Skills 已统一收口至侧栏「扩展中心」，避免重复入口与功能分裂。 -->
 
           <!-- ═══ 10. Subagents ═══ -->
           <StackPanel Spacing="14" IsVisible="{Binding IsSubagentsPage}">
@@ -1151,8 +1095,9 @@
                   <Button Grid.Column="1" Classes="subtleAction" Content="刷新报告" Command="{Binding Diagnostics.LoadCommand}"/>
                   <Button Grid.Column="2" Classes="primaryAction" Content="导出脱敏快照" Command="{Binding Diagnostics.ExportCommand}"/>
                 </Grid>
-                <Grid ColumnDefinitions="230,14,*" MinHeight="340" MaxHeight="520">
+                <Grid ColumnDefinitions="230,14,*" MinHeight="340">
                   <ListBox Grid.Column="0" ItemsSource="{Binding Diagnostics.Crashes}" SelectedItem="{Binding Diagnostics.SelectedCrash, Mode=TwoWay}"
+                           MaxHeight="480" ScrollViewer.VerticalScrollBarVisibility="Auto"
                            Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="7">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:CrashRowViewModel">
@@ -1169,7 +1114,7 @@
                       <Button Classes="subtleAction" Content="读取选中报告" HorizontalAlignment="Left" Command="{Binding Diagnostics.ReadSelectedCommand}"/>
                     </StackPanel>
                     <TextBox Grid.Row="1" Text="{Binding Diagnostics.ReportText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                             FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" MinHeight="260" MaxHeight="440"
+                             FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5" MinHeight="260" MaxHeight="420"
                              ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
                     <TextBlock Grid.Row="2" Text="{Binding Diagnostics.ExportPath}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                   </Grid>

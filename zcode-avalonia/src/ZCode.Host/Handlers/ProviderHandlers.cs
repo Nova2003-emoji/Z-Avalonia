@@ -199,6 +199,7 @@ public sealed class ProviderHandlers
 
         try
         {
+            var reasoningLevel = _store.ResolveDefaultReasoningLevel(providerId, modelId);
             var res = await agent.RequestAsync("provider/testModelConnectivity", new JsonObject
             {
                 ["workspace"] = CasCommandRunner.WorkspaceShape(ws),
@@ -206,6 +207,10 @@ public sealed class ProviderHandlers
                 {
                     ["providerId"] = providerId,
                     ["modelId"] = modelId,
+                    ["options"] = new JsonObject
+                    {
+                        ["reasoningLevel"] = reasoningLevel,
+                    },
                 },
             }, ConnectivityTimeout, ct).ConfigureAwait(false);
 
@@ -214,6 +219,7 @@ public sealed class ProviderHandlers
                 : (res?["ok"] is JsonValue ov && ov.TryGetValue<bool>(out var ob) ? ob : true);
             var msg = V4ProtocolTranslator.FindString(res?["error"] as JsonObject, "message")
                 ?? V4ProtocolTranslator.FindString(res as JsonObject, "message");
+            msg = HumanizeProviderMessage(msg, providerId, provider.ProviderName);
             return WriteConnectivityResult(success, msg);
         }
         catch (HostRpcException ex) when (ex.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase))
@@ -222,8 +228,17 @@ public sealed class ProviderHandlers
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return WriteConnectivityResult(false, ex.Message);
+            return WriteConnectivityResult(false, HumanizeProviderMessage(ex.Message, providerId, provider.ProviderName));
         }
+    }
+
+    private static string? HumanizeProviderMessage(string? message, string providerId, string? providerName)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return message;
+        var map = !string.IsNullOrWhiteSpace(providerId) && !string.IsNullOrWhiteSpace(providerName)
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [providerId] = providerName }
+            : null;
+        return ZCode.Domain.Models.ModelDisplayFormatter.HumanizeText(message, providerNames: map);
     }
 
     private static byte[] WriteConnectivityResult(bool success, string? message) =>

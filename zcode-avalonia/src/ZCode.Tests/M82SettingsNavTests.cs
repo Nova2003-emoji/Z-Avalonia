@@ -23,8 +23,6 @@ public sealed class M82SettingsNavTests
             ("notifications", 0, "通知与系统偏好"),
             ("shortcuts", 0, "快捷键"),
             ("instructions", 1, "指令与记忆"),
-            ("mcp", 1, "MCP 服务器"),
-            ("skills", 1, "Skills"),
             ("subagents", 1, "Subagents"),
             ("plugins", 1, "插件管理"),
             ("automation", 1, "自动化与 Off-Peak"),
@@ -40,6 +38,13 @@ public sealed class M82SettingsNavTests
             Assert.Equal(group, settings.SelectedSectionIndex);
             Assert.Equal(title, settings.SelectedPageTitle);
         }
+
+        // Legacy mcp/skills deep-links redirect cleanly instead of showing a blank page
+        // because MCP & Skills now live exclusively in Extensions Center.
+        settings.SelectPage("mcp");
+        Assert.Equal("instructions", settings.SelectedPageKey);
+        settings.SelectPage("skills");
+        Assert.Equal("instructions", settings.SelectedPageKey);
     }
 
     [Fact]
@@ -74,15 +79,19 @@ public sealed class M82SettingsNavTests
         Assert.True(settings.ShowGroupAgent);
         Assert.True(settings.ShowGroupData);
 
-        settings.SettingsSearchQuery = "mcp";
+        // MCP & Skills live in Extensions Center, not duplicated in Settings sidebar.
+        Assert.False(settings.ShowNavMcp);
+        Assert.False(settings.ShowNavSkills);
+
+        settings.SettingsSearchQuery = "subagent";
         Assert.True(settings.HasAnyNavMatch);
         Assert.False(settings.ShowGroupBasics);
         Assert.True(settings.ShowGroupAgent);
         Assert.False(settings.ShowGroupData);
-        Assert.True(settings.ShowNavMcp);
-        Assert.False(settings.ShowNavSkills);
-        Assert.Equal("mcp", settings.SelectedPageKey);
-        Assert.True(settings.IsMcpPage);
+        Assert.True(settings.ShowNavSubagents);
+        Assert.False(settings.ShowNavInstructions);
+        Assert.Equal("subagents", settings.SelectedPageKey);
+        Assert.True(settings.IsSubagentsPage);
 
         settings.SettingsSearchQuery = "zz-no-match-xyz";
         Assert.False(settings.HasAnyNavMatch);

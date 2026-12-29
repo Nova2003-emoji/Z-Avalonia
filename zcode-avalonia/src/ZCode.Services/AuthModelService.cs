@@ -19,6 +19,15 @@ public interface IAuthModelService
         string? sessionId = null,
         CancellationToken ct = default);
 
+    Task<ModelSelection> SelectAsync(
+        string providerId,
+        string modelId,
+        string scope,
+        string? sessionId,
+        string? thoughtLevel,
+        CancellationToken ct = default) =>
+        SelectAsync(providerId, modelId, scope, sessionId, ct);
+
     Task<AuthFlow> StartAuthAsync(string provider, CancellationToken ct = default);
 
     Task<AuthPoll> PollAuthAsync(string flowId, CancellationToken ct = default);
@@ -47,7 +56,16 @@ public sealed class RpcAuthModelService(RpcClient rpc) : IAuthModelService
             ct: ct).ConfigureAwait(false);
 
         return result.Models
-            .Select(m => new ModelDescriptor(m.ProviderId, m.ModelId, m.DisplayName, m.Description, m.Selected, m.Available, m.ProviderName))
+            .Select(m => new ModelDescriptor(
+                m.ProviderId,
+                m.ModelId,
+                m.DisplayName,
+                m.Description,
+                m.Selected,
+                m.Available,
+                m.ProviderName,
+                m.ReasoningLevels,
+                m.ReasoningLevel))
             .ToArray();
     }
 
@@ -70,11 +88,20 @@ public sealed class RpcAuthModelService(RpcClient rpc) : IAuthModelService
                 .ToArray());
     }
 
-    public async Task<ModelSelection> SelectAsync(
+    public Task<ModelSelection> SelectAsync(
         string providerId,
         string modelId,
         string scope = "session",
         string? sessionId = null,
+        CancellationToken ct = default) =>
+        SelectAsync(providerId, modelId, scope, sessionId, thoughtLevel: null, ct);
+
+    public async Task<ModelSelection> SelectAsync(
+        string providerId,
+        string modelId,
+        string scope,
+        string? sessionId,
+        string? thoughtLevel,
         CancellationToken ct = default)
     {
         // hostd's `model.select` is session-scoped by contract: a global switch would rewrite the
@@ -91,6 +118,7 @@ public sealed class RpcAuthModelService(RpcClient rpc) : IAuthModelService
             ModelId = modelId,
             Scope = scope,
             SessionId = sessionId,
+            ThoughtLevel = thoughtLevel,
         });
 
         var result = await _rpc.RequestAsync(

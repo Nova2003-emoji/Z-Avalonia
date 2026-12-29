@@ -23,6 +23,8 @@ public sealed record ModelDto
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("selected")] public bool Selected { get; init; }
     [JsonPropertyName("available")] public bool Available { get; init; } = true;
+    [JsonPropertyName("reasoningLevels")] public string[]? ReasoningLevels { get; init; }
+    [JsonPropertyName("reasoningLevel")] public string? ReasoningLevel { get; init; }
 }
 
 public sealed record ModelSelectParams
@@ -33,12 +35,14 @@ public sealed record ModelSelectParams
     /// <summary>"session" | "global".</summary>
     [JsonPropertyName("scope")] public string Scope { get; init; } = "session";
     [JsonPropertyName("sessionId")] public string? SessionId { get; init; }
+    [JsonPropertyName("thoughtLevel")] public string? ThoughtLevel { get; init; }
 }
 
 public sealed record ModelSelectResult
 {
     [JsonPropertyName("providerId")] public string ProviderId { get; init; } = string.Empty;
     [JsonPropertyName("modelId")] public string ModelId { get; init; } = string.Empty;
+    [JsonPropertyName("thoughtLevel")] public string? ThoughtLevel { get; init; }
 }
 
 public sealed record AuthStatusParams

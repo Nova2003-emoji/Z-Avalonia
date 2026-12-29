@@ -32,6 +32,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>Raised after accepting a candidate so the view can place the caret right after the insertion.</summary>
     public event Action<int>? CaretMoveRequested;
     private ModelDescriptor? _confirmedModel;
+    private string? _confirmedReasoningLevel;
     private string? _confirmedMode;
     private readonly ISessionGoalService? _goals;
     private readonly Func<string?> _sessionId;
@@ -66,6 +67,17 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsModelSwitching { get; set; }
+
+    public ObservableCollection<string> AvailableReasoningLevels { get; } = [];
+
+    [ObservableProperty]
+    public partial string? SelectedReasoningLevel { get; set; }
+
+    public bool HasReasoningLevels => AvailableReasoningLevels.Count > 0;
+
+    public string ReasoningLevelLabel => FormatReasoningLevel(SelectedReasoningLevel);
+
+    public string ReasoningLevelTooltip => $"思考深度：{ReasoningLevelLabel}（点击切换）";
 
     public ObservableCollection<ModelDescriptor> Models { get; } = [];
 
@@ -329,6 +341,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>Raised when the user picks a model (never during a programmatic load).</summary>
     public event Action<ModelDescriptor>? ModelSelected;
 
+    /// <summary>Raised when the user cycles or selects a reasoning/thought level for the active model.</summary>
+    public event Action<ModelDescriptor, string>? ReasoningLevelChanged;
+
     /// <summary>Raised when the user switches the submission mode.</summary>
     public event Action<string>? ModeChanged;
 
@@ -367,9 +382,80 @@ public sealed partial class ComposerViewModel : ObservableObject
     partial void OnSelectedModelChanged(ModelDescriptor? value)
     {
         OnPropertyChanged(nameof(ModelLabel));
+        SyncReasoningLevelsFromModel(value);
         if (_suppressSelection || value is null) return;
         ModelSelected?.Invoke(value);
     }
+
+    partial void OnSelectedReasoningLevelChanged(string? value)
+    {
+        OnPropertyChanged(nameof(ReasoningLevelLabel));
+        OnPropertyChanged(nameof(ReasoningLevelTooltip));
+        if (_suppressSelection || SelectedModel is null || string.IsNullOrWhiteSpace(value)) return;
+        ReasoningLevelChanged?.Invoke(SelectedModel, value);
+    }
+
+    [RelayCommand]
+    public void CycleReasoningLevel()
+    {
+        if (AvailableReasoningLevels.Count == 0 || SelectedModel is null) return;
+        var idx = SelectedReasoningLevel is null ? -1 : AvailableReasoningLevels.IndexOf(SelectedReasoningLevel);
+        var next = AvailableReasoningLevels[(idx + 1) % AvailableReasoningLevels.Count];
+        SelectedReasoningLevel = next;
+    }
+
+    private void SyncReasoningLevelsFromModel(ModelDescriptor? model)
+    {
+        var prevSuppress = _suppressSelection;
+        _suppressSelection = true;
+        try
+        {
+            AvailableReasoningLevels.Clear();
+            if (model?.ReasoningLevels is { Count: > 0 } levels)
+            {
+                foreach (var lv in levels)
+                {
+                    if (!string.IsNullOrWhiteSpace(lv) && !AvailableReasoningLevels.Contains(lv))
+                    {
+                        AvailableReasoningLevels.Add(lv);
+                    }
+                }
+            }
+
+            if (AvailableReasoningLevels.Count > 0)
+            {
+                var preferred = model?.CurrentReasoningLevel;
+                SelectedReasoningLevel = !string.IsNullOrWhiteSpace(preferred) && AvailableReasoningLevels.Contains(preferred)
+                    ? preferred
+                    : AvailableReasoningLevels[^1];
+            }
+            else
+            {
+                SelectedReasoningLevel = null;
+            }
+            _confirmedReasoningLevel = SelectedReasoningLevel;
+            OnPropertyChanged(nameof(HasReasoningLevels));
+            OnPropertyChanged(nameof(ReasoningLevelLabel));
+            OnPropertyChanged(nameof(ReasoningLevelTooltip));
+        }
+        finally
+        {
+            _suppressSelection = prevSuppress;
+        }
+    }
+
+    public static string FormatReasoningLevel(string? level) => level?.Trim().ToLowerInvariant() switch
+    {
+        "disabled" or "none" or "off" => "关闭",
+        "enabled" => "开启",
+        "minimal" => "极简",
+        "low" => "低",
+        "medium" => "中",
+        "high" => "高",
+        "max" or "xhigh" => "最大",
+        null or "" => "默认",
+        _ => level!,
+    };
 
     partial void OnModeChanged(string value)
     {
@@ -425,15 +511,38 @@ public sealed partial class ComposerViewModel : ObservableObject
     }
 
     /// <summary>The agent accepted the switch: the current selection becomes the fallback.</summary>
-    public void ConfirmModelSelection() => _confirmedModel = SelectedModel;
+    public void ConfirmModelSelection()
+    {
+        _confirmedModel = SelectedModel;
+        _confirmedReasoningLevel = SelectedReasoningLevel;
+    }
 
-    /// <summary>The switch failed: show the model the session really uses again (no RPC echo).</summary>
-    public void RevertModelSelection()
+    public void RevertReasoningLevel()
     {
         _suppressSelection = true;
         try
         {
+            SelectedReasoningLevel = _confirmedReasoningLevel;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+    }
+
+    /// <summary>The switch failed: show the model the session really uses again (no RPC echo).</summary>
+    public void RevertModelSelection()
+    {
+        var savedReasoning = _confirmedReasoningLevel;
+        _suppressSelection = true;
+        try
+        {
             SelectedModel = _confirmedModel;
+            if (!string.IsNullOrWhiteSpace(savedReasoning) && AvailableReasoningLevels.Contains(savedReasoning))
+            {
+                SelectedReasoningLevel = savedReasoning;
+                _confirmedReasoningLevel = savedReasoning;
+            }
         }
         finally
         {

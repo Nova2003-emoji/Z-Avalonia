@@ -128,7 +128,7 @@
     <StackPanel MaxWidth="920" Margin="32,28,32,40" Spacing="18">
       <StackPanel Spacing="4">
         <TextBlock Text="扩展中心" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-        <TextBlock Text="{Binding Settings.Plugins.StatusText}" FontSize="12" Height="18" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMuted}"/>
+        <TextBlock Text="{Binding Settings.Plugins.StatusText}" FontSize="12" MinHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
       </StackPanel>
 
       <Grid ColumnDefinitions="Auto,*,240" ColumnSpacing="12" Height="36">
@@ -436,31 +436,72 @@
 
       <views:McpSectionView DataContext="{Binding Settings.Mcp}" ShowTopToolbar="False" IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.IsMcpSubTab}"/>
 
-      <Border Classes="resourceCard" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}">
-        <StackPanel>
-          <ItemsControl ItemsSource="{Binding Settings.Skills.FilteredSkills}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="settings:SkillRowViewModel">
-                <Border Classes="resourceRow">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
-                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
-                      <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+      <!-- Unified Skills manager (full CRUD + toggle, zero button clipping) -->
+      <StackPanel Spacing="12" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Grid.Column="0" Text="{Binding Settings.Skills.StatusText}"
+                     FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                     TextWrapping="Wrap"/>
+          <Button Grid.Column="1" Classes="subtleAction" Content="刷新技能"
+                  Command="{Binding Settings.Skills.LoadCommand}"/>
+        </Grid>
+        <Border Classes="resourceCard">
+          <Grid ColumnDefinitions="260,1,*" MinHeight="380">
+            <ListBox Grid.Column="0" Margin="10,12" MaxHeight="520"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ItemsSource="{Binding Settings.Skills.FilteredSkills}"
+                     SelectedItem="{Binding Settings.Skills.SelectedSkill, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="settings:SkillRowViewModel">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="3,4">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                                 Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding ScopeLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                      </StackPanel>
                     </StackPanel>
-                    <ToggleSwitch Grid.Column="2" Classes="sm" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Skills.ToggleCommand}" CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                    <ToggleSwitch Grid.Column="1" Classes="sm"
+                                  IsChecked="{Binding Enabled, Mode=OneWay}"
+                                  Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Skills.ToggleCommand}"
+                                  CommandParameter="{Binding}"
+                                  OnContent="" OffContent="" VerticalAlignment="Center"/>
                   </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Border Padding="24,22" IsVisible="{Binding !Settings.Skills.FilteredSkills.Count}">
-            <TextBlock Text="暂无匹配的技能。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
-          </Border>
-        </StackPanel>
-      </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
+            <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,20">
+              <TextBox Text="{Binding Settings.Skills.Name, Mode=TwoWay}"
+                       PlaceholderText="技能名称（小写-连字符）" FontSize="12.5"/>
+              <TextBox Text="{Binding Settings.Skills.Description, Mode=TwoWay}"
+                       PlaceholderText="描述" FontSize="12.5"/>
+              <CheckBox Content="项目作用域" IsChecked="{Binding Settings.Skills.IsProjectScope, Mode=TwoWay}"
+                        FontSize="12.5"/>
+              <TextBox Text="{Binding Settings.Skills.Body, Mode=TwoWay}" AcceptsReturn="True"
+                       MinHeight="180" MaxHeight="340"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="12.5" TextWrapping="Wrap" PlaceholderText="SKILL.md 正文"/>
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="subtleAction" Content="读取" Margin="0,0,6,6"
+                        Command="{Binding Settings.Skills.ReadCommand}"
+                        CommandParameter="{Binding Settings.Skills.SelectedSkill}"/>
+                <Button Classes="primaryAction" Content="保存" Margin="0,0,6,6"
+                        Command="{Binding Settings.Skills.SaveCommand}"/>
+                <Button Classes="subtleAction" Content="启用/停用" Margin="0,0,6,6"
+                        Command="{Binding Settings.Skills.ToggleCommand}"
+                        CommandParameter="{Binding Settings.Skills.SelectedSkill}"/>
+                <Button Classes="dangerAction" Content="删除" Margin="0,0,0,6"
+                        Command="{Binding Settings.Skills.DeleteCommand}"
+                        CommandParameter="{Binding Settings.Skills.SelectedSkill}"/>
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

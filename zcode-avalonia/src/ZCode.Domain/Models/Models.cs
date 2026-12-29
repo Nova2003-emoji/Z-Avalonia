@@ -196,7 +196,9 @@ public sealed record ModelDescriptor(
     string? Description,
     bool Selected,
     bool Available,
-    string? ProviderName = null)
+    string? ProviderName = null,
+    IReadOnlyList<string>? ReasoningLevels = null,
+    string? CurrentReasoningLevel = null)
 {
     public string ProviderDisplayLabel => ModelDisplayFormatter.FormatProvider(ProviderId, ProviderName);
 
@@ -294,8 +296,97 @@ public static class ModelDisplayFormatter
         return Format(modelPart, catalog) + tail;
     }
 
-    private static string? LookupProviderName(string providerId, IReadOnlyList<ModelDescriptor>? catalog)
+    /// <summary>
+    /// Replace any opaque <c>provider-&lt;hex&gt;</c> slugs inside an error or status message with
+    /// human-readable provider names (or strip the opaque prefix when unknown), and translate common
+    /// English model-selection errors into Chinese.
+    /// </summary>
+    public static string HumanizeText(
+        string? text,
+        IReadOnlyList<ModelDescriptor>? catalog = null,
+        IReadOnlyDictionary<string, string>? providerNames = null)
     {
+        if (string.IsNullOrWhiteSpace(text)) return text ?? string.Empty;
+
+        var result = ReplaceOpaqueProviderIds(text, catalog, providerNames);
+        if (result.Contains("Reasoning level is required for ", StringComparison.OrdinalIgnoreCase))
+        {
+            var idx = result.IndexOf("Reasoning level is required for ", StringComparison.OrdinalIgnoreCase);
+            var target = result[(idx + "Reasoning level is required for ".Length)..].Trim();
+            var prefix = result[..idx];
+            result = prefix + $"模型需要指定思考深度：{target}";
+        }
+        return result;
+    }
+
+    private static string ReplaceOpaqueProviderIds(
+        string text,
+        IReadOnlyList<ModelDescriptor>? catalog,
+        IReadOnlyDictionary<string, string>? providerNames)
+    {
+        const string marker = "provider-";
+        var searchAt = 0;
+        System.Text.StringBuilder? sb = null;
+        while (searchAt < text.Length)
+        {
+            var idx = text.IndexOf(marker, searchAt, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) break;
+
+            var end = idx + marker.Length;
+            while (end < text.Length && (Uri.IsHexDigit(text[end]) || text[end] == '-'))
+                end++;
+            while (end > idx + marker.Length && text[end - 1] == '-')
+                end--;
+
+            var candidate = text[idx..end];
+            if (!IsOpaqueProviderId(candidate))
+            {
+                searchAt = end;
+                continue;
+            }
+
+            var resolved = LookupProviderName(candidate, catalog, providerNames);
+            sb ??= new System.Text.StringBuilder(text.Length);
+            sb.Append(text, searchAt, idx - searchAt);
+
+            var hasSlashAfter = end < text.Length && text[end] == '/';
+            if (!string.IsNullOrEmpty(resolved))
+            {
+                sb.Append(resolved);
+                if (hasSlashAfter)
+                {
+                    sb.Append(" · ");
+                    end++;
+                }
+            }
+            else if (hasSlashAfter)
+            {
+                // Strip the opaque "provider-<hex>/" prefix when no display name is known.
+                end++;
+            }
+            else
+            {
+                sb.Append("自定义供应商");
+            }
+
+            searchAt = end;
+        }
+
+        if (sb is null) return text;
+        sb.Append(text, searchAt, text.Length - searchAt);
+        return sb.ToString();
+    }
+
+    private static string? LookupProviderName(
+        string providerId,
+        IReadOnlyList<ModelDescriptor>? catalog,
+        IReadOnlyDictionary<string, string>? providerNames = null)
+    {
+        if (providerNames is not null && providerNames.TryGetValue(providerId, out var direct))
+        {
+            var formatted = FormatProvider(providerId, direct);
+            if (!string.IsNullOrEmpty(formatted)) return formatted;
+        }
         if (catalog is null || catalog.Count == 0) return null;
         foreach (var entry in catalog)
         {

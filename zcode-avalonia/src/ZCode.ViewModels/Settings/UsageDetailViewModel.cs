@@ -18,6 +18,7 @@ public sealed partial class UsageDetailViewModel : ObservableObject
     private readonly ITelemetryService? _telemetry;
     private readonly Func<string?> _sessionId;
     private readonly Func<string?> _projectId;
+    private readonly Func<IReadOnlyList<ModelDescriptor>>? _modelCatalog;
 
     [ObservableProperty]
     public partial string SelectedScope { get; set; } = "all";
@@ -96,11 +97,13 @@ public sealed partial class UsageDetailViewModel : ObservableObject
     public partial string ExportStatusText { get; set; } = "尚未导出";
 
     public UsageDetailViewModel(ITelemetryService? telemetry = null,
-        Func<string?>? sessionId = null, Func<string?>? projectId = null)
+        Func<string?>? sessionId = null, Func<string?>? projectId = null,
+        Func<IReadOnlyList<ModelDescriptor>>? modelCatalog = null)
     {
         _telemetry = telemetry;
         _sessionId = sessionId ?? (() => null);
         _projectId = projectId ?? (() => null);
+        _modelCatalog = modelCatalog;
         StatusText = telemetry is null ? "本地服务未就绪（统计不可用）" : "统计未加载";
     }
 
@@ -296,10 +299,11 @@ public sealed partial class UsageDetailViewModel : ObservableObject
 
         var models = Sort(result.Models,
             model => model.Tokens, model => model.AvgTokPerSec, model => model.CostUsd);
+        var catalog = _modelCatalog?.Invoke();
         foreach (var model in models.Take(20))
         {
             ModelLines.Add(
-                $"{ModelDisplayFormatter.Format(model.Model)}\n  {FormatTokens(model.Tokens)} tok · {model.AvgTokPerSec:0.0} tok/s · " +
+                $"{ModelDisplayFormatter.Format(model.Model, catalog)}\n  {FormatTokens(model.Tokens)} tok · {model.AvgTokPerSec:0.0} tok/s · " +
                 $"命中 {model.CacheHitRate:P0} · {Money(model.CostUsd, model.CostCny)}");
         }
 

@@ -187,14 +187,28 @@ public sealed class ModelHandlers
             {
                 if (!includeDisabled && !m.Enabled)
                     continue;
-                modelsArr.Add((JsonNode)new JsonObject
+                var modelObj = new JsonObject
                 {
                     ["modelId"] = m.ModelId,
                     ["displayName"] = m.DisplayName,
                     ["enabled"] = m.Enabled,
                     ["selectable"] = prov.Enabled && m.Enabled,
                     ["contextWindow"] = m.ContextWindow,
-                });
+                };
+                if (m.ReasoningLevels is { Length: > 0 })
+                {
+                    var vals = new JsonArray();
+                    foreach (var lv in m.ReasoningLevels)
+                        vals.Add((JsonNode)JsonValue.Create(lv)!);
+                    modelObj["optionSpecs"] = new JsonObject
+                    {
+                        ["reasoningLevel"] = new JsonObject
+                        {
+                            ["values"] = vals,
+                        },
+                    };
+                }
+                modelsArr.Add((JsonNode)modelObj);
             }
 
             providersArr.Add((JsonNode)new JsonObject
@@ -252,9 +266,11 @@ public sealed class ModelHandlers
         {
             ["revision"] = Math.Max(1, _providers.Revision),
             ["providers"] = providersArr,
-            ["preferredSelection"] = preferred?.DeepClone(),
-            ["effectiveSelection"] = effective?.DeepClone(),
         };
+        EnsureSelectionReasoningLevel(view, preferred);
+        EnsureSelectionReasoningLevel(view, effective);
+        view["preferredSelection"] = preferred?.DeepClone();
+        view["effectiveSelection"] = effective?.DeepClone();
 
         if (effective is null)
             view["selectionIssue"] = "selection-missing";
@@ -370,12 +386,42 @@ public sealed class ModelHandlers
         return false;
     }
 
+    public static void EnsureSelectionReasoningLevel(JsonObject view, JsonObject? selection)
+    {
+        if (selection is null) return;
+        var pid = V4ProtocolTranslator.FindString(selection, "providerId");
+        var mid = V4ProtocolTranslator.FindString(selection, "modelId");
+        if (string.IsNullOrWhiteSpace(pid) || string.IsNullOrWhiteSpace(mid)) return;
+
+        var existing = V4ProtocolTranslator.FindString(selection["options"] as JsonObject, "reasoningLevel");
+        if (!string.IsNullOrWhiteSpace(existing)) return;
+
+        var resolved = ResolveReasoningLevel(view, pid, mid);
+        var opts = selection["options"] as JsonObject ?? new JsonObject();
+        opts["reasoningLevel"] = resolved;
+        selection["options"] = opts;
+    }
+
+    private static string[]? ExtractReasoningLevels(JsonObject? mObj)
+    {
+        if (mObj?["optionSpecs"]?["reasoningLevel"]?["values"] is not JsonArray vals || vals.Count == 0)
+            return null;
+        var list = new List<string>(vals.Count);
+        foreach (var v in vals)
+        {
+            if (v is JsonValue jv && jv.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s))
+                list.Add(s.Trim());
+        }
+        return list.Count > 0 ? list.ToArray() : null;
+    }
+
     private static JsonArray BuildFlatModels(JsonObject view)
     {
         var result = new JsonArray();
         var active = view["effectiveSelection"] as JsonObject ?? view["preferredSelection"] as JsonObject;
         var activePid = V4ProtocolTranslator.FindString(active, "providerId");
         var activeMid = V4ProtocolTranslator.FindString(active, "modelId");
+        var activeReasoning = V4ProtocolTranslator.FindString(active?["options"] as JsonObject, "reasoningLevel");
 
         if (view["providers"] is JsonArray providers)
         {
@@ -396,8 +442,12 @@ public sealed class ModelHandlers
                     bool selectable = mObj["selectable"]?.GetValue<bool>() ?? (mObj["enabled"]?.GetValue<bool>() ?? true);
                     bool selected = string.Equals(pid, activePid, StringComparison.Ordinal)
                         && string.Equals(mid, activeMid, StringComparison.Ordinal);
+                    var levels = ExtractReasoningLevels(mObj);
+                    var currentLevel = selected && !string.IsNullOrWhiteSpace(activeReasoning)
+                        ? activeReasoning
+                        : (levels is { Length: > 0 } ? levels[^1] : null);
 
-                    result.Add((JsonNode)new JsonObject
+                    var flat = new JsonObject
                     {
                         ["providerId"] = pid,
                         ["providerName"] = pname,
@@ -406,7 +456,18 @@ public sealed class ModelHandlers
                         ["description"] = null,
                         ["selected"] = selected,
                         ["available"] = pEnabled && selectable,
-                    });
+                    };
+                    if (levels is { Length: > 0 })
+                    {
+                        var arr = new JsonArray();
+                        foreach (var lv in levels) arr.Add((JsonNode)JsonValue.Create(lv)!);
+                        flat["reasoningLevels"] = arr;
+                    }
+                    if (!string.IsNullOrWhiteSpace(currentLevel))
+                    {
+                        flat["reasoningLevel"] = currentLevel;
+                    }
+                    result.Add((JsonNode)flat);
                 }
             }
         }

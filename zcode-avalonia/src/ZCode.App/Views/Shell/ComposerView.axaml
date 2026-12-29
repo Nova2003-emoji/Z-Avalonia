@@ -329,6 +329,20 @@
             </Grid>
           </Button>
 
+          <Button Classes="pill" Command="{Binding Composer.CycleReasoningLevelCommand}"
+                  AutomationProperties.AutomationId="ReasoningLevelPillButton"
+                  IsVisible="{Binding Composer.HasReasoningLevels}"
+                  IsEnabled="{Binding Session.HasSession}" Padding="7,3"
+                  ToolTip.Tip="{Binding Composer.ReasoningLevelTooltip}">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <controls:LucideIcon Data="{StaticResource IconLightbulb}" Width="11" Height="11"
+                                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Composer.ReasoningLevelLabel}"
+                         FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+                         VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+
           <Button Classes="ghost-icon" Click="OnAddAttachmentClick"
                   IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="添加附件">
             <controls:LucideIcon Data="{StaticResource IconPaperclip}" Width="14" Height="14"

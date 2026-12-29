@@ -215,12 +215,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
 
+    private bool _humanizingLastError;
+
     [ObservableProperty]
     public partial string? LastError { get; set; }
 
     public bool HasLastError => !string.IsNullOrWhiteSpace(LastError);
 
-    partial void OnLastErrorChanged(string? value) => OnPropertyChanged(nameof(HasLastError));
+    partial void OnLastErrorChanged(string? value)
+    {
+        if (!_humanizingLastError && !string.IsNullOrWhiteSpace(value))
+        {
+            var humanized = HumanizeErrorText(value);
+            if (!string.Equals(humanized, value, StringComparison.Ordinal))
+            {
+                _humanizingLastError = true;
+                try
+                {
+                    LastError = humanized;
+                }
+                finally
+                {
+                    _humanizingLastError = false;
+                }
+                return;
+            }
+        }
+        OnPropertyChanged(nameof(HasLastError));
+    }
+
+    private string HumanizeErrorText(string text)
+    {
+        Dictionary<string, string>? providerNames = null;
+        if (Settings?.ManagedProviders is { Count: > 0 } managed)
+        {
+            providerNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in managed)
+            {
+                if (!string.IsNullOrWhiteSpace(p.ProviderId) && !string.IsNullOrWhiteSpace(p.ProviderName))
+                {
+                    providerNames[p.ProviderId] = p.ProviderName;
+                }
+            }
+        }
+        return ModelDisplayFormatter.HumanizeText(text, Composer?.Models, providerNames);
+    }
 
     [RelayCommand]
     private void DismissError() => LastError = null;
@@ -339,7 +378,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Files = new FileTreeViewModel(workspace.Fs, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         ProjectData = new ProjectDataViewModel(_projects, workspace.ProjectData);
         Automation = new AutomationOffPeakViewModel(workspace.AutomationOffPeak);
-        Context = new ContextPanelViewModel(workspace.SessionContext, () => Session.SessionId, _dispatcher);
+        Context = new ContextPanelViewModel(workspace.SessionContext, () => Session.SessionId, _dispatcher,
+            () => Composer.Models);
         Plans = new PlansPanelViewModel(workspace.SessionContext, () => Session.SessionId);
         BackgroundTasks = new BackgroundTasksViewModel(workspace.SessionContext, () => Session.SessionId);
         Trust = new TrustViewModel(workspace.Trust, () => Session.SessionId,
@@ -473,6 +513,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Projects.ProjectSelected += OnProjectSelected;
         Composer.SendRequested += OnComposerSend;
         Composer.ModelSelected += OnComposerModelSelected;
+        Composer.ReasoningLevelChanged += OnComposerReasoningLevelChanged;
         Composer.ModeChanged += OnComposerModeChanged;
         Composer.CompletionRequested += OnComposerCompletionRequested;
         _coordinator.PromptShown += _onPromptShown;
@@ -815,6 +856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Context.PropertyChanged -= _onContextPropertyChanged;
         Composer.SendRequested -= OnComposerSend;
         Composer.ModelSelected -= OnComposerModelSelected;
+        Composer.ReasoningLevelChanged -= OnComposerReasoningLevelChanged;
         Composer.ModeChanged -= OnComposerModeChanged;
         Composer.CompletionRequested -= OnComposerCompletionRequested;
         _coordinator.PromptShown -= _onPromptShown;

@@ -630,9 +630,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnComposerModelSelected(ModelDescriptor model) => _ = SwitchModelAsync(model);
+    private void OnComposerModelSelected(ModelDescriptor model) => _ = SwitchModelAsync(model, Composer.SelectedReasoningLevel);
 
-    private async Task SwitchModelAsync(ModelDescriptor model)
+    private void OnComposerReasoningLevelChanged(ModelDescriptor model, string level) =>
+        _ = SwitchModelAsync(model, level, isReasoningOnly: true);
+
+    private async Task SwitchModelAsync(ModelDescriptor model, string? thoughtLevel = null, bool isReasoningOnly = false)
     {
         if (!Session.HasSession || Session.SessionId is not { Length: > 0 } sessionId)
         {
@@ -643,18 +646,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Composer.IsModelSwitching = true;
         try
         {
-            var selection = await _authModels.SelectAsync(model.ProviderId, model.ModelId, "session", sessionId);
+            var selection = await _authModels.SelectAsync(model.ProviderId, model.ModelId, "session", sessionId, thoughtLevel);
             Composer.ConfirmModelSelection();
-            StatusText = $"模型已切换：{model.DisplayName}";
+            var friendlyModel = ModelDisplayFormatter.Format(
+                string.IsNullOrEmpty(selection.ProviderId)
+                    ? $"{model.ProviderId}/{model.ModelId}"
+                    : $"{selection.ProviderId}/{selection.ModelId}",
+                Composer.Models);
+            StatusText = isReasoningOnly && !string.IsNullOrWhiteSpace(thoughtLevel)
+                ? $"思考深度已切换：{ComposerViewModel.FormatReasoningLevel(thoughtLevel)}（{friendlyModel}）"
+                : $"模型已切换：{friendlyModel}";
+            // Keep Session.Model as the raw "{providerId}/{modelId}" identity key so
+            // Composer.SetModels(models, Session.Model) can always match it back.
             Session.Model = string.IsNullOrEmpty(selection.ProviderId)
                 ? $"{model.ProviderId}/{model.ModelId}"
                 : $"{selection.ProviderId}/{selection.ModelId}";
         }
         catch (Exception ex)
         {
-            Composer.RevertModelSelection();
-            LastError = "切换模型失败：" + ex.Message;
-            StatusText = "切换模型失败：" + ex.Message;
+            if (isReasoningOnly) Composer.RevertReasoningLevel();
+            else Composer.RevertModelSelection();
+            var friendlyError = HumanizeErrorText(ex.Message);
+            LastError = "切换模型失败：" + friendlyError;
+            StatusText = "切换模型失败：" + friendlyError;
         }
         finally
         {

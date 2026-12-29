@@ -321,11 +321,20 @@ public sealed class ShellAndThemeGuiTests
         Assert.Equal(pluginsWidths, segPills.Select(b => b.Bounds.Width).ToArray());
         Assert.Equal(pluginsHeights, segPills.Select(b => b.Bounds.Height).ToArray());
 
-        await h.ViewModel.OpenSettingsAtCommand.ExecuteAsync("mcp");
+        // Skills editor now lives in Extensions Center (full CRUD, no Settings duplicate).
+        var skillButtons = pluginsView.GetVisualDescendants()
+            .OfType<Button>()
+            .Select(b => b.Content as string)
+            .Where(s => !string.IsNullOrEmpty(s))
+            .ToHashSet();
+        Assert.Contains("保存", skillButtons);
+        Assert.Contains("启用/停用", skillButtons);
+
+        // Settings no longer embeds a duplicate McpSectionView.
+        await h.ViewModel.OpenSettingsAtCommand.ExecuteAsync("instructions");
         GuiTestHarness.PumpUi();
         var settingsView = h.Window.GetVisualDescendants().OfType<SettingsView>().Single();
-        var settingsMcp = settingsView.GetVisualDescendants().OfType<McpSectionView>().Single();
-        Assert.True(settingsMcp.ShowTopToolbar);
+        Assert.Empty(settingsView.GetVisualDescendants().OfType<McpSectionView>());
     }
 
     [AvaloniaFact]

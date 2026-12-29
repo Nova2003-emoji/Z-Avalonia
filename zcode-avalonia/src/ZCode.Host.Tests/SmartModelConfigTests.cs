@@ -315,6 +315,56 @@ public sealed class SmartModelConfigTests : IDisposable
         Assert.True(afterRule["config"]!["properties"]!["inputFormat"]!["supportsPdf"]!.GetValue<bool>());
     }
 
+    [Fact]
+    public void ProviderConfigStore_and_ModelHandlers_attach_reasoningLevel_for_personal_models()
+    {
+        var path = Path.Combine(_tempDir, "zcode-builtin-reasoning.json");
+        File.WriteAllText(path, """
+        {
+          "schemaVersion": 1,
+          "config": {
+            "modelConfigRules": {
+              "modelRules": [
+                {
+                  "modelMatch": ".*deepseek-v4[.-]1-flash.*",
+                  "config": {
+                    "properties": { "contextWindow": 200000 },
+                    "optionSpecs": {
+                      "reasoningLevel": { "values": ["disabled", "low", "high", "max"] }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """, Encoding.UTF8);
+
+        var paths = new ZCodePaths(homeDir: _tempDir);
+        var creds = CredentialStore.Resolve(paths);
+        var store = new ProviderConfigStore(paths, creds, builtinCatalog: new BuiltinModelRuleCatalog(() => path));
+        var saved = store.SaveProvider(JsonDocument.Parse("""
+        {
+          "providerName": "MyGateway",
+          "baseUrl": "https://api.example.com/v1",
+          "apiType": "openai-chat-completions",
+          "models": [{ "modelId": "auto/deepseek-v4.1-flash", "enabled": true }]
+        }
+        """).RootElement.Clone());
+
+        Assert.Equal("max", store.ResolveDefaultReasoningLevel(saved.ProviderId, "auto/deepseek-v4.1-flash"));
+
+        var model = Assert.Single(saved.Models);
+        Assert.NotNull(model.ReasoningLevels);
+        Assert.Equal(["disabled", "low", "high", "max"], model.ReasoningLevels!);
+
+        var handlers = new ModelHandlers(null!, null!, store, null!);
+        var view = handlers.BuildModelView(agentModelSettings: null, requested: null, includeDisabled: false);
+        var eff = view["effectiveSelection"] as JsonObject;
+        Assert.NotNull(eff);
+        Assert.Equal("max", eff!["options"]?["reasoningLevel"]?.GetValue<string>());
+    }
+
     private sealed class StubHandler(string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

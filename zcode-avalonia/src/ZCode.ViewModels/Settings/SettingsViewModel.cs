@@ -364,8 +364,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ("notifications", 0, "通知与系统偏好", "通知 桌面 系统 偏好 编辑器 文件管理器 动态工作流 dwf 回复语言 notifications editor"),
         ("shortcuts", 0, "快捷键", "快捷键 ctrl 命令面板 侧栏 终端 键盘 shortcut keybinding"),
         ("instructions", 1, "指令与记忆", "用户指令 agents.md 规则 提示词 记忆 memory markdown 作用域 instructions"),
-        ("mcp", 1, "MCP 服务器", "mcp 服务器 json 工具 server"),
-        ("skills", 1, "Skills", "skills 技能 skill.md"),
         ("subagents", 1, "Subagents", "subagents 子代理 工具 模型覆盖"),
         ("projects", 2, "项目与回收站", "项目 回收站 恢复 删除 数据 清理 project trash recycle"),
         ("diagnostics", 2, "诊断与日志", "诊断 崩溃 日志 脱敏 快照 导出 diagnostics log crash"),
@@ -385,9 +383,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool ShowNavInstructions => IsNavKeyVisible("instructions");
 
-    public bool ShowNavMcp => IsNavKeyVisible("mcp");
+    public bool ShowNavMcp => false;
 
-    public bool ShowNavSkills => IsNavKeyVisible("skills");
+    public bool ShowNavSkills => false;
 
     public bool ShowNavSubagents => IsNavKeyVisible("subagents");
 
@@ -397,7 +395,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool ShowGroupBasics => ShowNavAppearance || ShowNavAccount || ShowNavProviders || ShowNavRemote || ShowNavNotifications || ShowNavShortcuts;
 
-    public bool ShowGroupAgent => ShowNavInstructions || ShowNavMcp || ShowNavSkills || ShowNavSubagents;
+    public bool ShowGroupAgent => ShowNavInstructions || ShowNavSubagents;
 
     public bool ShowGroupData => ShowNavProjects || ShowNavDiagnostics;
 
@@ -431,8 +429,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             "notifications" or "notification" or "preferences" or "system" => "notifications",
             "shortcuts" or "shortcut" or "keybindings" => "shortcuts",
             "instructions" or "agent" or "capabilities" or "memory" => "instructions",
-            "mcp" => "mcp",
-            "skills" or "skill" => "skills",
+            "mcp" or "skills" or "skill" => "instructions",
             "subagents" or "subagent" => "subagents",
             "plugins" or "plugin" => "plugins",
             "automation" or "offpeak" or "off-peak" => "automation",
@@ -657,10 +654,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             "IconBookOpen", new RelayCommand(() => Go("instructions")));
         yield return new SettingsTopicViewModel("记忆 (Memory)", "Agent 能力", "记忆 memory markdown 作用域",
             "IconBookOpen", new RelayCommand(() => Go("instructions")));
-        yield return new SettingsTopicViewModel("MCP 服务", "Agent 能力", "mcp 服务 json 工具",
-            "IconPlug", new RelayCommand(() => Go("mcp")));
-        yield return new SettingsTopicViewModel("Skills 技能", "Agent 能力", "skills 技能 skill.md",
-            "IconSparkles", new RelayCommand(() => Go("skills")));
         yield return new SettingsTopicViewModel("Subagents 子代理", "Agent 能力", "subagents 子代理 工具 模型覆盖",
             "IconCpu", new RelayCommand(() => Go("subagents")));
         yield return new SettingsTopicViewModel("插件 (Plugins)", "Agent 能力", "插件 plugins 市场 安装 配置",
@@ -706,7 +699,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Skills = new SkillsViewModel(features.Skills);
         Subagents = new SubagentsViewModel(features.Subagents);
         UsageDetail = new UsageDetailViewModel(features.Telemetry, _sessionId,
-            () => ActiveWorkspacePath?.Invoke());
+            () => ActiveWorkspacePath?.Invoke(), () => Models);
         Remote = new RemoteDevicesViewModel(features.Remote, _dispatcher);
         Plugins = new PluginsViewModel(features.Plugins, () => ActiveWorkspacePath?.Invoke(),
             features.ClientPlugins, decisionGate, _dispatcher);

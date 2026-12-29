@@ -13,7 +13,8 @@ public sealed record ProviderModelSummary(
     bool Enabled,
     long ContextWindow,
     bool SupportsVision = false,
-    bool MatchedSmartConfig = false);
+    bool MatchedSmartConfig = false,
+    string[]? ReasoningLevels = null);
 
 public sealed record FetchedRemoteModel(
     string ModelId,
@@ -70,6 +71,32 @@ public sealed class ProviderConfigStore
 
     public ResolvedModelSmartConfig ResolveModelConfig(string modelId, string? apiType = null) =>
         _builtinCatalog.Resolve(modelId, apiType);
+
+    /// <summary>
+    /// Resolve the effective default <c>reasoningLevel</c> for a provider/model pair from saved
+    /// <c>provider_config.json</c> rules or built-in <c>zcode-builtin.json</c> <c>optionSpecs</c>.
+    /// </summary>
+    public string ResolveDefaultReasoningLevel(string providerId, string modelId)
+    {
+        var (providers, _) = ListProviders();
+        var provider = providers.FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.Ordinal));
+        var levels = provider?.Models
+            .FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.Ordinal))
+            ?.ReasoningLevels;
+
+        if (levels is null || levels.Length == 0)
+        {
+            var smart = _builtinCatalog.Resolve(modelId, provider?.ApiType);
+            levels = ExtractReasoningLevels(smart.MergedConfig);
+        }
+
+        if (levels is { Length: > 0 })
+        {
+            return levels[^1];
+        }
+
+        return "max";
+    }
 
     public long Revision => Volatile.Read(ref _revision);
 
@@ -714,6 +741,7 @@ public sealed class ProviderConfigStore
             long cw = 0;
             bool supportsVision = false;
             string displayName = mid;
+            string[]? reasoningLevels = null;
             if (modelRules.TryGetValue((pid, mid), out var mr))
             {
                 mEnabled = TryGetBool(mr["enabled"])
@@ -722,12 +750,29 @@ public sealed class ProviderConfigStore
                 cw = TryGetLong(mr["config"]?["properties"]?["contextWindow"]) ?? 0;
                 supportsVision = TryGetBool(mr["config"]?["properties"]?["inputFormat"]?["supportsImage"]) ?? false;
                 displayName = TryGetString(mr["config"]?["displayName"]) ?? mid;
+                reasoningLevels = ExtractReasoningLevels(mr["config"] as JsonObject);
             }
             var smart = _builtinCatalog.Resolve(mid, apiType);
-            models.Add(new ProviderModelSummary(mid, displayName, mEnabled, cw, supportsVision, smart.Matched));
+            reasoningLevels ??= ExtractReasoningLevels(smart.MergedConfig);
+            models.Add(new ProviderModelSummary(mid, displayName, mEnabled, cw, supportsVision, smart.Matched, reasoningLevels));
         }
 
         return new ProviderSummaryRecord(pid, name, enabled, baseUrl, apiType, hasKey, models);
+    }
+
+    internal static string[]? ExtractReasoningLevels(JsonObject? cfg)
+    {
+        if (cfg?["optionSpecs"]?["reasoningLevel"]?["values"] is not JsonArray arr || arr.Count == 0)
+            return null;
+
+        var list = new List<string>(arr.Count);
+        foreach (var item in arr)
+        {
+            var s = TryGetString(item)?.Trim();
+            if (!string.IsNullOrEmpty(s))
+                list.Add(s);
+        }
+        return list.Count > 0 ? list.ToArray() : null;
     }
 
     private static bool? TryGetBool(JsonNode? node) =>

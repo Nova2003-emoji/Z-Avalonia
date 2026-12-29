@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
 
@@ -19,15 +20,17 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
     private readonly ISessionContextService? _context;
     private readonly Func<string?> _sessionId;
     private readonly IUiDispatcher _dispatcher;
+    private readonly Func<IReadOnlyList<ModelDescriptor>>? _modelCatalog;
     private readonly Action<SessionContextCompositionEvent>? _onCompositionChanged;
     private int _disposed;
 
     public ContextPanelViewModel(ISessionContextService? context, Func<string?> sessionId,
-        IUiDispatcher? dispatcher = null)
+        IUiDispatcher? dispatcher = null, Func<IReadOnlyList<ModelDescriptor>>? modelCatalog = null)
     {
         _context = context;
         _sessionId = sessionId ?? throw new ArgumentNullException(nameof(sessionId));
         _dispatcher = dispatcher ?? InlineUiDispatcher.Instance;
+        _modelCatalog = modelCatalog;
         if (_context is not null)
         {
             _onCompositionChanged = evt => _dispatcher.Post(() =>
@@ -220,7 +223,7 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
                         ?? (composition.FreeTokens is { } free ? UsedTokens + free : null);
         Phase = composition.Phase;
         ModelLabel = composition.Model is { } model
-            ? $"{model.ProviderId}/{model.ModelId}"
+            ? ModelDisplayFormatter.Format($"{model.ProviderId}/{model.ModelId}", _modelCatalog?.Invoke())
             : "—";
         Categories.Clear();
         foreach (var category in composition.Categories
