@@ -72,6 +72,7 @@ public partial class App : Application
                     Usage: _composition.Usage,
                     Remote: _composition.Remote,
                     Plugins: _composition.Plugins,
+                    OfficialMarketplaceCatalog: _composition.OfficialMarketplaceCatalog,
                     Memory: _composition.Memory,
                     Diagnostics: _composition.Diagnostics,
                     SystemEditors: _composition.SystemEditors,

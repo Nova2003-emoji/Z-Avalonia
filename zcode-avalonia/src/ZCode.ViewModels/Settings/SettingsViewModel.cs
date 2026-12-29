@@ -789,7 +789,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             () => ActiveWorkspacePath?.Invoke(), () => Models);
         Remote = new RemoteDevicesViewModel(features.Remote, _dispatcher);
         Plugins = new PluginsViewModel(features.Plugins, () => ActiveWorkspacePath?.Invoke(),
-            features.ClientPlugins, decisionGate, _dispatcher);
+            features.ClientPlugins, decisionGate, _dispatcher, features.OfficialMarketplaceCatalog, _utcNow);
         Memory = new MemoryViewModel(features.Memory, () => ActiveWorkspacePath?.Invoke());
         Diagnostics = new DiagnosticsViewModel(features.Diagnostics);
         SystemEditors = new SystemEditorsViewModel(features.SystemEditors);

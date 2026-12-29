@@ -29,8 +29,8 @@ public sealed class ClientPluginRegistry
             Category: "工作台监控",
             Description: "在顶栏实时显示整机 / ZCode 应用的 CPU、内存、存储、网络与温度胶囊；停用或卸载后自动停止采样并恢复原版极简顶栏。",
             HasConfiguration: false,
-            DefaultInstalled: true,
-            DefaultEnabled: true),
+            DefaultInstalled: false,
+            DefaultEnabled: false),
         new(
             Id: ClientPluginIds.ContextInsights,
             Name: "上下文洞察",
@@ -38,8 +38,8 @@ public sealed class ClientPluginRegistry
             Category: "统计与洞察",
             Description: "在左侧栏与命令面板提供 Token 用量、模型分布、会话成本与按日趋势洞察页；停用或卸载后隐藏入口恢复原版侧栏。",
             HasConfiguration: false,
-            DefaultInstalled: true,
-            DefaultEnabled: true),
+            DefaultInstalled: false,
+            DefaultEnabled: false),
         new(
             Id: ClientPluginIds.AutonomousDecision,
             Name: "自主模式决策门控",

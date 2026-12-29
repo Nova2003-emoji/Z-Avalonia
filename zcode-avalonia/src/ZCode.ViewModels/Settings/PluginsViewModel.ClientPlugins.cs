@@ -127,23 +127,47 @@ public sealed partial class PluginsViewModel
 
         SelectedPlugin = Plugins.FirstOrDefault(p => p.Id == selectedId) ?? Plugins.FirstOrDefault();
 
+        var installedCliById = _cliPlugins.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+
         Available.Clear();
+        var availableSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (_clientPlugins is not null)
         {
             foreach (var desc in _clientPlugins.Catalog)
             {
                 if (_clientPlugins.IsInstalled(desc.Id)) continue;
-                Available.Add(PluginStoreRowViewModel.FromClientPlugin(desc));
+                var row = PluginStoreRowViewModel.FromClientPlugin(desc, isInstalled: false, isEnabled: false);
+                Available.Add(row);
+                availableSeen.Add(row.Id);
             }
         }
 
         foreach (var cli in _cliAvailable)
         {
-            Available.Add(cli);
+            if (availableSeen.Add(cli.Id))
+            {
+                Available.Add(cli);
+            }
+        }
+
+        foreach (var cdn in _cdnOfficialEntries)
+        {
+            if (!installedCliById.ContainsKey(cdn.Id) && availableSeen.Add(cdn.Id))
+            {
+                Available.Add(cdn);
+            }
+        }
+
+        RestorableBuiltins.Clear();
+        foreach (var builtin in _cliRestorableBuiltins)
+        {
+            RestorableBuiltins.Add(builtin);
         }
 
         SelectedAvailable = Available.FirstOrDefault();
         RebuildPluginGroups();
+        RebuildUnifiedMarketplaceCatalog(installedCliById);
+        RefreshSelectedDetailLiveState();
         OnPropertyChanged(nameof(CountLabel));
     }
 

@@ -1,0 +1,129 @@
+{
+  "name": "z-avalonia-community",
+  "description": "Standards-compliant ZCode Avalonia plugin marketplace skeleton for distributing standalone Skills, MCP servers, Subagents, and Hooks.",
+  "owner": {
+    "name": "ZCode Avalonia Community",
+    "url": "https://example.org/z-avalonia-marketplace"
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "description": "Portable plugin catalog compatible with ZCode CLI and ZCode Avalonia (Skills, MCP, Subagents, Hooks, Commands).",
+    "pluginRoot": "./plugins",
+    "homepage": "https://example.org/z-avalonia-marketplace"
+  },
+  "plugins": [
+    {
+      "name": "example-skill-pack",
+      "displayName": "Example Skill Pack",
+      "description": "Template plugin demonstrating standalone SKILL.md distribution with slash commands.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "author": {
+        "name": "ZCode Avalonia Community"
+      },
+      "homepage": "https://example.org/z-avalonia-marketplace/plugins/example-skill-pack",
+      "tags": [
+        "skills",
+        "commands",
+        "template"
+      ],
+      "componentTypes": [
+        "skill",
+        "command"
+      ],
+      "source": "./plugins/example-skill-pack",
+      "listing": {
+        "displayName": "Example Skill Pack",
+        "displayNameI18n": {
+          "zh-CN": "示例技能包",
+          "en": "Example Skill Pack"
+        },
+        "descriptionI18n": {
+          "zh-CN": "演示独立 SKILL.md 与斜杠命令分发的标准插件模板。",
+          "en": "Template plugin demonstrating standalone SKILL.md distribution with slash commands."
+        },
+        "category": "productivity",
+        "publisherType": "community",
+        "tags": [
+          "skills",
+          "commands"
+        ]
+      }
+    },
+    {
+      "name": "example-mcp-bridge",
+      "displayName": "Example MCP Bridge",
+      "description": "Template plugin demonstrating stdio / HTTP MCP server packaging for ZCode Avalonia.",
+      "version": "0.1.0",
+      "category": "integrations",
+      "author": {
+        "name": "ZCode Avalonia Community"
+      },
+      "homepage": "https://example.org/z-avalonia-marketplace/plugins/example-mcp-bridge",
+      "tags": [
+        "mcp",
+        "tools",
+        "template"
+      ],
+      "componentTypes": [
+        "mcp"
+      ],
+      "source": "./plugins/example-mcp-bridge",
+      "listing": {
+        "displayName": "Example MCP Bridge",
+        "displayNameI18n": {
+          "zh-CN": "示例 MCP 桥接插件",
+          "en": "Example MCP Bridge"
+        },
+        "descriptionI18n": {
+          "zh-CN": "演示在 ZCode Avalonia 中分发标准 MCP 服务器的插件模板。",
+          "en": "Template plugin demonstrating stdio / HTTP MCP server packaging for ZCode Avalonia."
+        },
+        "category": "integrations",
+        "publisherType": "community",
+        "tags": [
+          "mcp",
+          "tools"
+        ]
+      }
+    },
+    {
+      "name": "example-subagent-hooks",
+      "displayName": "Example Subagent & Hooks",
+      "description": "Template plugin demonstrating custom Subagent definitions and workspace lifecycle Hooks.",
+      "version": "0.1.0",
+      "category": "automation",
+      "author": {
+        "name": "ZCode Avalonia Community"
+      },
+      "homepage": "https://example.org/z-avalonia-marketplace/plugins/example-subagent-hooks",
+      "tags": [
+        "subagents",
+        "hooks",
+        "automation"
+      ],
+      "componentTypes": [
+        "agent",
+        "hook"
+      ],
+      "source": "./plugins/example-subagent-hooks",
+      "listing": {
+        "displayName": "Example Subagent & Hooks",
+        "displayNameI18n": {
+          "zh-CN": "示例子代理与钩子包",
+          "en": "Example Subagent & Hooks"
+        },
+        "descriptionI18n": {
+          "zh-CN": "演示自定义 Subagent 与生命周期 Hooks 分发的插件模板。",
+          "en": "Template plugin demonstrating custom Subagent definitions and workspace lifecycle Hooks."
+        },
+        "category": "automation",
+        "publisherType": "community",
+        "tags": [
+          "subagents",
+          "hooks"
+        ]
+      }
+    }
+  ]
+}

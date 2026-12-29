@@ -179,6 +179,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     ActiveWorkspacePage = "chat";
                 }
             }
+
+            CommandPalette.SetStaticEntries(BuildStaticPaletteEntries());
         });
     }
 
