@@ -342,12 +342,18 @@ public sealed class Phase0TransportTests
 
         using var readerCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var frames = new List<TransportFrame>();
+        var rpcResponseSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         async Task ReadAsync()
         {
             await foreach (var frame in transport.ReadTypedFramesAsync(readerCts.Token))
             {
+                if (!frame.IsTyped)
+                {
+                    rpcResponseSeen.TrySetResult();
+                }
+
                 lock (frames)
                 {
                     frames.Add(frame);
@@ -383,10 +389,12 @@ public sealed class Phase0TransportTests
                     ["text"] = "hello",
                 }),
             });
-        // RPC response dispatched between the typed events: it must land in the same FIFO stream.
+        // RPC response dispatched between the typed events: SendAsync schedules onto the ThreadPool,
+        // so wait until the response actually lands in the FIFO stream before emitting the trailing exit.
         await transport.SendAsync(
             Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","id":42,"method":"host.ping","params":{"echo":"pong"}}"""),
             CancellationToken.None);
+        await rpcResponseSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
         eventBus.EmitPtyExit("pty-1", 0);
 
         await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
