@@ -19,13 +19,13 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     private readonly IAutomationOffPeakService? _service;
 
     [ObservableProperty]
-    private bool _isAvailable;
+    public partial bool IsAvailable { get; set; }
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isEditorOpen;
+    public partial bool IsEditorOpen { get; set; }
 
     public int AutomationCount => Automations.Count;
 
@@ -69,46 +69,46 @@ public sealed partial class AutomationOffPeakViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    private string _statusText = "自动化未加载";
+    public partial string StatusText { get; set; } = "自动化未加载";
 
     [ObservableProperty]
-    private string _offPeakSupportText = "Off-Peak：未连接 hostd";
+    public partial string OffPeakSupportText { get; set; } = "Off-Peak：未连接 hostd";
 
     [ObservableProperty]
-    private string _title = string.Empty;
+    public partial string Title { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _cronExpr = "0 9 * * *";
+    public partial string CronExpr { get; set; } = "0 9 * * *";
 
     [ObservableProperty]
-    private string _prompt = string.Empty;
+    public partial string Prompt { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _workspacePath = string.Empty;
+    public partial string WorkspacePath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _mode = string.Empty;
+    public partial string Mode { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _providerId = string.Empty;
+    public partial string ProviderId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _modelId = string.Empty;
+    public partial string ModelId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private AutomationRowViewModel? _selectedAutomation;
+    public partial AutomationRowViewModel? SelectedAutomation { get; set; }
 
     [ObservableProperty]
-    private OffPeakRowViewModel? _selectedOffPeak;
+    public partial OffPeakRowViewModel? SelectedOffPeak { get; set; }
 
     [ObservableProperty]
-    private string _offPeakTitle = string.Empty;
+    public partial string OffPeakTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _offPeakProviderId = string.Empty;
+    public partial string OffPeakProviderId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _offPeakModelId = string.Empty;
+    public partial string OffPeakModelId { get; set; } = string.Empty;
 
     public AutomationOffPeakViewModel(IAutomationOffPeakService? service = null)
     {
@@ -504,16 +504,16 @@ public sealed partial class AutomationRowViewModel : ObservableObject
     public bool Enabled => Automation.Enabled;
 
     [ObservableProperty]
-    private string _title;
+    public partial string Title { get; set; }
 
     [ObservableProperty]
-    private string _cronExpr;
+    public partial string CronExpr { get; set; }
 
     [ObservableProperty]
-    private string _prompt;
+    public partial string Prompt { get; set; }
 
     [ObservableProperty]
-    private string _workspacePath;
+    public partial string WorkspacePath { get; set; }
 
     public string SummaryText =>
         $"{Automation.Title} · {Automation.LifecycleStatus} · {Automation.CronExpr} · " +

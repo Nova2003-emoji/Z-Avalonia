@@ -30,22 +30,22 @@ public sealed partial class MemoryViewModel : ObservableObject
     public bool IsAvailable => _memory is not null;
 
     [ObservableProperty]
-    private string _scope = "global";
+    public partial string Scope { get; set; } = "global";
 
     [ObservableProperty]
-    private MemoryRowViewModel? _selectedMemory;
+    public partial MemoryRowViewModel? SelectedMemory { get; set; }
 
     [ObservableProperty]
-    private string _name = "notes";
+    public partial string Name { get; set; } = "notes";
 
     [ObservableProperty]
-    private string _content = string.Empty;
+    public partial string Content { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public string CountLabel => $"{Memories.Count} 条记忆";
 

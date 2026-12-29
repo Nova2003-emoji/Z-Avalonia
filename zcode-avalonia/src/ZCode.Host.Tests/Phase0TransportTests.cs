@@ -1,7 +1,12 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 using ZCode.Domain.Json;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
+using ZCode.Host.Agent;
+using ZCode.Host.Handlers;
 using ZCode.Host.Host;
 using ZCode.Rpc;
 
@@ -321,5 +326,343 @@ public sealed class Phase0TransportTests
             var closedEx = await Assert.ThrowsAsync<RpcException>(() => inFlight.WaitAsync(TimeSpan.FromSeconds(2)));
             Assert.Equal(DomainErrorCodes.TransportClosed, closedEx.DomainCode);
         }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════════════════════
+    // Batch 3: typed in-process hot-path channel (evt.pty.data / evt.pty.exit / evt.session.frame)
+    // ═══════════════════════════════════════════════════════════════════════════════════════════
+
+    [Fact]
+    public async Task InProcessHostTransport_ImplementsTypedFrameTransport_AndDeliversHotEventsInFifoOrder()
+    {
+        var eventBus = new HostEventBus("typed-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus);
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+        Assert.IsAssignableFrom<ITypedFrameTransport>(transport);
+
+        using var readerCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var frames = new List<TransportFrame>();
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task ReadAsync()
+        {
+            await foreach (var frame in transport.ReadTypedFramesAsync(readerCts.Token))
+            {
+                lock (frames)
+                {
+                    frames.Add(frame);
+                    if (frames.Count >= 6)
+                    {
+                        received.TrySetResult();
+                        return;
+                    }
+                }
+            }
+        }
+
+        var pump = ReadAsync();
+
+        eventBus.EmitPtyData("pty-1", 1, "a");
+        eventBus.EmitPtyData("pty-1", 2, "b");
+        eventBus.EmitPtyData("pty-1", 3, "c");
+        eventBus.EmitSessionFrame(
+            "conversation/s-1",
+            "sub-1",
+            4,
+            5,
+            "deltas",
+            new JsonObject
+            {
+                ["kind"] = "deltas",
+                ["wireVersion"] = 3,
+                ["deltas"] = new JsonArray(new JsonObject
+                {
+                    ["op"] = "row.delta",
+                    ["rowId"] = 7,
+                    ["partId"] = "p-1",
+                    ["text"] = "hello",
+                }),
+            });
+        // RPC response dispatched between the typed events: it must land in the same FIFO stream.
+        await transport.SendAsync(
+            Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","id":42,"method":"host.ping","params":{"echo":"pong"}}"""),
+            CancellationToken.None);
+        eventBus.EmitPtyExit("pty-1", 0);
+
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await pump;
+
+        TransportFrame[] got;
+        lock (frames)
+        {
+            got = [.. frames];
+        }
+
+        // Acquire timing: the RPC ping response is already queued, so everything up to it is ordered.
+        Assert.All(got.Take(3), f =>
+        {
+            Assert.True(f.IsTyped);
+            Assert.True(f.RawJson.IsEmpty);
+            Assert.NotNull(f.PtyData);
+        });
+        Assert.Equal([1L, 2L, 3L], got.Take(3).Select(f => f.PtyData!.Seq));
+        Assert.All(got.Take(3), f => Assert.Equal("pty-1", f.PtyData!.PtyId));
+        Assert.Equal(["a", "b", "c"], got.Take(3).Select(f => f.PtyData!.Data));
+
+        // session.frame preserves order relative to the (raw) RPC response.
+        var sessionIndex = Array.IndexOf(got, got.First(f => f.SessionFrame is not null));
+        var responseIndex = Array.IndexOf(got, got.First(f => !f.IsTyped));
+        var exitIndex = Array.IndexOf(got, got.First(f => f.PtyExit is not null));
+        Assert.True(sessionIndex >= 0, "session frame not delivered");
+        Assert.True(responseIndex >= 0, "rpc response not delivered");
+        Assert.True(exitIndex >= 0, "pty exit not delivered");
+        Assert.True(sessionIndex < responseIndex, "session frame must precede the later rpc response");
+        Assert.True(exitIndex > responseIndex, "pty exit must follow the rpc response it was emitted after");
+
+        var sessionFrame = got[sessionIndex];
+        Assert.True(sessionFrame.RawJson.IsEmpty);
+        Assert.Equal("typed-epoch", sessionFrame.SessionFrame!.Epoch);
+        Assert.Equal("conversation/s-1", sessionFrame.SessionFrame.Topic);
+        Assert.Equal("sub-1", sessionFrame.SessionFrame.SubscriptionId);
+        Assert.Equal(4, sessionFrame.SessionFrame.FromSeq);
+        Assert.Equal(5, sessionFrame.SessionFrame.ToSeq);
+        Assert.Equal("deltas", sessionFrame.SessionFrame.Payload.Kind);
+        Assert.Single(sessionFrame.SessionFrame.Payload.Deltas!);
+
+        var exitFrame = got[exitIndex];
+        Assert.True(exitFrame.RawJson.IsEmpty);
+        Assert.Equal("pty-1", exitFrame.PtyExit!.PtyId);
+        Assert.Equal(0, exitFrame.PtyExit.Code);
+
+        // seq is a single monotonic counter shared by typed and raw emissions.
+        var typedSeqs = got.Where(f => f.IsTyped).Select(f => f.Seq).ToArray();
+        Assert.Equal([1L, 2L, 3L, 4L, 5L], typedSeqs);
+    }
+
+    [Fact]
+    public async Task InProcessHostTransport_RawReadFramesAsync_AndEventBusSubscribe_StillYieldValidJsonForTypedEvents()
+    {
+        var eventBus = new HostEventBus("typed-raw-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus);
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+
+        var rawSubscriber = new List<string>();
+        using var sub = eventBus.Subscribe(bytes => rawSubscriber.Add(Encoding.UTF8.GetString(bytes)));
+
+        var seen = new List<string>();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        async Task ReadAsync()
+        {
+            await foreach (var frame in transport.ReadFramesAsync(cts.Token))
+            {
+                seen.Add(Encoding.UTF8.GetString(frame.Span));
+                if (seen.Count >= 3) return;
+            }
+        }
+
+        var pump = ReadAsync();
+
+        eventBus.EmitPtyData("pty-raw", 9, "chunk");
+        eventBus.EmitPtyExit("pty-raw", 3);
+        eventBus.EmitSessionFrame(
+            "conversation/s-raw",
+            null,
+            1,
+            1,
+            "snapshot",
+            new JsonObject
+            {
+                ["kind"] = "snapshot",
+                ["wireVersion"] = 3,
+                ["snapshot"] = new JsonObject { ["sessionId"] = "s-raw" },
+            });
+
+        await pump.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(3, seen.Count);
+        Assert.Equal(3, rawSubscriber.Count);
+
+        // Raw IHostTransport path: typed frames are materialized back into wire JSON with epoch/seq/deliveryKind intact.
+        using (var dataDoc = JsonDocument.Parse(seen[0]))
+        {
+            var root = dataDoc.RootElement;
+            Assert.Equal("2.0", root.GetProperty("jsonrpc").GetString());
+            Assert.Equal("evt.pty.data", root.GetProperty("method").GetString());
+            var p = root.GetProperty("params");
+            Assert.Equal(1, p.GetProperty("v").GetInt32());
+            Assert.Equal("typed-raw-epoch", p.GetProperty("epoch").GetString());
+            Assert.Equal(1, p.GetProperty("seq").GetInt64());
+            Assert.Equal("pty-raw", p.GetProperty("ptyId").GetString());
+            Assert.Equal(9, p.GetProperty("chunkSeq").GetInt64());
+            Assert.Equal("chunk", p.GetProperty("data").GetString());
+        }
+
+        using (var exitDoc = JsonDocument.Parse(seen[1]))
+        {
+            var p = exitDoc.RootElement.GetProperty("params");
+            Assert.Equal("evt.pty.exit", exitDoc.RootElement.GetProperty("method").GetString());
+            Assert.Equal("typed-raw-epoch", p.GetProperty("epoch").GetString());
+            Assert.Equal(2, p.GetProperty("seq").GetInt64());
+            Assert.Equal("pty-raw", p.GetProperty("ptyId").GetString());
+            Assert.Equal(3, p.GetProperty("code").GetInt32());
+        }
+
+        using (var frameDoc = JsonDocument.Parse(seen[2]))
+        {
+            Assert.Equal("evt.session.frame", frameDoc.RootElement.GetProperty("method").GetString());
+            var p = frameDoc.RootElement.GetProperty("params");
+            Assert.Equal("typed-raw-epoch", p.GetProperty("epoch").GetString());
+            Assert.Equal(3, p.GetProperty("seq").GetInt64());
+            Assert.Equal("conversation/s-raw", p.GetProperty("topic").GetString());
+            Assert.Equal(1, p.GetProperty("toSeq").GetInt64());
+            Assert.Equal("snapshot", p.GetProperty("deliveryKind").GetString());
+            Assert.Equal("snapshot", p.GetProperty("payload").GetProperty("kind").GetString());
+            Assert.Equal("s-raw", p.GetProperty("payload").GetProperty("snapshot").GetProperty("sessionId").GetString());
+        }
+
+        // HostEventBus.Subscribe(Action<byte[]>) received the same wire JSON (typed frames are
+        // materialized lazily per reader, so epoch/v/seq/payload equality is what matters).
+        using (var seenData = JsonDocument.Parse(seen[0]))
+        using (var rawData = JsonDocument.Parse(rawSubscriber[0]))
+        {
+            Assert.Equal(
+                seenData.RootElement.GetProperty("method").GetString(),
+                rawData.RootElement.GetProperty("method").GetString());
+            Assert.Equal(
+                seenData.RootElement.GetProperty("params").GetProperty("data").GetString(),
+                rawData.RootElement.GetProperty("params").GetProperty("data").GetString());
+        }
+
+        using (var dataDoc = JsonDocument.Parse(rawSubscriber[0]))
+        {
+            var p = dataDoc.RootElement.GetProperty("params");
+            Assert.Equal("typed-raw-epoch", p.GetProperty("epoch").GetString());
+            Assert.Equal(1, p.GetProperty("seq").GetInt64());
+        }
+    }
+
+    [Fact]
+    public async Task V4TransportTranslator_SessionFrame_TypedAndRawWirePayloadsCarryIdenticalDeltas()
+    {
+        var eventBus = new HostEventBus("translator-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus);
+        // The translator only needs the supervisor/notification sink for unrelated paths; this test
+        // exercises the frame translation that feeds EmitSessionFrame.
+        var supervisor = new AgentSupervisor(
+            new ThrowingAgentFactory(), eventBus, new AgentSupervisorOptions { EnableReaper = false });
+        await using var supervisorLifetime = supervisor;
+        var translator = new V4ProtocolTranslator(supervisor, eventBus, new NotificationHandlers(eventBus));
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+
+        var typed = new List<SessionFrameParams>();
+        var raw = new List<JsonElement>();
+        var got = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var typedSub = eventBus.SubscribeUnified(frame =>
+        {
+            if (frame.SessionFrame is not { } f) return;
+            lock (typed) typed.Add(f);
+            got.TrySetResult();
+        });
+        using var rawSub = eventBus.Subscribe(bytes =>
+        {
+            using var doc = JsonDocument.Parse(bytes);
+            if (doc.RootElement.GetProperty("method").GetString() != DomainProtocol.Events.SessionFrame) return;
+            lock (raw) raw.Add(doc.RootElement.GetProperty("params").Clone());
+        });
+
+        var frame = new JsonObject
+        {
+            ["topic"] = "conversation/s-v4",
+            ["subscriptionId"] = "sub-v4",
+            ["fromSeq"] = null,
+            ["toSeq"] = null,
+            ["payload"] = new JsonObject
+            {
+                ["kind"] = "deltas",
+                ["wireVersion"] = 3,
+                ["deltas"] = new JsonArray(new JsonObject
+                {
+                    ["op"] = "row.delta",
+                    ["rowId"] = 5,
+                    ["partId"] = "p-5",
+                    ["text"] = "streamed",
+                }),
+            },
+        };
+        translator.HandleNotification(null!, new AgentNotification("v4/conversation/frame", frame));
+
+        await got.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(typed);
+        Assert.Single(raw);
+
+        var typedFrame = typed[0];
+        Assert.NotNull(typedFrame.Payload.Deltas);
+        var typedDelta = Assert.Single(typedFrame.Payload.Deltas!);
+
+        var rawConfig = new JsonDocumentOptions { AllowDuplicateProperties = true };
+        using var rawDoc = JsonDocument.Parse(raw[0].GetRawText(), rawConfig);
+        var rawDelta = rawDoc.RootElement.GetProperty("payload").GetProperty("deltas")[0];
+        Assert.Equal("row.delta", typedDelta.Op);
+        Assert.Equal(5, typedDelta.RowId);
+        Assert.Equal(5, rawDelta.GetProperty("rowId").GetInt64());
+        Assert.Equal("streamed", rawDelta.GetProperty("text").GetString());
+        Assert.Equal(rawDoc.RootElement.GetProperty("epoch").GetString(), typedFrame.Epoch);
+        Assert.Equal(rawDoc.RootElement.GetProperty("seq").GetInt64(), typedFrame.Seq);
+    }
+
+    [Fact]
+    public async Task RpcClient_TypedTransport_WithRawObservers_DeliversExactlyOnce_AndNotifiesBeforeTypedHandler()
+    {
+        var eventBus = new HostEventBus("once-epoch");
+        var dispatcher = new InProcessHostDispatcher(eventBus);
+        await using var transport = new InProcessHostTransport(dispatcher, eventBus);
+        await using var rpc = new RpcClient(transport);
+
+        var order = new List<string>();
+        var typedDataCount = 0;
+        var typedExitCount = 0;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        rpc.Notification += (method, _) =>
+        {
+            lock (order) order.Add($"notification:{method}");
+        };
+        using var rawSub = rpc.On(DomainProtocol.Events.PtyData, _ =>
+        {
+            lock (order) order.Add("raw:evt.pty.data");
+        });
+        using var dataSub = rpc.OnPtyData(_ =>
+        {
+            Interlocked.Increment(ref typedDataCount);
+            lock (order) order.Add("typed:evt.pty.data");
+        });
+        using var exitSub = rpc.OnPtyExit(_ =>
+        {
+            Interlocked.Increment(ref typedExitCount);
+            lock (order) order.Add("typed:evt.pty.exit");
+            done.TrySetResult();
+        });
+
+        await rpc.StartAsync();
+        eventBus.EmitPtyData("pty-once", 1, "hello");
+        eventBus.EmitPtyExit("pty-once", 0);
+
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1, Volatile.Read(ref typedDataCount));
+        Assert.Equal(1, Volatile.Read(ref typedExitCount));
+        lock (order)
+        {
+            Assert.Equal(
+                ["notification:evt.pty.data", "raw:evt.pty.data", "typed:evt.pty.data", "notification:evt.pty.exit", "typed:evt.pty.exit"],
+                order);
+        }
+    }
+
+    private sealed class ThrowingAgentFactory : IAgentFactory
+    {
+        public Task<IAgentClient> SpawnAsync(string workspacePath, CancellationToken ct = default) =>
+            throw new InvalidOperationException("no agent expected");
     }
 }

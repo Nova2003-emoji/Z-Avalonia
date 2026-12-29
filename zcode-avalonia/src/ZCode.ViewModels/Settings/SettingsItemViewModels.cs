@@ -70,16 +70,16 @@ public sealed partial class ProviderRowViewModel : ObservableObject
     public string ProviderId { get; }
 
     [ObservableProperty]
-    private string _providerName;
+    public partial string ProviderName { get; set; }
 
     [ObservableProperty]
-    private bool _enabled;
+    public partial bool Enabled { get; set; }
 
     [ObservableProperty]
-    private string _baseUrl;
+    public partial string BaseUrl { get; set; }
 
     [ObservableProperty]
-    private bool _hasApiKey;
+    public partial bool HasApiKey { get; set; }
 
     public string ApiType { get; private set; }
 

@@ -680,19 +680,7 @@ public sealed class V4ProtocolTranslator
         string? deliveryKind,
         JsonNode? payload)
     {
-        _events.Emit(DomainProtocol.Events.SessionFrame, w =>
-        {
-            w.WriteString("topic", topic);
-            if (subscriptionId is not null) w.WriteString("subscriptionId", subscriptionId);
-            else w.WriteNull("subscriptionId");
-            w.WriteNumber("fromSeq", fromSeq);
-            w.WriteNumber("toSeq", toSeq);
-            if (deliveryKind is not null) w.WriteString("deliveryKind", deliveryKind);
-            else w.WriteNull("deliveryKind");
-            w.WritePropertyName("payload");
-            if (payload is not null) payload.WriteTo(w);
-            else w.WriteNullValue();
-        });
+        _events.EmitSessionFrame(topic, subscriptionId, fromSeq, toSeq, deliveryKind, payload);
     }
 
     // --- Exact Transcript Row Normalization (session.rs:1308-1443) ---

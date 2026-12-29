@@ -33,16 +33,16 @@ public sealed partial class PlansPanelViewModel : ObservableObject
     public ObservableCollection<PlanProposalViewModel> Proposals { get; } = [];
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isAvailable;
+    public partial bool IsAvailable { get; set; }
 
     [ObservableProperty]
-    private string _statusText = "计划未加载";
+    public partial string StatusText { get; set; } = "计划未加载";
 
     [ObservableProperty]
-    private string _summaryLabel = "计划 —";
+    public partial string SummaryLabel { get; set; } = "计划 —";
 
     public bool HasPlan => Items.Count > 0;
 

@@ -38,10 +38,10 @@ public sealed partial class McpViewModel : ObservableObject
     public string ScopePillLabel => IsProjectScope ? "项目作用域" : "本机 · 用户";
 
     [ObservableProperty]
-    private string _searchQuery = string.Empty;
+    public partial string SearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isEditorOpen;
+    public partial bool IsEditorOpen { get; set; }
 
     partial void OnSearchQueryChanged(string value) => RebuildFilteredServers();
 
@@ -78,22 +78,22 @@ public sealed partial class McpViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    private McpServerRowViewModel? _selectedServer;
+    public partial McpServerRowViewModel? SelectedServer { get; set; }
 
     [ObservableProperty]
-    private string _name = string.Empty;
+    public partial string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _configJson = "{\n  \"command\": \"npx\",\n  \"args\": []\n}";
+    public partial string ConfigJson { get; set; } = "{\n \"command\": \"npx\",\n \"args\": []\n}";
 
     [ObservableProperty]
-    private bool _isProjectScope;
+    public partial bool IsProjectScope { get; set; }
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [RelayCommand]
     public async Task LoadAsync(CancellationToken ct = default)
@@ -270,7 +270,7 @@ public sealed partial class McpServerRowViewModel : ObservableObject
     public string Name { get; }
 
     [ObservableProperty]
-    private bool _enabled;
+    public partial bool Enabled { get; set; }
 
     public string Scope { get; }
 

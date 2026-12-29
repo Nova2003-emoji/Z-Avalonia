@@ -26,22 +26,22 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
     public bool IsAvailable => _diagnostics is not null;
 
     [ObservableProperty]
-    private CrashRowViewModel? _selectedCrash;
+    public partial CrashRowViewModel? SelectedCrash { get; set; }
 
     [ObservableProperty]
-    private string _directory = string.Empty;
+    public partial string Directory { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _reportText = "选择一个崩溃报告查看内容。";
+    public partial string ReportText { get; set; } = "选择一个崩溃报告查看内容。";
 
     [ObservableProperty]
-    private string _exportPath = string.Empty;
+    public partial string ExportPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public string CountLabel => $"{Crashes.Count} 个崩溃报告";
 

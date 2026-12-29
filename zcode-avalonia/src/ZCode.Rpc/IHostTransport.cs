@@ -1,3 +1,6 @@
+using ZCode.Domain.Models;
+using ZCode.Domain.Rpc;
+
 namespace ZCode.Rpc;
 
 /// <summary>
@@ -30,6 +33,31 @@ public interface IHostTransport : IAsyncDisposable
 public interface IRequestCancellableTransport : IHostTransport
 {
     ValueTask SendRequestAsync(string requestId, ReadOnlyMemory<byte> frame, CancellationToken requestCt);
+}
+
+/// <summary>
+/// Either a raw UTF-8 JSON-RPC frame or a typed in-process hot-path event carried in the same
+/// FIFO stream so hot events avoid JSON round-trips without reordering relative to RPC responses.
+/// </summary>
+public readonly record struct TransportFrame(
+    ReadOnlyMemory<byte> RawJson,
+    PtyOutput? PtyData = null,
+    PtyExit? PtyExit = null,
+    SessionFrameParams? SessionFrame = null,
+    string? Epoch = null,
+    long Seq = 0,
+    string? DeliveryKind = null)
+{
+    public bool IsTyped => PtyData is not null || PtyExit is not null || SessionFrame is not null;
+}
+
+/// <summary>
+/// Optional transport capability for zero-JSON in-process hot-path event delivery alongside
+/// raw JSON-RPC frames in strict FIFO order.
+/// </summary>
+public interface ITypedFrameTransport : IHostTransport
+{
+    IAsyncEnumerable<TransportFrame> ReadTypedFramesAsync(CancellationToken ct);
 }
 
 public enum TransportLogLevel

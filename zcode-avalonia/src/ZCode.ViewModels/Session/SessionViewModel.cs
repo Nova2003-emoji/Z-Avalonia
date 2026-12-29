@@ -69,10 +69,10 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     private bool _collectPerfSamples;
 
     [ObservableProperty]
-    private string? _sessionId;
+    public partial string? SessionId { get; set; }
 
     [ObservableProperty]
-    private string _title = string.Empty;
+    public partial string Title { get; set; } = string.Empty;
 
     /// <summary>Human-facing session title; hides empty or <c>sess_…</c> placeholder IDs.</summary>
     public string DisplayTitle =>
@@ -82,25 +82,25 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
 
     [ObservableProperty]
-    private string _workspacePath = string.Empty;
+    public partial string WorkspacePath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _model = string.Empty;
+    public partial string Model { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _mode = string.Empty;
+    public partial string Mode { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isStreaming;
+    public partial bool IsStreaming { get; set; }
 
     [ObservableProperty]
-    private bool _isLoading;
+    public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    private bool _isLoadingOlder;
+    public partial bool IsLoadingOlder { get; set; }
 
     [ObservableProperty]
-    private int _droppedLiveDeltas;
+    public partial int DroppedLiveDeltas { get; set; }
 
     /// <summary>M7.2 card timeline rendered by the shell's virtualized transcript view.</summary>
     public TranscriptCardsViewModel Cards { get; } = new();

@@ -28,37 +28,37 @@ public sealed partial class SubagentsViewModel : ObservableObject
     public bool IsAvailable => _subagents is not null;
 
     [ObservableProperty]
-    private SubagentRowViewModel? _selectedAgent;
+    public partial SubagentRowViewModel? SelectedAgent { get; set; }
 
     [ObservableProperty]
-    private string _name = string.Empty;
+    public partial string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _description = string.Empty;
+    public partial string Description { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _systemPrompt = string.Empty;
+    public partial string SystemPrompt { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toolsText = "Read, Grep";
+    public partial string ToolsText { get; set; } = "Read, Grep";
 
     [ObservableProperty]
-    private bool _isProjectScope;
+    public partial bool IsProjectScope { get; set; }
 
     [ObservableProperty]
-    private string _builtInAgentName = "general-purpose";
+    public partial string BuiltInAgentName { get; set; } = "general-purpose";
 
     [ObservableProperty]
-    private string _builtInProviderId = string.Empty;
+    public partial string BuiltInProviderId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _builtInModelId = string.Empty;
+    public partial string BuiltInModelId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public bool IsSelectedEditable => SelectedAgent is { ReadOnly: false, Scope: not "built-in" and not "plugin" };
 
@@ -267,7 +267,7 @@ public sealed partial class SubagentRowViewModel : ObservableObject
     public string Source { get; }
 
     [ObservableProperty]
-    private bool _enabled;
+    public partial bool Enabled { get; set; }
 
     public bool ReadOnly { get; }
 

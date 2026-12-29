@@ -18,43 +18,43 @@ public sealed partial class GitPanelViewModel : ObservableObject
     private readonly Func<string?> _workspace;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isRepository;
+    public partial bool IsRepository { get; set; }
 
     [ObservableProperty]
-    private string _branchLabel = "—";
+    public partial string BranchLabel { get; set; } = "—";
 
     [ObservableProperty]
-    private string _statusLabel = "尚未读取";
+    public partial string StatusLabel { get; set; } = "尚未读取";
 
     [ObservableProperty]
-    private string? _error;
+    public partial string? Error { get; set; }
 
     [ObservableProperty]
-    private GitFileViewModel? _selectedFile;
+    public partial GitFileViewModel? SelectedFile { get; set; }
 
     [ObservableProperty]
-    private string _diffText = string.Empty;
+    public partial string DiffText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _diffLabel = "选择文件查看 diff";
+    public partial string DiffLabel { get; set; } = "选择文件查看 diff";
 
     [ObservableProperty]
-    private string _commitMessage = string.Empty;
+    public partial string CommitMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _newWorktreeRef = "HEAD";
+    public partial string NewWorktreeRef { get; set; } = "HEAD";
 
     [ObservableProperty]
-    private string _worktreeStatus = "—";
+    public partial string WorktreeStatus { get; set; } = "—";
 
     [ObservableProperty]
-    private string _worktreeCountLabel = "—";
+    public partial string WorktreeCountLabel { get; set; } = "—";
 
     [ObservableProperty]
-    private WorktreeViewModel? _selectedWorktree;
+    public partial WorktreeViewModel? SelectedWorktree { get; set; }
 
     public GitPanelViewModel(IGitService? git, IWorktreeService? worktrees, Func<string?> workspace,
         IUiDispatcher? dispatcher = null)

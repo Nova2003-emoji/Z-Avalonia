@@ -42,32 +42,32 @@ public sealed partial class ComposerViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    private string _text = string.Empty;
+    public partial string Text { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isComposing;
+    public partial bool IsComposing { get; set; }
 
     [ObservableProperty]
-    private bool _isEnabled = true;
+    public partial bool IsEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private string _placeholder = "输入消息，/ 命令，@ 引用文件（Enter 发送 · Shift+Enter 换行）";
+    public partial string Placeholder { get; set; } = "输入消息，/ 命令，@ 引用文件（Enter 发送 · Shift+Enter 换行）";
 
     [ObservableProperty]
-    private ModelDescriptor? _selectedModel;
+    public partial ModelDescriptor? SelectedModel { get; set; }
 
     [ObservableProperty]
-    private string _mode = "build";
+    public partial string Mode { get; set; } = "build";
 
     [ObservableProperty]
-    private bool _isModelSwitching;
+    public partial bool IsModelSwitching { get; set; }
 
     public ObservableCollection<ModelDescriptor> Models { get; } = [];
 
     public ObservableCollection<ModelDescriptor> FilteredModels { get; } = [];
 
     [ObservableProperty]
-    private string _modelSearchQuery = string.Empty;
+    public partial string ModelSearchQuery { get; set; } = string.Empty;
 
     public bool HasModelSearchQuery => !string.IsNullOrWhiteSpace(ModelSearchQuery);
 
@@ -119,32 +119,32 @@ public sealed partial class ComposerViewModel : ObservableObject
     public ObservableCollection<ComposerCandidateViewModel> Candidates { get; } = [];
 
     [ObservableProperty]
-    private bool _isCandidateListOpen;
+    public partial bool IsCandidateListOpen { get; set; }
 
     [ObservableProperty]
-    private string _candidateTitle = string.Empty;
+    public partial string CandidateTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private ComposerCandidateViewModel? _selectedCandidate;
+    public partial ComposerCandidateViewModel? SelectedCandidate { get; set; }
 
     /// <summary>Top input-prediction suggestion (M6.4), shown inline above the composer.</summary>
     [ObservableProperty]
-    private string _predictionText = string.Empty;
+    public partial string PredictionText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _predictionStatus = string.Empty;
+    public partial string PredictionStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _predictionDecision = string.Empty;
+    public partial string PredictionDecision { get; set; } = string.Empty;
 
     public bool HasPrediction => !string.IsNullOrWhiteSpace(PredictionText);
 
     /// <summary>M7.2: the compact `/goal` banner is folded into the composer's top strip.</summary>
     [ObservableProperty]
-    private bool _isGoalEditorOpen;
+    public partial bool IsGoalEditorOpen { get; set; }
 
     [ObservableProperty]
-    private bool _isModeMenuOpen;
+    public partial bool IsModeMenuOpen { get; set; }
 
     /// <summary>Raised on every text change that leaves a `/`/`@` token at the caret end.</summary>
     public event Action<ComposerCompletionRequest>? CompletionRequested;
@@ -580,7 +580,7 @@ public sealed partial class ComposerCandidateViewModel : ObservableObject
         : Description;
 
     [ObservableProperty]
-    private bool _isSelected;
+    public partial bool IsSelected { get; set; }
 }
 
 /// <summary>What the shell should query after the composer sees a `/`/`@` token.</summary>

@@ -9,31 +9,31 @@ namespace ZCode.ViewModels.Session;
 public sealed partial class ToolDetailViewModel : ObservableObject
 {
     [ObservableProperty]
-    private bool _hasDetail;
+    public partial bool HasDetail { get; set; }
 
     [ObservableProperty]
-    private string _toolName = string.Empty;
+    public partial string ToolName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toolIcon = "◈";
+    public partial string ToolIcon { get; set; } = "◈";
 
     [ObservableProperty]
-    private bool _hasError;
+    public partial bool HasError { get; set; }
 
     [ObservableProperty]
-    private string _summary = string.Empty;
+    public partial string Summary { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _arguments = string.Empty;
+    public partial string Arguments { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _output = string.Empty;
+    public partial string Output { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _diffText = string.Empty;
+    public partial string DiffText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _durationText = string.Empty;
+    public partial string DurationText { get; set; } = string.Empty;
 
     public string StatusLabel => HasError ? "失败" : "成功";
 

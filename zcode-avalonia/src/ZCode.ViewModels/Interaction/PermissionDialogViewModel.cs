@@ -44,7 +44,7 @@ public sealed partial class PermissionDialogViewModel : ObservableObject
     public string RequestId => Request.Id;
 
     [ObservableProperty]
-    private PermissionOption? _selectedOption;
+    public partial PermissionOption? SelectedOption { get; set; }
 
     /// <summary>Set when a choice is made; null means the dialog was dismissed.</summary>
     public InteractionDecision? Decision { get; private set; }

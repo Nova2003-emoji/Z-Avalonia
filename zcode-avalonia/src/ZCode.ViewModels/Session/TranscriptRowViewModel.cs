@@ -15,7 +15,7 @@ public sealed partial class TranscriptRowViewModel : ObservableObject
     public TranscriptRowViewModel(TranscriptRow row, string? turnRateSummary = null)
     {
         Row = row ?? throw new ArgumentNullException(nameof(row));
-        _turnRateSummary = turnRateSummary;
+        TurnRateSummary = turnRateSummary;
     }
 
     public TranscriptRow Row { get; }
@@ -36,7 +36,7 @@ public sealed partial class TranscriptRowViewModel : ObservableObject
 
     /// <summary>Optional one-line rate/cost summary shown below an assistant answer.</summary>
     [ObservableProperty]
-    private string? _turnRateSummary;
+    public partial string? TurnRateSummary { get; set; }
 
     public bool HasTurnRateSummary => !string.IsNullOrWhiteSpace(TurnRateSummary);
 

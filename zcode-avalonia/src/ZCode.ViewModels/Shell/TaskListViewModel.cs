@@ -50,19 +50,19 @@ public sealed partial class TaskListViewModel : ObservableObject
     private string? _activeTaskId;
 
     [ObservableProperty]
-    private TaskItemViewModel? _selectedTask;
+    public partial TaskItemViewModel? SelectedTask { get; set; }
 
     [ObservableProperty]
-    private string _searchQuery = string.Empty;
+    public partial string SearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isLoading;
+    public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    private bool _hasMore;
+    public partial bool HasMore { get; set; }
 
     [ObservableProperty]
-    private string? _error;
+    public partial string? Error { get; set; }
 
     public int PageSize { get; init; } = 50;
 
@@ -371,7 +371,7 @@ public sealed partial class TaskItemViewModel : ObservableObject
     public TaskItemViewModel(TaskItem model) => Model = model;
 
     [ObservableProperty]
-    private TaskItem _model;
+    public partial TaskItem Model { get; set; }
 
     public string TaskId => Model.TaskId;
 

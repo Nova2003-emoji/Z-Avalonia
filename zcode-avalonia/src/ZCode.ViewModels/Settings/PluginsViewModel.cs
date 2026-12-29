@@ -56,16 +56,16 @@ public sealed partial class PluginsViewModel : ObservableObject
     public bool IsAvailable => _plugins is not null;
 
     [ObservableProperty]
-    private string _searchQuery = string.Empty;
+    public partial string SearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _activeSubTab = "plugins";
+    public partial string ActiveSubTab { get; set; } = "plugins";
 
     [ObservableProperty]
-    private bool _isMarketplaceOpen;
+    public partial bool IsMarketplaceOpen { get; set; }
 
     [ObservableProperty]
-    private bool _isAddSourceOpen;
+    public partial bool IsAddSourceOpen { get; set; }
 
     public bool IsPluginsSubTab => ActiveSubTab == "plugins";
 
@@ -213,37 +213,37 @@ public sealed partial class PluginsViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    private PluginRowViewModel? _selectedPlugin;
+    public partial PluginRowViewModel? SelectedPlugin { get; set; }
 
     [ObservableProperty]
-    private PluginStoreRowViewModel? _selectedAvailable;
+    public partial PluginStoreRowViewModel? SelectedAvailable { get; set; }
 
     [ObservableProperty]
-    private MarketplaceRowViewModel? _selectedMarketplace;
+    public partial MarketplaceRowViewModel? SelectedMarketplace { get; set; }
 
     [ObservableProperty]
-    private string _marketplaceSource = string.Empty;
+    public partial string MarketplaceSource { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _installMarketplace = string.Empty;
+    public partial string InstallMarketplace { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _installPluginName = string.Empty;
+    public partial string InstallPluginName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _configJson = "{\n  \n}";
+    public partial string ConfigJson { get; set; } = "{\n \n}";
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _capabilityText = "插件能力未读取";
+    public partial string CapabilityText { get; set; } = "插件能力未读取";
 
     [ObservableProperty]
-    private string _detailsText = "选择插件查看详情";
+    public partial string DetailsText { get; set; } = "选择插件查看详情";
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public string CountLabel => $"{Plugins.Count} 个已安装 · {Available.Count} 个可安装";
 
@@ -645,7 +645,7 @@ public sealed partial class PluginRowViewModel : ObservableObject
     public string Version { get; }
 
     [ObservableProperty]
-    private bool _enabled;
+    public partial bool Enabled { get; set; }
 
     public string Source { get; }
 

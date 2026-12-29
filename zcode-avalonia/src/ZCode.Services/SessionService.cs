@@ -113,7 +113,7 @@ public sealed class RpcSessionService : ISessionService, IDisposable
     {
         _rpc = rpc ?? throw new ArgumentNullException(nameof(rpc));
         _log = logger ?? NullRpcLogger.Instance;
-        _frameSubscription = _rpc.On(DomainProtocol.Events.SessionFrame, OnFrame);
+        _frameSubscription = _rpc.OnSessionFrame(OnFrame);
         _titleSubscription = _rpc.On(DomainProtocol.Events.SessionTitle, OnTitle);
         _indexSubscription = _rpc.On(DomainProtocol.Events.SessionIndex, OnIndex);
     }
@@ -416,21 +416,10 @@ public sealed class RpcSessionService : ISessionService, IDisposable
         }
     }
 
-    private void OnFrame(JsonElement? parameters)
+    // Typed hot path: in-process frames arrive decoded (no JSON per frame); non-typed transports
+    // are decoded by RpcClient's typed dispatch before reaching us.
+    private void OnFrame(SessionFrameParams frame)
     {
-        if (parameters is not { } json) return;
-
-        SessionFrameParams? frame;
-        try
-        {
-            frame = JsonSerializer.Deserialize(json, ZCodeJson.Info<SessionFrameParams>());
-        }
-        catch (JsonException ex)
-        {
-            _log.Log(RpcLogLevel.Warning, "malformed session frame ignored: " + ex.Message);
-            return;
-        }
-
         if (frame is null) return;
         var sessionId = ExtractSessionId(frame.Topic);
         if (string.IsNullOrEmpty(sessionId)) return;

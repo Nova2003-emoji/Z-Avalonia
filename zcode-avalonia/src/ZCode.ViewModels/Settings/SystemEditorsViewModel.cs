@@ -24,19 +24,19 @@ public sealed partial class SystemEditorsViewModel : ObservableObject
     public bool IsAvailable => _system is not null;
 
     [ObservableProperty]
-    private EditorRowViewModel? _selectedEditor;
+    public partial EditorRowViewModel? SelectedEditor { get; set; }
 
     [ObservableProperty]
-    private string _platform = string.Empty;
+    public partial string Platform { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _targetPath = string.Empty;
+    public partial string TargetPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [RelayCommand]
     public async Task DetectAsync(CancellationToken ct = default)

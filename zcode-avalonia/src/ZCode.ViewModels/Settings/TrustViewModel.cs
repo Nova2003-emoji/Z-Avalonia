@@ -40,31 +40,31 @@ public sealed partial class TrustViewModel : ObservableObject
     public ObservableCollection<McpTrustRowViewModel> McpServers { get; } = [];
 
     [ObservableProperty]
-    private McpTrustRowViewModel? _selectedMcpServer;
+    public partial McpTrustRowViewModel? SelectedMcpServer { get; set; }
 
     [ObservableProperty]
-    private bool _hasHookReview;
+    public partial bool HasHookReview { get; set; }
 
     [ObservableProperty]
-    private string _bundleDigest = string.Empty;
+    public partial string BundleDigest { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _hookDeclarationDigest = string.Empty;
+    public partial string HookDeclarationDigest { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private int _pendingHookCount;
+    public partial int PendingHookCount { get; set; }
 
     [ObservableProperty]
-    private string _hooksStatusText = string.Empty;
+    public partial string HooksStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _mcpStatusText = string.Empty;
+    public partial string McpStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public bool CanApproveHooks => HasHookReview && HookItems.Any(item => item.IsSelected) && !IsBusy;
 
@@ -276,7 +276,6 @@ public sealed partial class HookReviewItemViewModel : ObservableObject
     public HookReviewItemViewModel(WorkspaceHookReviewItemDto item, WorkspaceHookReviewDto review,
         TrustViewModel? owner = null)
     {
-        _owner = owner;
         ReviewItemId = item.ReviewItemId;
         Event = item.Event ?? "—";
         Type = item.Type ?? "command";
@@ -286,7 +285,10 @@ public sealed partial class HookReviewItemViewModel : ObservableObject
         TrustState = item.TrustState ?? "pending_trust";
         ExecutionMode = item.ExecutionMode ?? "foreground";
         ReviewFlowId = review.ReviewFlowId ?? string.Empty;
-        _isSelected = IsPending;
+        // Owner is wired only AFTER the initial selection, so construction cannot fire
+        // OnIsSelectedChanged → NotifySelectionChanged on the parent while it is still building.
+        IsSelected = IsPending;
+        _owner = owner;
     }
 
     public string ReviewItemId { get; }
@@ -310,7 +312,7 @@ public sealed partial class HookReviewItemViewModel : ObservableObject
     public bool IsPending => TrustState is "pending_trust" or "revoked" or "stale_digest";
 
     [ObservableProperty]
-    private bool _isSelected;
+    public partial bool IsSelected { get; set; }
 
     public string Subtitle => $"{Event} · {Type} · {ExecutionMode} · {SourcePath}";
 

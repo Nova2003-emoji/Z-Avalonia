@@ -123,7 +123,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Inline approval card state (null when no prompt is waiting).</summary>
     [ObservableProperty]
-    private PendingApprovalViewModel? _pendingApproval;
+    public partial PendingApprovalViewModel? PendingApproval { get; set; }
 
     public bool HasPendingApproval => PendingApproval is not null;
 
@@ -137,19 +137,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string? DefaultSessionMode { get; set; }
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isNarrowShell;
+    public partial bool IsNarrowShell { get; set; }
 
     [ObservableProperty]
-    private bool _isSessionMenuOpen;
+    public partial bool IsSessionMenuOpen { get; set; }
 
     [ObservableProperty]
-    private bool _isGroupManagerOpen;
+    public partial bool IsGroupManagerOpen { get; set; }
 
     [ObservableProperty]
-    private string _activeWorkspacePage = "chat";
+    public partial string ActiveWorkspacePage { get; set; } = "chat";
 
     public bool IsChatVisible => ActiveWorkspacePage == "chat";
 
@@ -183,28 +183,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string GroupManagerToggleLabel => IsGroupManagerOpen ? "收起" : "管理";
 
     [ObservableProperty]
-    private string _statusText = "未连接";
+    public partial string StatusText { get; set; } = "未连接";
 
     [ObservableProperty]
-    private string _agentStatusText = "agent cold";
+    public partial string AgentStatusText { get; set; } = "agent cold";
 
     [ObservableProperty]
-    private string _transportLabel = "—";
+    public partial string TransportLabel { get; set; } = "—";
 
     [ObservableProperty]
-    private string _hostVersion = "—";
+    public partial string HostVersion { get; set; } = "—";
 
     [ObservableProperty]
-    private string _capabilitiesText = string.Empty;
+    public partial string CapabilitiesText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isMock;
+    public partial bool IsMock { get; set; }
 
     [ObservableProperty]
-    private bool _isConnected;
+    public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
-    private string? _lastError;
+    public partial string? LastError { get; set; }
 
     public bool HasLastError => !string.IsNullOrWhiteSpace(LastError);
 
@@ -214,46 +214,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void DismissError() => LastError = null;
 
     [ObservableProperty]
-    private bool _isHomePanelVisible;
+    public partial bool IsHomePanelVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isGitPanelVisible;
+    public partial bool IsGitPanelVisible { get; set; }
 
     public ObservableCollection<RightDrawerTabItem> OpenRightDrawerTabs { get; } = [];
 
     [ObservableProperty]
-    private bool _isTerminalPanelVisible;
+    public partial bool IsTerminalPanelVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isFilesPanelVisible;
+    public partial bool IsFilesPanelVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isPlansPanelVisible;
+    public partial bool IsPlansPanelVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isBackgroundPanelVisible;
+    public partial bool IsBackgroundPanelVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isWorkflowsPanelVisible;
+    public partial bool IsWorkflowsPanelVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isToolPanelVisible;
+    public partial bool IsToolPanelVisible { get; set; }
 
     /// <summary>Bottom terminal dock height / visibility are persisted by <see cref="Layout"/>.</summary>
     [ObservableProperty]
-    private string _hostMemoryLabel = "host —";
+    public partial string HostMemoryLabel { get; set; } = "host —";
 
     [ObservableProperty]
-    private string _appMemoryLabel = "app —";
+    public partial string AppMemoryLabel { get; set; } = "app —";
 
     [ObservableProperty]
-    private string _tokenRateLabel = "— tok/s";
+    public partial string TokenRateLabel { get; set; } = "— tok/s";
 
     [ObservableProperty]
-    private string _ttftLabel = "TTFT —";
+    public partial string TtftLabel { get; set; } = "TTFT —";
 
     [ObservableProperty]
-    private string _estimatedCostLabel = "≈ $—";
+    public partial string EstimatedCostLabel { get; set; } = "≈ $—";
 
     /// <summary>True when hostd exposed the M6.3 context/plans/background surfaces.</summary>
     public bool HasSessionContext { get; }
@@ -635,7 +635,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _navigatingHistory;
 
     [ObservableProperty]
-    private bool _isSidebarSearchOpen;
+    public partial bool IsSidebarSearchOpen { get; set; }
 
     public bool IsSidebarSearchVisible => IsSidebarSearchOpen || Tasks.HasSearchQuery;
 

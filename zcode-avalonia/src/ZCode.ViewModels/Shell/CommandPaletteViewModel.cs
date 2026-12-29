@@ -96,22 +96,22 @@ public sealed partial class CommandPaletteViewModel : ObservableObject
     public Func<IEnumerable<CommandPaletteEntryViewModel>>? DynamicEntries { get; set; }
 
     [ObservableProperty]
-    private bool _isOpen;
+    public partial bool IsOpen { get; set; }
 
     [ObservableProperty]
-    private string _query = string.Empty;
+    public partial string Query { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private CommandPaletteEntryViewModel? _selectedItem;
+    public partial CommandPaletteEntryViewModel? SelectedItem { get; set; }
 
     [ObservableProperty]
-    private bool _hasResults;
+    public partial bool HasResults { get; set; }
 
     [ObservableProperty]
-    private string _emptyText = "没有匹配的命令";
+    public partial string EmptyText { get; set; } = "没有匹配的命令";
 
     [ObservableProperty]
-    private string _resultSummary = string.Empty;
+    public partial string ResultSummary { get; set; } = string.Empty;
 
     /// <summary>Number of rows after the current filter (0 when closed).</summary>
     public int ResultCount => Items.Count;

@@ -25,34 +25,34 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     private int _disposed;
 
     [ObservableProperty]
-    private string _currentPath = string.Empty;
+    public partial string CurrentPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = "文件面板未连接";
+    public partial string StatusText { get; set; } = "文件面板未连接";
 
     [ObservableProperty]
-    private string? _error;
+    public partial string? Error { get; set; }
 
     [ObservableProperty]
-    private string _searchQuery = string.Empty;
+    public partial string SearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private FileEntryViewModel? _selectedEntry;
+    public partial FileEntryViewModel? SelectedEntry { get; set; }
 
     [ObservableProperty]
-    private string? _selectedFilePath;
+    public partial string? SelectedFilePath { get; set; }
 
     [ObservableProperty]
-    private string _previewText = string.Empty;
+    public partial string PreviewText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBinary;
+    public partial bool IsBinary { get; set; }
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isDirty;
+    public partial bool IsDirty { get; set; }
 
     public FileTreeViewModel(IFsService? fs, Func<string?> root, IUiDispatcher? dispatcher = null)
     {

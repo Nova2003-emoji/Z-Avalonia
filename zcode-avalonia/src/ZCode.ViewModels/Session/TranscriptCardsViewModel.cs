@@ -91,50 +91,50 @@ public sealed partial class TranscriptCardViewModel : ObservableObject
     public bool IsSystem => Kind == TranscriptCardKind.System;
 
     [ObservableProperty]
-    private string _text = string.Empty;
+    public partial string Text { get; set; } = string.Empty;
 
     /// <summary>Markdown body for assistant cards (same value as <see cref="Text"/>).</summary>
     [ObservableProperty]
-    private string _markdown = string.Empty;
+    public partial string Markdown { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _title = string.Empty;
+    public partial string Title { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _summary = string.Empty;
+    public partial string Summary { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _meta = string.Empty;
+    public partial string Meta { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toolName = string.Empty;
+    public partial string ToolName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toolIcon = "◈";
+    public partial string ToolIcon { get; set; } = "◈";
 
     [ObservableProperty]
-    private bool _hasError;
+    public partial bool HasError { get; set; }
 
     [ObservableProperty]
-    private bool _isStreaming;
+    public partial bool IsStreaming { get; set; }
 
     [ObservableProperty]
-    private string _diffBadge = string.Empty;
+    public partial string DiffBadge { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _hasDiff;
+    public partial bool HasDiff { get; set; }
 
     [ObservableProperty]
-    private bool _isExpanded;
+    public partial bool IsExpanded { get; set; }
 
     [ObservableProperty]
-    private string? _rateSummary;
+    public partial string? RateSummary { get; set; }
 
     [ObservableProperty]
-    private bool _isSearchMatch;
+    public partial bool IsSearchMatch { get; set; }
 
     [ObservableProperty]
-    private bool _isActiveSearchMatch;
+    public partial bool IsActiveSearchMatch { get; set; }
 
     public ObservableCollection<TranscriptDiffLine> DiffLines { get; } = [];
 

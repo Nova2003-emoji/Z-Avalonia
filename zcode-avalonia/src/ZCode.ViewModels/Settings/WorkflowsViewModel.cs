@@ -37,31 +37,31 @@ public sealed partial class WorkflowsViewModel : ObservableObject
     public bool IsAvailable => _workflows is not null;
 
     [ObservableProperty]
-    private string _scope = "project";
+    public partial string Scope { get; set; } = "project";
 
     [ObservableProperty]
-    private WorkflowRowViewModel? _selectedWorkflow;
+    public partial WorkflowRowViewModel? SelectedWorkflow { get; set; }
 
     [ObservableProperty]
-    private WorkflowRunRowViewModel? _selectedRun;
+    public partial WorkflowRunRowViewModel? SelectedRun { get; set; }
 
     [ObservableProperty]
-    private string _detailText = "选择一个工作流或运行以查看详情。";
+    public partial string DetailText { get; set; } = "选择一个工作流或运行以查看详情。";
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _policyEnabled;
+    public partial bool PolicyEnabled { get; set; }
 
     [ObservableProperty]
-    private string _policyMode = "onDemand";
+    public partial string PolicyMode { get; set; } = "onDemand";
 
     [ObservableProperty]
-    private string _policyStatusText = "动态工作流策略未设置";
+    public partial string PolicyStatusText { get; set; } = "动态工作流策略未设置";
 
     public string CountLabel => $"{Workflows.Count} 个工作流 · {Runs.Count} 次运行";
 

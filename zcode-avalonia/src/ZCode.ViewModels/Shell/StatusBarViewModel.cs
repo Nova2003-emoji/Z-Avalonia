@@ -33,46 +33,46 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
     private string? _usageSessionId;
 
     [ObservableProperty]
-    private string _tokenRateLabel = "— tok/s";
+    public partial string TokenRateLabel { get; set; } = "— tok/s";
 
     [ObservableProperty]
-    private string _ttftLabel = "TTFT —";
+    public partial string TtftLabel { get; set; } = "TTFT —";
 
     [ObservableProperty]
-    private string _turnTokensLabel = "本轮 —";
+    public partial string TurnTokensLabel { get; set; } = "本轮 —";
 
     [ObservableProperty]
-    private string _sessionTokensLabel = "会话 —";
+    public partial string SessionTokensLabel { get; set; } = "会话 —";
 
     [ObservableProperty]
-    private string _projectTokensLabel = "项目 —";
+    public partial string ProjectTokensLabel { get; set; } = "项目 —";
 
     [ObservableProperty]
-    private string _estimatedCostLabel = "≈ $—";
+    public partial string EstimatedCostLabel { get; set; } = "≈ $—";
 
     [ObservableProperty]
-    private string _toolCallsLabel = "工具 —";
+    public partial string ToolCallsLabel { get; set; } = "工具 —";
 
     [ObservableProperty]
-    private long _toolErrors;
+    public partial long ToolErrors { get; set; }
 
     [ObservableProperty]
-    private string _contextLabel = "上下文 —";
+    public partial string ContextLabel { get; set; } = "上下文 —";
 
     [ObservableProperty]
-    private string _gitBranchLabel = "—";
+    public partial string GitBranchLabel { get; set; } = "—";
 
     [ObservableProperty]
-    private string _gitCountLabel = string.Empty;
+    public partial string GitCountLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _hostMemoryLabel = "host —";
+    public partial string HostMemoryLabel { get; set; } = "host —";
 
     [ObservableProperty]
-    private string _appMemoryLabel = "app —";
+    public partial string AppMemoryLabel { get; set; } = "app —";
 
     [ObservableProperty]
-    private bool _isCny;
+    public partial bool IsCny { get; set; }
 
     public StatusBarViewModel(
         ITelemetryService? telemetry,

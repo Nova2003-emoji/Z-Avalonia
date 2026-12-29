@@ -45,22 +45,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private int _disposed;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _signedIn;
+    public partial bool SignedIn { get; set; }
 
     [ObservableProperty]
-    private string _account = "未登录";
+    public partial string Account { get; set; } = "未登录";
 
     [ObservableProperty]
-    private string _selectedProvider = string.Empty;
+    public partial string SelectedProvider { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _authStatusText = "未连接";
+    public partial string AuthStatusText { get; set; } = "未连接";
 
     [ObservableProperty]
-    private string _loginPhase = "idle";
+    public partial string LoginPhase { get; set; } = "idle";
 
     public string LoginPhaseLabel => LoginPhase switch
     {
@@ -84,130 +84,130 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public event Action? ModelsChanged;
 
     [ObservableProperty]
-    private string? _verificationUrl;
+    public partial string? VerificationUrl { get; set; }
 
     [ObservableProperty]
-    private string _metricsText = "—";
+    public partial string MetricsText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _agentStateText = "agent cold";
+    public partial string AgentStateText { get; set; } = "agent cold";
 
     [ObservableProperty]
-    private string? _error;
+    public partial string? Error { get; set; }
 
     [ObservableProperty]
-    private string _generalSettingsText = string.Empty;
+    public partial string GeneralSettingsText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _settingsPatchText = "{\n  \"replyLanguage\": \"zh-CN\"\n}";
+    public partial string SettingsPatchText { get; set; } = "{\n  \"replyLanguage\": \"zh-CN\"\n}";
 
     [ObservableProperty]
-    private string _settingsStatusText = "通用设置未加载";
+    public partial string SettingsStatusText { get; set; } = "通用设置未加载";
 
     /// <summary>Desktop notification switch (`setting.get/update` field `desktopNotifications`).</summary>
     [ObservableProperty]
-    private bool _desktopNotificationsEnabled = true;
+    public partial bool DesktopNotificationsEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private string _notificationStatusText = "桌面通知：未加载";
+    public partial string NotificationStatusText { get; set; } = "桌面通知：未加载";
 
     [ObservableProperty]
-    private string _userInstructions = string.Empty;
+    public partial string UserInstructions { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _userInstructionsPath = string.Empty;
+    public partial string UserInstructionsPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _userInstructionsStatus = "用户指令未加载";
+    public partial string UserInstructionsStatus { get; set; } = "用户指令未加载";
 
     [ObservableProperty]
-    private ProviderRowViewModel? _selectedManagedProvider;
+    public partial ProviderRowViewModel? SelectedManagedProvider { get; set; }
 
     [ObservableProperty]
-    private string _providerName = string.Empty;
+    public partial string ProviderName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _providerBaseUrl = string.Empty;
+    public partial string ProviderBaseUrl { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _providerApiKey = string.Empty;
+    public partial string ProviderApiKey { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _providerModelId = string.Empty;
+    public partial string ProviderModelId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _providerApiType = "openai-chat-completions";
+    public partial string ProviderApiType { get; set; } = "openai-chat-completions";
 
     [ObservableProperty]
-    private string _providerContextWindow = "200000";
+    public partial string ProviderContextWindow { get; set; } = "200000";
 
     [ObservableProperty]
-    private string? _selectedProviderModel;
+    public partial string? SelectedProviderModel { get; set; }
 
     [ObservableProperty]
-    private string _providerStatusText = "Provider 未加载";
+    public partial string ProviderStatusText { get; set; } = "Provider 未加载";
 
     // M6.4 workspace interaction preferences (DWF policy + reply language).
     [ObservableProperty]
-    private bool _dynamicWorkflowEnabled;
+    public partial bool DynamicWorkflowEnabled { get; set; }
 
     [ObservableProperty]
-    private string _dynamicWorkflowMode = "onDemand";
+    public partial string DynamicWorkflowMode { get; set; } = "onDemand";
 
     [ObservableProperty]
-    private bool _askUserQuestionAutoResolutionEnabled;
+    public partial bool AskUserQuestionAutoResolutionEnabled { get; set; }
 
     [ObservableProperty]
-    private bool _fullRetentionEnabled;
+    public partial bool FullRetentionEnabled { get; set; }
 
     [ObservableProperty]
-    private bool _offPeakToolEnabled;
+    public partial bool OffPeakToolEnabled { get; set; }
 
     [ObservableProperty]
-    private int _selectedSectionIndex;
+    public partial int SelectedSectionIndex { get; set; }
 
     [ObservableProperty]
-    private string _selectedPageKey = "appearance";
+    public partial string SelectedPageKey { get; set; } = "appearance";
 
     [ObservableProperty]
-    private string _settingsSearchQuery = string.Empty;
+    public partial string SettingsSearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isSearching;
+    public partial bool IsSearching { get; set; }
 
     [ObservableProperty]
-    private string _searchSummary = "输入关键词过滤设置项";
+    public partial string SearchSummary { get; set; } = "输入关键词过滤设置项";
 
     private bool _syncingProviderModels;
 
     private bool _syncingSelectedProviderEnabled;
 
     [ObservableProperty]
-    private string _providerModelListText = "尚未拉取模型列表";
+    public partial string ProviderModelListText { get; set; } = "尚未拉取模型列表";
 
     [ObservableProperty]
-    private string _providerModelSearchQuery = string.Empty;
+    public partial string ProviderModelSearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isApiKeyVisible;
+    public partial bool IsApiKeyVisible { get; set; }
 
     [ObservableProperty]
-    private bool _isFetchModelsPickerOpen;
+    public partial bool IsFetchModelsPickerOpen { get; set; }
 
     [ObservableProperty]
-    private bool _isAddModelPanelOpen;
+    public partial bool IsAddModelPanelOpen { get; set; }
 
     [ObservableProperty]
-    private string _newModelId = string.Empty;
+    public partial string NewModelId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _newModelContextWindow = "200000";
+    public partial string NewModelContextWindow { get; set; } = "200000";
 
     [ObservableProperty]
-    private bool _newModelSupportsVision;
+    public partial bool NewModelSupportsVision { get; set; }
 
     [ObservableProperty]
-    private bool _selectedProviderEnabled = true;
+    public partial bool SelectedProviderEnabled { get; set; } = true;
 
     /// <summary>M7.1 workbench layout (theme / status bar) shown by the Basics group.</summary>
     public WorkbenchLayoutViewModel? Layout { get; set; }
@@ -669,10 +669,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public string[] DynamicWorkflowModes { get; } = ["disabled", "onDemand", "alwaysOn"];
 
     [ObservableProperty]
-    private string _replyLanguage = "—";
+    public partial string ReplyLanguage { get; set; } = "—";
 
     [ObservableProperty]
-    private string _workspacePreferencesStatusText = "工作区偏好未加载";
+    public partial string WorkspacePreferencesStatusText { get; set; } = "工作区偏好未加载";
 
     public SettingsViewModel(
         IHostConnection host,

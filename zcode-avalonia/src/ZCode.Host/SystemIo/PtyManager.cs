@@ -132,25 +132,13 @@ public sealed partial class PtyManager : IAsyncDisposable
         if (string.IsNullOrEmpty(text))
             return;
 
-        _events.Emit(DomainProtocol.Events.PtyData, writer =>
-        {
-            writer.WriteString("ptyId", ptyId);
-            writer.WriteNumber("chunkSeq", chunkSeq);
-            writer.WriteString("data", text);
-        });
+        _events.EmitPtyData(ptyId, chunkSeq, text);
     }
 
     private void OnExit(string ptyId, int? exitCode)
     {
         _sessions.TryRemove(ptyId, out _);
-        _events.Emit(DomainProtocol.Events.PtyExit, writer =>
-        {
-            writer.WriteString("ptyId", ptyId);
-            if (exitCode.HasValue)
-                writer.WriteNumber("code", exitCode.Value);
-            else
-                writer.WriteNull("code");
-        });
+        _events.EmitPtyExit(ptyId, exitCode);
     }
 
     private static string ResolveCwd(string? requested)

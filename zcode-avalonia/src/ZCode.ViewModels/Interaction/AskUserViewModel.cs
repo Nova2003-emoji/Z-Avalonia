@@ -29,10 +29,10 @@ public sealed partial class AskUserViewModel : ObservableObject
     public bool HasOptions => Options.Count > 0;
 
     [ObservableProperty]
-    private PermissionOption? _selectedOption;
+    public partial PermissionOption? SelectedOption { get; set; }
 
     [ObservableProperty]
-    private string _freeText = string.Empty;
+    public partial string FreeText { get; set; } = string.Empty;
 
     public InteractionDecision? Decision { get; private set; }
 

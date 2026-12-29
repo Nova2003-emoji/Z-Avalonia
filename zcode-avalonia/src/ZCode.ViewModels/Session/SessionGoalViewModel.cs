@@ -27,19 +27,19 @@ public sealed partial class SessionGoalViewModel : ObservableObject
     public bool IsAvailable => _goals is not null;
 
     [ObservableProperty]
-    private string _goalText = string.Empty;
+    public partial string GoalText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _objective = string.Empty;
+    public partial string Objective { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _hasGoal;
+    public partial bool HasGoal { get; set; }
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [RelayCommand]
     public async Task RefreshAsync(CancellationToken ct = default)

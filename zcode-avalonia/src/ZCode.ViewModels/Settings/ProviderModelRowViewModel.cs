@@ -15,42 +15,44 @@ public sealed partial class ProviderModelRowViewModel : ObservableObject
         bool isEnabled = true,
         Action<ProviderModelRowViewModel, bool>? onEnabledToggled = null)
     {
-        _modelId = modelId;
-        _contextWindow = contextWindow is > 0 ? contextWindow : null;
-        _supportsVision = supportsVision;
-        _isEnabled = isEnabled;
-        _editModelId = modelId;
-        _editContextWindowText = _contextWindow?.ToString() ?? string.Empty;
-        _editSupportsVision = supportsVision;
+        ModelId = modelId;
+        ContextWindow = contextWindow is > 0 ? contextWindow : null;
+        SupportsVision = supportsVision;
+        // Install the toggle callback AFTER the initial Enabled assignment: the row may be created
+        // with isEnabled = false and must not notify its owner while still being constructed.
+        IsEnabled = isEnabled;
         _onEnabledToggled = onEnabledToggled;
+        EditModelId = modelId;
+        EditContextWindowText = ContextWindow?.ToString() ?? string.Empty;
+        EditSupportsVision = supportsVision;
     }
 
     [ObservableProperty]
-    private string _modelId;
+    public partial string ModelId { get; set; }
 
     [ObservableProperty]
-    private long? _contextWindow;
+    public partial long? ContextWindow { get; set; }
 
     [ObservableProperty]
-    private bool _supportsVision;
+    public partial bool SupportsVision { get; set; }
 
     [ObservableProperty]
-    private bool _isEnabled;
+    public partial bool IsEnabled { get; set; }
 
     [ObservableProperty]
-    private bool _isTesting;
+    public partial bool IsTesting { get; set; }
 
     [ObservableProperty]
-    private bool _isEditing;
+    public partial bool IsEditing { get; set; }
 
     [ObservableProperty]
-    private string _editModelId;
+    public partial string EditModelId { get; set; }
 
     [ObservableProperty]
-    private string _editContextWindowText;
+    public partial string EditContextWindowText { get; set; }
 
     [ObservableProperty]
-    private bool _editSupportsVision;
+    public partial bool EditSupportsVision { get; set; }
 
     public bool HasContextWindow => ContextWindow is > 0;
 

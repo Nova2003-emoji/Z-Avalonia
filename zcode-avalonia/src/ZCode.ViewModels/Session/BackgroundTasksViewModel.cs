@@ -25,22 +25,22 @@ public sealed partial class BackgroundTasksViewModel : ObservableObject
     public ObservableCollection<BackgroundWorkViewModel> Works { get; } = [];
 
     [ObservableProperty]
-    private BackgroundWorkViewModel? _selectedWork;
+    public partial BackgroundWorkViewModel? SelectedWork { get; set; }
 
     [ObservableProperty]
-    private string _output = string.Empty;
+    public partial string Output { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _outputLabel = "选择一个后台任务查看输出";
+    public partial string OutputLabel { get; set; } = "选择一个后台任务查看输出";
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isAvailable;
+    public partial bool IsAvailable { get; set; }
 
     [ObservableProperty]
-    private string _statusText = "后台任务未加载";
+    public partial string StatusText { get; set; } = "后台任务未加载";
 
     public bool HasWorks => Works.Count > 0;
 

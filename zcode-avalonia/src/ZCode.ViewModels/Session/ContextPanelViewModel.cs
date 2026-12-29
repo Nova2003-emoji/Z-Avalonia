@@ -44,31 +44,31 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
     public ObservableCollection<ContextCategoryViewModel> Categories { get; } = [];
 
     [ObservableProperty]
-    private long _usedTokens;
+    public partial long UsedTokens { get; set; }
 
     [ObservableProperty]
-    private long? _freeTokens;
+    public partial long? FreeTokens { get; set; }
 
     [ObservableProperty]
-    private long? _contextWindow;
+    public partial long? ContextWindow { get; set; }
 
     [ObservableProperty]
-    private string _phase = "—";
+    public partial string Phase { get; set; } = "—";
 
     [ObservableProperty]
-    private string _modelLabel = "—";
+    public partial string ModelLabel { get; set; } = "—";
 
     [ObservableProperty]
-    private bool _isAvailable;
+    public partial bool IsAvailable { get; set; }
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    private string _statusText = "上下文未加载";
+    public partial string StatusText { get; set; } = "上下文未加载";
 
     [ObservableProperty]
-    private string _compactInstructions = string.Empty;
+    public partial string CompactInstructions { get; set; } = string.Empty;
 
     /// <summary>Compact status line for the settings/status bar, e.g. <c>上下文 12.3k / 200k</c>.</summary>
     public string UsageLabel

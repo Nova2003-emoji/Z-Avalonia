@@ -28,32 +28,32 @@ public sealed partial class SkillsViewModel : ObservableObject
     public ObservableCollection<SkillRowViewModel> FilteredSkills { get; } = [];
 
     [ObservableProperty]
-    private string _searchQuery = string.Empty;
+    public partial string SearchQuery { get; set; } = string.Empty;
 
     partial void OnSearchQueryChanged(string value) => RebuildFilteredSkills();
 
     public bool IsAvailable => _skills is not null;
 
     [ObservableProperty]
-    private SkillRowViewModel? _selectedSkill;
+    public partial SkillRowViewModel? SelectedSkill { get; set; }
 
     [ObservableProperty]
-    private string _name = string.Empty;
+    public partial string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _description = string.Empty;
+    public partial string Description { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _body = string.Empty;
+    public partial string Body { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isProjectScope;
+    public partial bool IsProjectScope { get; set; }
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public bool IsSelectedReadOnly => SelectedSkill?.ReadOnly == true;
 
@@ -256,7 +256,7 @@ public sealed partial class SkillRowViewModel : ObservableObject
     public string Scope { get; }
 
     [ObservableProperty]
-    private bool _enabled;
+    public partial bool Enabled { get; set; }
 
     public bool ReadOnly { get; }
 

@@ -6,13 +6,14 @@ namespace ZCode.ViewModels.Shell;
 public sealed partial class RightDrawerTabItem : ObservableObject
 {
     [ObservableProperty]
-    private bool _isActive;
+    public partial bool IsActive { get; set; }
 
     public RightDrawerTabItem(string key, string title, bool isActive = false)
     {
         Key = key;
         Title = title;
-        _isActive = isActive;
+        // Kept as a plain assignment (same as the former backing field): no extra notification path.
+        IsActive = isActive;
     }
 
     public string Key { get; }

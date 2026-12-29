@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ZCode.Domain.Json;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
@@ -41,8 +40,8 @@ public sealed class RpcPtyService : IPtyService
     {
         _rpc = rpc ?? throw new ArgumentNullException(nameof(rpc));
         _log = logger ?? NullRpcLogger.Instance;
-        _dataSubscription = _rpc.On(DomainProtocol.Events.PtyData, OnData);
-        _exitSubscription = _rpc.On(DomainProtocol.Events.PtyExit, OnExit);
+        _dataSubscription = _rpc.OnPtyData(OnData);
+        _exitSubscription = _rpc.OnPtyExit(OnExit);
     }
 
     public event Action<PtyOutput>? DataReceived;
@@ -102,35 +101,11 @@ public sealed class RpcPtyService : IPtyService
         }
     }
 
-    private void OnData(JsonElement? parameters)
-    {
-        if (parameters is not { } json) return;
-        var dto = JsonSerializer.Deserialize(json, ZCodeJson.Info<PtyDataParams>());
-        if (dto is null || string.IsNullOrEmpty(dto.PtyId)) return;
-        var text = dto.Data ?? (string.IsNullOrEmpty(dto.B64) ? null : TryDecodeBase64(dto.B64));
-        if (text is null) return;
-        DataReceived?.Invoke(new PtyOutput(dto.PtyId, dto.ChunkSeq, text));
-    }
+    // Typed hot path: on InProcessHostTransport these arrive already decoded (no JSON per chunk);
+    // over MockHostTransport / ReplayHostTransport RpcClient decodes the JSON before invoking us.
+    private void OnData(PtyOutput output) => DataReceived?.Invoke(output);
 
-    private void OnExit(JsonElement? parameters)
-    {
-        if (parameters is not { } json) return;
-        var dto = JsonSerializer.Deserialize(json, ZCodeJson.Info<PtyExitParams>());
-        if (dto is null || string.IsNullOrEmpty(dto.PtyId)) return;
-        Exited?.Invoke(new PtyExit(dto.PtyId, dto.Code, dto.Signal));
-    }
-
-    private static string? TryDecodeBase64(string value)
-    {
-        try
-        {
-            return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(value));
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
-    }
+    private void OnExit(PtyExit exit) => Exited?.Invoke(exit);
 
     public void Dispose()
     {

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using ZCode.Domain.Json;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 
 namespace ZCode.Rpc;
@@ -75,6 +76,9 @@ public sealed class RpcClient : IAsyncDisposable
     private readonly ConcurrentDictionary<string, PendingCall> _pending = new();
     private readonly Dictionary<string, List<Action<JsonElement?>>> _handlers = new(StringComparer.Ordinal);
     private readonly List<Action<JsonElement?>> _wildcardHandlers = [];
+    private readonly List<Action<PtyOutput>> _ptyDataHandlers = [];
+    private readonly List<Action<PtyExit>> _ptyExitHandlers = [];
+    private readonly List<Action<SessionFrameParams>> _sessionFrameHandlers = [];
     private readonly Lock _handlerGate = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
@@ -282,6 +286,38 @@ public sealed class RpcClient : IAsyncDisposable
         });
     }
 
+    /// <summary>
+    /// Typed <c>evt.pty.data</c> subscription. On an <see cref="ITypedFrameTransport"/> the payload is
+    /// delivered without any JSON deserialization; on raw transports it is decoded from JSON.
+    /// </summary>
+    public IDisposable OnPtyData(Action<PtyOutput> handler) =>
+        AddTypedHandler(_ptyDataHandlers, handler);
+
+    /// <summary>Typed <c>evt.pty.exit</c> subscription (zero JSON on typed transports).</summary>
+    public IDisposable OnPtyExit(Action<PtyExit> handler) =>
+        AddTypedHandler(_ptyExitHandlers, handler);
+
+    /// <summary>Typed <c>evt.session.frame</c> subscription (zero JSON on typed transports).</summary>
+    public IDisposable OnSessionFrame(Action<SessionFrameParams> handler) =>
+        AddTypedHandler(_sessionFrameHandlers, handler);
+
+    private IDisposable AddTypedHandler<T>(List<Action<T>> list, Action<T> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        lock (_handlerGate)
+        {
+            list.Add(handler);
+        }
+
+        return new Subscription(() =>
+        {
+            lock (_handlerGate)
+            {
+                list.Remove(handler);
+            }
+        });
+    }
+
     private sealed class Subscription(Action unsubscribe) : IDisposable
     {
         private int _disposed;
@@ -297,15 +333,35 @@ public sealed class RpcClient : IAsyncDisposable
         var reason = "closed";
         try
         {
-            await foreach (var frame in _transport.ReadFramesAsync(ct).ConfigureAwait(false))
+            if (_transport is ITypedFrameTransport typed)
             {
-                try
+                await foreach (var frame in typed.ReadTypedFramesAsync(ct).ConfigureAwait(false))
                 {
-                    HandleFrame(frame);
+                    try
+                    {
+                        if (frame.IsTyped)
+                            HandleTypedFrame(frame);
+                        else
+                            HandleFrame(frame.RawJson);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.Log(RpcLogLevel.Error, "failed to handle rpc frame", ex);
+                    }
                 }
-                catch (Exception ex)
+            }
+            else
+            {
+                await foreach (var frame in _transport.ReadFramesAsync(ct).ConfigureAwait(false))
                 {
-                    _log.Log(RpcLogLevel.Error, "failed to handle rpc frame", ex);
+                    try
+                    {
+                        HandleFrame(frame);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.Log(RpcLogLevel.Error, "failed to handle rpc frame", ex);
+                    }
                 }
             }
         }
@@ -369,7 +425,113 @@ public sealed class RpcClient : IAsyncDisposable
         pending.Completion.TrySetResult(envelope.Result);
     }
 
+    /// <summary>
+    /// Typed hot-path frame: when a raw observer exists, materialize JSON and notify raw listeners
+    /// first (preserving the Notification-before-typed contract without double-delivering to typed
+    /// handlers), then fan out directly to typed handlers with zero JSON work when unobserved.
+    /// </summary>
+    private void HandleTypedFrame(TransportFrame frame)
+    {
+        if (frame.PtyData is { } ptyData)
+        {
+            DispatchRawIfObserved(DomainProtocol.Events.PtyData, frame, static f =>
+            {
+                var d = f.PtyData!;
+                return ZCodeJson.SerializeToElement(new PtyDataParams
+                {
+                    PtyId = d.PtyId,
+                    ChunkSeq = d.Seq,
+                    Data = d.Data,
+                });
+            });
+            InvokeTyped(_ptyDataHandlers, ptyData, DomainProtocol.Events.PtyData);
+            return;
+        }
+
+        if (frame.PtyExit is { } ptyExit)
+        {
+            DispatchRawIfObserved(DomainProtocol.Events.PtyExit, frame, static f =>
+            {
+                var e = f.PtyExit!;
+                return ZCodeJson.SerializeToElement(new PtyExitParams
+                {
+                    PtyId = e.PtyId,
+                    Code = e.Code,
+                    Signal = e.Signal,
+                });
+            });
+            InvokeTyped(_ptyExitHandlers, ptyExit, DomainProtocol.Events.PtyExit);
+            return;
+        }
+
+        if (frame.SessionFrame is { } sessionFrame)
+        {
+            DispatchRawIfObserved(DomainProtocol.Events.SessionFrame, frame,
+                static f => ZCodeJson.SerializeToElement(f.SessionFrame!));
+            InvokeTyped(_sessionFrameHandlers, sessionFrame, DomainProtocol.Events.SessionFrame);
+        }
+    }
+
+    private void DispatchRawIfObserved(string method, TransportFrame frame, Func<TransportFrame, JsonElement> serialize)
+    {
+        bool observed;
+        lock (_handlerGate)
+        {
+            observed = Notification is not null
+                || _wildcardHandlers.Count > 0
+                || _handlers.TryGetValue(method, out var list) && list.Count > 0;
+        }
+
+        if (!observed)
+            return;
+
+        JsonElement parameters;
+        try
+        {
+            parameters = serialize(frame);
+        }
+        catch (Exception ex)
+        {
+            _log.Log(RpcLogLevel.Error, $"failed to materialize typed frame for {method}", ex);
+            return;
+        }
+
+        // Dispatch ONLY to raw listeners (Notification / exact / wildcard) so typed handlers are
+        // never invoked a second time.
+        DispatchRaw(method, parameters);
+    }
+
+    private void InvokeTyped<T>(List<Action<T>> handlers, T value, string method)
+    {
+        Action<T>[]? snapshot;
+        lock (_handlerGate)
+        {
+            snapshot = handlers.Count == 0 ? null : [.. handlers];
+        }
+
+        if (snapshot is null)
+            return;
+
+        foreach (var handler in snapshot)
+        {
+            try
+            {
+                handler(value);
+            }
+            catch (Exception ex)
+            {
+                _log.Log(RpcLogLevel.Error, $"typed handler for {method} threw", ex);
+            }
+        }
+    }
+
     private void Dispatch(string method, JsonElement? parameters)
+    {
+        DispatchRaw(method, parameters);
+        DispatchTyped(method, parameters);
+    }
+
+    private void DispatchRaw(string method, JsonElement? parameters)
     {
         try
         {
@@ -396,6 +558,77 @@ public sealed class RpcClient : IAsyncDisposable
         if (wildcard is not null && method.StartsWith(DomainProtocol.Events.Prefix, StringComparison.Ordinal))
         {
             InvokeAll(wildcard, method, parameters);
+        }
+    }
+
+    /// <summary>Raw transports: decode into the typed subscriptions too, when any are attached.</summary>
+    private void DispatchTyped(string method, JsonElement? parameters)
+    {
+        bool any;
+        lock (_handlerGate)
+        {
+            any = _ptyDataHandlers.Count > 0 || _ptyExitHandlers.Count > 0 || _sessionFrameHandlers.Count > 0;
+        }
+
+        if (!any || parameters is not { } json)
+            return;
+
+        try
+        {
+            switch (method)
+            {
+                case DomainProtocol.Events.PtyData:
+                    if (HasTypedHandlers(_ptyDataHandlers) &&
+                        json.Deserialize(ZCodeJson.Info<PtyDataParams>()) is { } data &&
+                        !string.IsNullOrEmpty(data.PtyId))
+                    {
+                        var text = data.Data ?? (string.IsNullOrEmpty(data.B64) ? null : TryDecodeBase64(data.B64));
+                        if (text is not null)
+                            InvokeTyped(_ptyDataHandlers, new PtyOutput(data.PtyId, data.ChunkSeq, text), method);
+                    }
+                    break;
+
+                case DomainProtocol.Events.PtyExit:
+                    if (HasTypedHandlers(_ptyExitHandlers) &&
+                        json.Deserialize(ZCodeJson.Info<PtyExitParams>()) is { } exit &&
+                        !string.IsNullOrEmpty(exit.PtyId))
+                    {
+                        InvokeTyped(_ptyExitHandlers, new PtyExit(exit.PtyId, exit.Code, exit.Signal), method);
+                    }
+                    break;
+
+                case DomainProtocol.Events.SessionFrame:
+                    if (HasTypedHandlers(_sessionFrameHandlers) &&
+                        json.Deserialize(ZCodeJson.Info<SessionFrameParams>()) is { } sessionFrame)
+                    {
+                        InvokeTyped(_sessionFrameHandlers, sessionFrame, method);
+                    }
+                    break;
+            }
+        }
+        catch (JsonException ex)
+        {
+            _log.Log(RpcLogLevel.Warning, $"malformed typed {method} payload ignored: {ex.Message}");
+        }
+    }
+
+    private bool HasTypedHandlers<T>(List<Action<T>> handlers)
+    {
+        lock (_handlerGate)
+        {
+            return handlers.Count > 0;
+        }
+    }
+
+    private static string? TryDecodeBase64(string value)
+    {
+        try
+        {
+            return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(value));
+        }
+        catch (FormatException)
+        {
+            return null;
         }
     }
 

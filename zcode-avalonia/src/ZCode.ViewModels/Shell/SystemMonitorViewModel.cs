@@ -405,55 +405,55 @@ public sealed partial class SystemMonitorViewModel : ObservableObject, IDisposab
 
     /// <summary><c>system</c> (整机系统) or <c>app</c> (ZCode 应用).</summary>
     [ObservableProperty]
-    private string _scope = "system";
+    public partial string Scope { get; set; } = "system";
 
     [ObservableProperty]
-    private bool _isExpanded = true;
+    public partial bool IsExpanded { get; set; } = true;
 
     [ObservableProperty]
-    private bool _isDetailOpen;
+    public partial bool IsDetailOpen { get; set; }
 
     [ObservableProperty]
-    private bool _isNarrowCollapsed;
+    public partial bool IsNarrowCollapsed { get; set; }
 
     [ObservableProperty]
-    private double _cpuPercent;
+    public partial double CpuPercent { get; set; }
 
     [ObservableProperty]
-    private double _memoryPercent;
+    public partial double MemoryPercent { get; set; }
 
     [ObservableProperty]
-    private double _storagePercent;
+    public partial double StoragePercent { get; set; }
 
     [ObservableProperty]
-    private string _cpuLabel = "0%";
+    public partial string CpuLabel { get; set; } = "0%";
 
     [ObservableProperty]
-    private string _memoryLabel = "0%";
+    public partial string MemoryLabel { get; set; } = "0%";
 
     [ObservableProperty]
-    private string _storageLabel = "0%";
+    public partial string StorageLabel { get; set; } = "0%";
 
     [ObservableProperty]
-    private string _networkLabel = "↓0B/s";
+    public partial string NetworkLabel { get; set; } = "↓0B/s";
 
     [ObservableProperty]
-    private string _temperatureLabel = string.Empty;
+    public partial string TemperatureLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _hasTemperature;
+    public partial bool HasTemperature { get; set; }
 
     [ObservableProperty]
-    private string _memoryDetail = "—";
+    public partial string MemoryDetail { get; set; } = "—";
 
     [ObservableProperty]
-    private string _storageDetail = "—";
+    public partial string StorageDetail { get; set; } = "—";
 
     [ObservableProperty]
-    private string _networkDetail = "↓ 0B/s · ↑ 0B/s";
+    public partial string NetworkDetail { get; set; } = "↓ 0B/s · ↑ 0B/s";
 
     [ObservableProperty]
-    private string _appThreadLabel = "—";
+    public partial string AppThreadLabel { get; set; } = "—";
 
     public SystemMonitorViewModel(
         Func<string?>? workspacePath = null,

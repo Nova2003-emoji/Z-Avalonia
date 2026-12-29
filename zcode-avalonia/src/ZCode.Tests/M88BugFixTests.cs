@@ -86,8 +86,7 @@ public sealed class M88BugFixTests
 
         void SendFrame(SessionFrameParams frame)
         {
-            var json = ZCodeJson.SerializeToElement(frame);
-            onFrame!.Invoke(stack.Sessions, [json]);
+            onFrame!.Invoke(stack.Sessions, [frame]);
         }
 
         // Session A has rowId=3 -> partId "asst-A" (1-turn window starting at rowId=2, no older rows).

@@ -19,49 +19,49 @@ public sealed partial class PluginsViewModel
     public ObservableCollection<string> RecentDecisionAudits { get; } = [];
 
     [ObservableProperty]
-    private bool _isDecisionConfigOpen;
+    public partial bool IsDecisionConfigOpen { get; set; }
 
     [ObservableProperty]
-    private string _decisionBaseUrl = string.Empty;
+    public partial string DecisionBaseUrl { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _decisionModel = string.Empty;
+    public partial string DecisionModel { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _decisionApiKeyInput = string.Empty;
+    public partial string DecisionApiKeyInput { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _decisionApiKeyEnvVar = "ZCODE_DECISION_API_KEY";
+    public partial string DecisionApiKeyEnvVar { get; set; } = "ZCODE_DECISION_API_KEY";
 
     [ObservableProperty]
-    private string _decisionAutoApproveThreshold = "0.85";
+    public partial string DecisionAutoApproveThreshold { get; set; } = "0.85";
 
     [ObservableProperty]
-    private string _decisionMaxRiskScore = "0.60";
+    public partial string DecisionMaxRiskScore { get; set; } = "0.60";
 
     [ObservableProperty]
-    private string _decisionDenyThreshold = "0.85";
+    public partial string DecisionDenyThreshold { get; set; } = "0.85";
 
     [ObservableProperty]
-    private string _decisionTimeoutMs = "3000";
+    public partial string DecisionTimeoutMs { get; set; } = "3000";
 
     [ObservableProperty]
-    private string _decisionMaxConsecutiveDenies = "3";
+    public partial string DecisionMaxConsecutiveDenies { get; set; } = "3";
 
     [ObservableProperty]
-    private bool _decisionOnlyInAutonomousMode = true;
+    public partial bool DecisionOnlyInAutonomousMode { get; set; } = true;
 
     [ObservableProperty]
-    private string _decisionTrustedPrefixes = AutonomousDecisionConfig.Default.TrustedCommandPrefixes;
+    public partial string DecisionTrustedPrefixes { get; set; } = AutonomousDecisionConfig.Default.TrustedCommandPrefixes;
 
     [ObservableProperty]
-    private string _decisionBlockedPatterns = string.Empty;
+    public partial string DecisionBlockedPatterns { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _decisionTestStatus = "尚未测试（填写 Base URL 与模型 ID 后点击「测试决策模型」）";
+    public partial string DecisionTestStatus { get; set; } = "尚未测试（填写 Base URL 与模型 ID 后点击「测试决策模型」）";
 
     [ObservableProperty]
-    private bool _isTestingDecisionModel;
+    public partial bool IsTestingDecisionModel { get; set; }
 
     public string DecisionApiKeyHint =>
         _clientPlugins?.HasStoredDecisionApiKey == true

@@ -20,80 +20,80 @@ public sealed partial class UsageDetailViewModel : ObservableObject
     private readonly Func<string?> _projectId;
 
     [ObservableProperty]
-    private string _selectedScope = "all";
+    public partial string SelectedScope { get; set; } = "all";
 
     [ObservableProperty]
-    private string _selectedWindow = "7d";
+    public partial string SelectedWindow { get; set; } = "7d";
 
     [ObservableProperty]
-    private string _sortMode = "tokens";
+    public partial string SortMode { get; set; } = "tokens";
 
     [ObservableProperty]
-    private bool _isCny;
+    public partial bool IsCny { get; set; }
 
     public string CurrencyLabel => IsCny ? "币种：¥" : "币种：$";
 
     partial void OnIsCnyChanged(bool value) => OnPropertyChanged(nameof(CurrencyLabel));
 
     [ObservableProperty]
-    private bool _isLoading;
+    public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    private string _statusText = "统计未加载";
+    public partial string StatusText { get; set; } = "统计未加载";
 
     [ObservableProperty]
-    private string _overviewText = "—";
+    public partial string OverviewText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _rateText = "—";
+    public partial string RateText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _tokensText = "—";
+    public partial string TokensText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _cacheText = "—";
+    public partial string CacheText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _costText = "—";
+    public partial string CostText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _toolText = "—";
+    public partial string ToolText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _dailyText = "—";
+    public partial string DailyText { get; set; } = "—";
 
     [ObservableProperty]
-    private string _kpiTokensValue = "—";
+    public partial string KpiTokensValue { get; set; } = "—";
 
     [ObservableProperty]
-    private string _kpiRequestsValue = "—";
+    public partial string KpiRequestsValue { get; set; } = "—";
 
     [ObservableProperty]
-    private string _kpiSpeedValue = "—";
+    public partial string KpiSpeedValue { get; set; } = "—";
 
     [ObservableProperty]
-    private string _kpiCostValue = "—";
+    public partial string KpiCostValue { get; set; } = "—";
 
     [ObservableProperty]
-    private string _kpiTokensCaption = "总 Tokens";
+    public partial string KpiTokensCaption { get; set; } = "总 Tokens";
 
     [ObservableProperty]
-    private string _kpiRequestsCaption = "请求 · 轮次";
+    public partial string KpiRequestsCaption { get; set; } = "请求 · 轮次";
 
     [ObservableProperty]
-    private string _kpiSpeedCaption = "平均速度";
+    public partial string KpiSpeedCaption { get; set; } = "平均速度";
 
     [ObservableProperty]
-    private string _kpiCostCaption = "预估费用";
+    public partial string KpiCostCaption { get; set; } = "预估费用";
 
     [ObservableProperty]
-    private string? _lastExportPath;
+    public partial string? LastExportPath { get; set; }
 
     [ObservableProperty]
-    private string? _turnId;
+    public partial string? TurnId { get; set; }
 
     [ObservableProperty]
-    private string _exportStatusText = "尚未导出";
+    public partial string ExportStatusText { get; set; } = "尚未导出";
 
     public UsageDetailViewModel(ITelemetryService? telemetry = null,
         Func<string?>? sessionId = null, Func<string?>? projectId = null)

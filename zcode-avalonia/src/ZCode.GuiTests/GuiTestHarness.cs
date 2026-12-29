@@ -328,8 +328,8 @@ public sealed class GuiTestHarness : IAsyncDisposable
     {
         var onFrame = typeof(RpcSessionService).GetMethod("OnFrame", BindingFlags.Instance | BindingFlags.NonPublic)
                       ?? throw new MissingMethodException(nameof(RpcSessionService), "OnFrame");
-        var json = ZCodeJson.SerializeToElement(frame);
-        onFrame.Invoke(Sessions, [json]);
+        // OnFrame is typed (Action<SessionFrameParams>) since the Batch 3 typed hot-path migration.
+        onFrame.Invoke(Sessions, [frame]);
         PumpUi();
     }
 

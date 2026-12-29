@@ -1,7 +1,11 @@
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading.Channels;
+using ZCode.Domain.Json;
+using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
 
@@ -13,8 +17,14 @@ namespace ZCode.Host.Host;
 /// blocking frame sends, propagates per-request cancellation immediately, and preserves strict
 /// FIFO ordering for mutating writes targeting the same <c>sessionId</c> via synchronous enqueue
 /// into a single-consumer per-session queue (eliminating ThreadPool scheduling races).
+/// <para>
+/// Implements <see cref="ITypedFrameTransport"/>: RPC responses, regular <c>evt.*</c> notifications
+/// and hot-path typed events (<c>evt.pty.data</c>, <c>evt.pty.exit</c>, <c>evt.session.frame</c>)
+/// all flow through ONE <see cref="Channel{T}"/> of <see cref="TransportFrame"/> so ordering is
+/// strict FIFO while hot events skip the JSON round-trip entirely.
+/// </para>
 /// </summary>
-public sealed class InProcessHostTransport : IRequestCancellableTransport
+public sealed class InProcessHostTransport : IRequestCancellableTransport, ITypedFrameTransport
 {
     private static readonly FrozenSet<string> SerializedSessionWrites = new[]
     {
@@ -41,7 +51,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
     private readonly InProcessHostDispatcher _dispatcher;
     private readonly IDisposable _eventSubscription;
     private readonly IAsyncDisposable? _ownedRuntime;
-    private readonly Channel<byte[]> _incoming = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions
+    private readonly Channel<TransportFrame> _incoming = Channel.CreateUnbounded<TransportFrame>(new UnboundedChannelOptions
     {
         SingleReader = true,
         SingleWriter = false,
@@ -65,7 +75,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         ArgumentNullException.ThrowIfNull(eventBus);
         _ownedRuntime = ownedRuntime;
-        _eventSubscription = eventBus.Subscribe(EnqueueIncoming);
+        _eventSubscription = eventBus.SubscribeUnified(EnqueueIncoming);
     }
 
     public string Name => "inproc:dotnet";
@@ -87,7 +97,7 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
         }
     }
 
-    private void EnqueueIncoming(byte[] frame)
+    private void EnqueueIncoming(TransportFrame frame)
     {
         if (_incoming.Writer.TryWrite(frame))
         {
@@ -95,6 +105,8 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
             UpdatePeak(ref _peakIncomingDepth, depth);
         }
     }
+
+    private void EnqueueIncoming(byte[] response) => EnqueueIncoming(new TransportFrame(response));
 
     private static void UpdatePeak(ref int peak, int candidate)
     {
@@ -279,6 +291,15 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadFramesAsync(
         [EnumeratorCancellation] CancellationToken ct)
     {
+        await foreach (var frame in ReadTypedFramesAsync(ct).ConfigureAwait(false))
+        {
+            yield return frame.IsTyped ? SerializeTypedFrame(frame) : frame.RawJson;
+        }
+    }
+
+    public async IAsyncEnumerable<TransportFrame> ReadTypedFramesAsync(
+        [EnumeratorCancellation] CancellationToken ct)
+    {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
         var reader = _incoming.Reader;
 
@@ -303,6 +324,103 @@ public sealed class InProcessHostTransport : IRequestCancellableTransport
                 yield return frame;
             }
         }
+    }
+
+    /// <summary>
+    /// Raw <see cref="IHostTransport"/> compatibility: materialize a typed hot event back into the
+    /// exact JSON-RPC notification hostd would have written, so non-typed readers see identical wire JSON.
+    /// </summary>
+    private byte[] SerializeTypedFrame(TransportFrame frame)
+    {
+        var buffer = new ArrayBufferWriter<byte>(512);
+        string method;
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("jsonrpc", "2.0");
+
+            if (frame.PtyData is { } ptyData)
+            {
+                method = DomainProtocol.Events.PtyData;
+                writer.WriteString("method", method);
+                writer.WritePropertyName("params");
+                writer.WriteStartObject();
+                writer.WriteNumber("v", DomainProtocol.EventVersion);
+                if (frame.Epoch is not null) writer.WriteString("epoch", frame.Epoch);
+                if (frame.Seq > 0) writer.WriteNumber("seq", frame.Seq);
+                writer.WriteString("ptyId", ptyData.PtyId);
+                writer.WriteNumber("chunkSeq", ptyData.Seq);
+                writer.WriteString("data", ptyData.Data);
+                writer.WriteEndObject();
+            }
+            else if (frame.PtyExit is { } ptyExit)
+            {
+                method = DomainProtocol.Events.PtyExit;
+                writer.WriteString("method", method);
+                writer.WritePropertyName("params");
+                writer.WriteStartObject();
+                writer.WriteNumber("v", DomainProtocol.EventVersion);
+                if (frame.Epoch is not null) writer.WriteString("epoch", frame.Epoch);
+                if (frame.Seq > 0) writer.WriteNumber("seq", frame.Seq);
+                writer.WriteString("ptyId", ptyExit.PtyId);
+                if (ptyExit.Code.HasValue) writer.WriteNumber("code", ptyExit.Code.Value);
+                else writer.WriteNull("code");
+                writer.WriteEndObject();
+            }
+            else
+            {
+                method = DomainProtocol.Events.SessionFrame;
+                var sessionFrame = frame.SessionFrame ?? new SessionFrameParams();
+                writer.WriteString("method", method);
+                writer.WritePropertyName("params");
+                writer.WriteStartObject();
+                writer.WriteNumber("v", sessionFrame.V);
+                writer.WriteString("epoch", sessionFrame.Epoch);
+                writer.WriteNumber("seq", sessionFrame.Seq);
+                writer.WriteString("topic", sessionFrame.Topic);
+                if (sessionFrame.SubscriptionId is not null)
+                    writer.WriteString("subscriptionId", sessionFrame.SubscriptionId);
+                else
+                    writer.WriteNull("subscriptionId");
+                writer.WriteNumber("fromSeq", sessionFrame.FromSeq ?? 0);
+                writer.WriteNumber("toSeq", sessionFrame.ToSeq ?? 0);
+                if (frame.DeliveryKind is not null)
+                    writer.WriteString("deliveryKind", frame.DeliveryKind);
+                else
+                    writer.WriteNull("deliveryKind");
+                writer.WritePropertyName("payload");
+                writer.WriteStartObject();
+                WritePayload(writer, sessionFrame.Payload);
+                writer.WriteEndObject();
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    private static void WritePayload(Utf8JsonWriter writer, SessionFramePayloadDto payload)
+    {
+        writer.WriteString("kind", payload.Kind);
+        writer.WriteNumber("wireVersion", payload.WireVersion);
+        if (payload.Deltas is { } deltas)
+        {
+            writer.WritePropertyName("deltas");
+            WriteJson(writer, deltas);
+        }
+
+        if (payload.Snapshot is { } snapshot)
+        {
+            writer.WritePropertyName("snapshot");
+            WriteJson(writer, snapshot);
+        }
+    }
+
+    private static void WriteJson<T>(Utf8JsonWriter writer, T value) where T : notnull
+    {
+        JsonSerializer.Serialize(writer, value, ZCodeJson.Info<T>());
     }
 
     public async ValueTask DisposeAsync()

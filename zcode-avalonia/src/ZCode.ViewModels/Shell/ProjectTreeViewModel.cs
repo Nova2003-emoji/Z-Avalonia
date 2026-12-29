@@ -17,13 +17,13 @@ public sealed partial class ProjectTreeViewModel : ObservableObject
     private string? _lastSearchQuery;
 
     [ObservableProperty]
-    private ProjectViewModel? _selectedProject;
+    public partial ProjectViewModel? SelectedProject { get; set; }
 
     [ObservableProperty]
-    private bool _isLoading;
+    public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    private string? _error;
+    public partial string? Error { get; set; }
 
     public ProjectTreeViewModel() => _log = NullRpcLogger.Instance;
 
@@ -246,13 +246,13 @@ public sealed partial class ProjectViewModel : ObservableObject
     public ObservableCollection<TaskItemViewModel> VisibleTasks { get; } = [];
 
     [ObservableProperty]
-    private bool _isExpanded = true;
+    public partial bool IsExpanded { get; set; } = true;
 
     [ObservableProperty]
-    private bool _showAllTasks;
+    public partial bool ShowAllTasks { get; set; }
 
     [ObservableProperty]
-    private bool _isTreeLoaded;
+    public partial bool IsTreeLoaded { get; set; }
 
     public bool HasMoreTasks => !ShowAllTasks && string.IsNullOrWhiteSpace(_lastSearchQuery) && _totalMatchingTasks > DefaultVisibleTasks;
 

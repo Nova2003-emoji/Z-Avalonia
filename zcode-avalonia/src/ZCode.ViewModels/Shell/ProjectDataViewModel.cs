@@ -28,13 +28,13 @@ public sealed partial class ProjectDataViewModel : ObservableObject
     public bool IsAvailable => _data is not null;
 
     [ObservableProperty]
-    private RemovedProjectViewModel? _selectedRemoved;
+    public partial RemovedProjectViewModel? SelectedRemoved { get; set; }
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     /// <summary>Header badge only: the full sentence is rendered once in the status line.</summary>
     public string CountLabel => $"{RemovedProjects.Count} 项";

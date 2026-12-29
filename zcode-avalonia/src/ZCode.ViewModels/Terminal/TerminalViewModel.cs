@@ -24,28 +24,28 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
     private int _disposed;
 
     [ObservableProperty]
-    private string _output = string.Empty;
+    public partial string Output { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _input = string.Empty;
+    public partial string Input { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isOpen;
+    public partial bool IsOpen { get; set; }
 
     [ObservableProperty]
-    private string _statusText = "终端未打开";
+    public partial string StatusText { get; set; } = "终端未打开";
 
     [ObservableProperty]
-    private string? _ptyId;
+    public partial string? PtyId { get; set; }
 
     [ObservableProperty]
-    private string _shellLabel = "—";
+    public partial string ShellLabel { get; set; } = "—";
 
     [ObservableProperty]
-    private int _cols = 120;
+    public partial int Cols { get; set; } = 120;
 
     [ObservableProperty]
-    private int _rows = 32;
+    public partial int Rows { get; set; } = 32;
 
     public TerminalViewModel(IPtyService? pty, Func<string?> cwd, IUiDispatcher? dispatcher = null)
     {

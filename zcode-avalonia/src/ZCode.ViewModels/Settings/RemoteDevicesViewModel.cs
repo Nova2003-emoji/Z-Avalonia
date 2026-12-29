@@ -37,52 +37,52 @@ public sealed partial class RemoteDevicesViewModel : ObservableObject, IDisposab
     public bool IsAvailable => _remote is not null;
 
     [ObservableProperty]
-    private RemoteHostRowViewModel? _selectedHost;
+    public partial RemoteHostRowViewModel? SelectedHost { get; set; }
 
     [ObservableProperty]
-    private RemoteProjectRowViewModel? _selectedProject;
+    public partial RemoteProjectRowViewModel? SelectedProject { get; set; }
 
     [ObservableProperty]
-    private bool _autoReconnect = true;
+    public partial bool AutoReconnect { get; set; } = true;
 
     [ObservableProperty]
-    private string _hostId = string.Empty;
+    public partial string HostId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _displayName = string.Empty;
+    public partial string DisplayName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _host = string.Empty;
+    public partial string Host { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _username = string.Empty;
+    public partial string Username { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _portText = string.Empty;
+    public partial string PortText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _sshConfigAlias = string.Empty;
+    public partial string SshConfigAlias { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _privateKeyPath = string.Empty;
+    public partial string PrivateKeyPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _projectId = string.Empty;
+    public partial string ProjectId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _projectName = string.Empty;
+    public partial string ProjectName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _projectRoot = string.Empty;
+    public partial string ProjectRoot { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string? _error;
+    public partial string? Error { get; set; }
 
     [ObservableProperty]
-    private bool _isBusy;
+    public partial bool IsBusy { get; set; }
 
     public string SelectedHostLabel => SelectedHost?.Label ?? "未选择主机";
 
