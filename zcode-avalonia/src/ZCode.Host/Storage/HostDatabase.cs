@@ -239,10 +239,26 @@ public sealed class HostDatabase
     ];
 
     private readonly ZCodePaths _paths;
+    private readonly string _connectionString;
+    private readonly string? _parentDir;
+    private readonly Lock _initGate = new();
+    private volatile bool _initialized;
 
     public HostDatabase(ZCodePaths paths)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
+
+        var dbPath = _paths.TasksIndexDbPath;
+        _parentDir = Path.GetDirectoryName(dbPath);
+        // Pooling stays off: the desktop host and the tests open/close per operation, and a pool
+        // would keep the sqlite file open on Windows (blocking move/delete of the profile dir).
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+            DefaultTimeout = 5,
+        }.ToString();
     }
 
     public string DbPath => _paths.TasksIndexDbPath;
@@ -250,35 +266,14 @@ public sealed class HostDatabase
     public SqliteConnection Open()
     {
         var dbPath = _paths.TasksIndexDbPath;
-        var parent = Path.GetDirectoryName(dbPath);
-        if (!string.IsNullOrEmpty(parent))
-        {
-            try
-            {
-                Directory.CreateDirectory(parent);
-            }
-            catch (Exception ex)
-            {
-                throw HostRpcException.StorageError($"db.mkdir: {ex.Message}");
-            }
-        }
+        EnsureInitialized(dbPath);
 
-        var builder = new SqliteConnectionStringBuilder
-        {
-            DataSource = dbPath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-            DefaultTimeout = 5,
-        };
-
-        var conn = new SqliteConnection(builder.ToString());
+        var conn = new SqliteConnection(_connectionString);
         try
         {
             conn.Open();
+            // busy_timeout is a per-connection pragma, so it must run on every opened connection.
             ExecuteNonQuery(conn, "PRAGMA busy_timeout = 5000;");
-            ExecuteNonQuery(conn, SchemaSql);
-            EnsureColumns(conn);
-            ExecuteNonQuery(conn, "INSERT OR IGNORE INTO hosts(host_id,kind,position) VALUES('local','local',0);");
             return conn;
         }
         catch (HostRpcException)
@@ -290,6 +285,53 @@ public sealed class HostDatabase
         {
             conn.Dispose();
             throw HostRpcException.StorageError($"db.open {dbPath}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Create the profile dir, the schema, the column migrations and the local host row exactly once
+    /// per process/database file. Re-runs when the file disappeared from disk so a test (or a user
+    /// cleaning the profile) that deletes the DB transparently gets a fresh schema.
+    /// </summary>
+    private void EnsureInitialized(string dbPath)
+    {
+        if (_initialized && File.Exists(dbPath)) return;
+
+        lock (_initGate)
+        {
+            if (_initialized && File.Exists(dbPath)) return;
+
+            if (!string.IsNullOrEmpty(_parentDir))
+            {
+                try
+                {
+                    Directory.CreateDirectory(_parentDir);
+                }
+                catch (Exception ex)
+                {
+                    throw HostRpcException.StorageError($"db.mkdir: {ex.Message}");
+                }
+            }
+
+            using var conn = new SqliteConnection(_connectionString);
+            try
+            {
+                conn.Open();
+                ExecuteNonQuery(conn, "PRAGMA busy_timeout = 5000;");
+                ExecuteNonQuery(conn, SchemaSql);
+                EnsureColumns(conn);
+                ExecuteNonQuery(conn, "INSERT OR IGNORE INTO hosts(host_id,kind,position) VALUES('local','local',0);");
+            }
+            catch (HostRpcException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw HostRpcException.StorageError($"db.open {dbPath}: {ex.Message}");
+            }
+
+            _initialized = true;
         }
     }
 

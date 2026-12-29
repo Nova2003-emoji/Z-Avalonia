@@ -10,6 +10,10 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Focused hot-path regression tests (terminal coalescing, card cache) inspect internals. -->
+    <InternalsVisibleTo Include="ZCode.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../ZCode.Domain/ZCode.Domain.csproj" />
     <ProjectReference Include="../ZCode.Services/ZCode.Services.csproj" />
   </ItemGroup>

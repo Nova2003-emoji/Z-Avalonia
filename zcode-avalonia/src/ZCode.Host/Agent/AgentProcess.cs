@@ -365,10 +365,20 @@ public sealed class AgentProcess : IAgentClient
 
         if (!SafeHasExited() && grace > TimeSpan.Zero)
         {
-            var deadline = DateTimeOffset.UtcNow + grace;
-            while (!SafeHasExited() && DateTimeOffset.UtcNow < deadline)
+            // Wait on the process handle instead of polling: the exit signal wakes us immediately.
+            using var graceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            graceCts.CancelAfter(grace);
+            try
             {
-                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+                await _process.WaitForExitAsync(graceCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Grace expired (or the caller cancelled): fall through to the forced kill.
+            }
+            catch (InvalidOperationException)
+            {
+                // Process handle already gone.
             }
         }
 
@@ -398,11 +408,23 @@ public sealed class AgentProcess : IAgentClient
     {
         try
         {
-            await foreach (var line in _writeChannel.Reader.ReadAllAsync(_lifetimeCts.Token).ConfigureAwait(false))
+            var reader = _writeChannel.Reader;
+            var ct = _lifetimeCts.Token;
+            while (await reader.WaitToReadAsync(ct).ConfigureAwait(false))
             {
-                await _process.StandardInput.WriteLineAsync(line).ConfigureAwait(false);
-                await _process.StandardInput.FlushAsync(_lifetimeCts.Token).ConfigureAwait(false);
+                // Drain everything already queued, then flush once per batch: a burst of requests
+                // (subscribe + commands + server replies) costs one pipe flush instead of N.
+                while (reader.TryRead(out var line))
+                {
+                    await _process.StandardInput.WriteLineAsync(line).ConfigureAwait(false);
+                }
+
+                await _process.StandardInput.FlushAsync(ct).ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled drain (view model / host shutdown).
         }
         catch
         {
@@ -674,19 +696,24 @@ public sealed class AgentProcess : IAgentClient
     {
         try
         {
-            while (!_lifetimeCts.IsCancellationRequested)
+            if (SafeHasExited())
             {
-                if (SafeHasExited())
-                {
-                    EmitExitedOnce();
-                    return;
-                }
-                await Task.Delay(750, _lifetimeCts.Token).ConfigureAwait(false);
+                EmitExitedOnce();
+                return;
             }
+
+            // Event-driven: the OS signals the process handle on exit, so there is no 750ms polling
+            // latency and zero idle CPU wakeups while a long turn streams.
+            await _process.WaitForExitAsync(_lifetimeCts.Token).ConfigureAwait(false);
+            EmitExitedOnce();
         }
         catch (OperationCanceledException)
         {
             // Disposed.
+        }
+        catch (InvalidOperationException)
+        {
+            // Process handle already released (disposed): nothing left to monitor.
         }
     }
 

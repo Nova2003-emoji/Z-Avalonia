@@ -126,7 +126,7 @@ public sealed class TerminalPanelTests
 
         await WaitUntilAsync(() => terminal.Output.Length >= TerminalViewModel.MaxOutputChars,
             TimeSpan.FromSeconds(5));
-        Assert.True(terminal.Output.Length <= TerminalViewModel.MaxOutputChars);
+        Assert.Equal(TerminalViewModel.MaxOutputChars, terminal.Output.Length);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

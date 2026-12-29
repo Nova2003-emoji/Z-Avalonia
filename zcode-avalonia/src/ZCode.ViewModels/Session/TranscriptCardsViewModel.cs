@@ -72,9 +72,9 @@ public sealed partial class TranscriptCardViewModel : ObservableObject
     public string PartId { get; }
 
     /// <summary>Absolute transcript row id of the first source row (checkpoint target).</summary>
-    public long RowId { get; }
+    public long RowId { get; private set; }
 
-    public string? TurnId { get; }
+    public string? TurnId { get; private set; }
 
     public bool IsUser => Kind == TranscriptCardKind.User;
 
@@ -219,6 +219,21 @@ public sealed partial class TranscriptCardViewModel : ObservableObject
         HasDiff = draft.HasDiff;
         Text = draft.Text;
         if (IsAssistant) Markdown = draft.Text;
+
+        // A row can be re-identified in place (optimistic row adopted by the server row id, or a
+        // turn id that only lands with the final row): keep the checkpoint target current.
+        if (RowId != draft.RowId)
+        {
+            RowId = draft.RowId;
+            OnPropertyChanged(nameof(RowId));
+        }
+
+        if (!string.Equals(TurnId, draft.TurnId, StringComparison.Ordinal))
+        {
+            TurnId = draft.TurnId;
+            OnPropertyChanged(nameof(TurnId));
+        }
+
         SyncLines(DiffLines, draft.Lines);
         SyncRows(GroupRows, draft.Rows);
     }
@@ -296,7 +311,16 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
     public void SetModelCatalog(IReadOnlyList<ModelDescriptor>? catalog) => _modelCatalog = catalog;
 
     private sealed record CachedRow(string Text, TranscriptRole Role, string? ToolName, string? Kind,
-        bool IsStreaming, IReadOnlyList<TranscriptCardDraft> Drafts);
+        bool IsStreaming, IReadOnlyList<TranscriptCardDraft> Drafts, long RowId, string? TurnId);
+
+    // Reusable per-Sync scratch buffers. Sync only ever runs on the UI thread, so a flat 33ms tick
+    // over the 300-row window no longer allocates four fresh collections.
+    private readonly List<TranscriptCardDraft> _scratchDrafts = [];
+    private readonly List<TranscriptCardDraft> _scratchAggregated = [];
+    private readonly HashSet<string> _scratchSeen = new(StringComparer.Ordinal);
+    private readonly List<TranscriptCardViewModel> _scratchNext = [];
+    private readonly HashSet<string> _scratchKeepKeys = new(StringComparer.Ordinal);
+    private readonly List<string> _scratchStale = [];
 
     public ObservableCollection<TranscriptCardViewModel> Cards { get; } = [];
 
@@ -316,72 +340,103 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        var drafts = new List<TranscriptCardDraft>(rows.Count);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var totalChars = 0;
-        for (var i = 0; i < rows.Count; i++)
+        var drafts = _scratchDrafts;
+        var seen = _scratchSeen;
+        var next = _scratchNext;
+        var keepKeys = _scratchKeepKeys;
+        drafts.Clear();
+        seen.Clear();
+        next.Clear();
+        keepKeys.Clear();
+
+        try
         {
-            var row = rows[i];
-            if (string.IsNullOrEmpty(row.PartId)) continue;
-            if (!seen.Add(row.PartId)) continue;
-            drafts.AddRange(DraftsFor(row, windowStart + i));
-            totalChars += row.Text.Length;
-        }
-
-        TotalChars = totalChars;
-
-        // Aggregate consecutive read-only tool drafts into one compact line.
-        var normalized = AggregateReadOnlyTools(drafts);
-
-        var next = new List<TranscriptCardViewModel>(normalized.Count);
-        foreach (var draft in normalized)
-        {
-            if (!_byKey.TryGetValue(draft.Key, out var card))
+            var totalChars = 0;
+            for (var i = 0; i < rows.Count; i++)
             {
-                card = new TranscriptCardViewModel(draft.Key, draft.Kind, draft.PartId, draft.RowId,
-                    draft.TurnId);
-                _byKey[draft.Key] = card;
+                var row = rows[i];
+                if (string.IsNullOrEmpty(row.PartId)) continue;
+                if (!seen.Add(row.PartId)) continue;
+                drafts.AddRange(DraftsFor(row, windowStart + i));
+                totalChars += row.Text.Length;
             }
 
-            card.Apply(draft);
-            if (card.IsAssistant && card.TurnId is { Length: > 0 } turn &&
-                _rateByTurn.TryGetValue(turn, out var rate))
+            TotalChars = totalChars;
+
+            // Aggregate consecutive read-only tool drafts into one compact line.
+            var normalized = AggregateReadOnlyTools(drafts, _scratchAggregated);
+
+            foreach (var draft in normalized)
             {
-                card.SetRateSummary(rate);
+                if (!_byKey.TryGetValue(draft.Key, out var card))
+                {
+                    card = new TranscriptCardViewModel(draft.Key, draft.Kind, draft.PartId, draft.RowId,
+                        draft.TurnId);
+                    _byKey[draft.Key] = card;
+                }
+
+                card.Apply(draft);
+                if (card.IsAssistant && card.TurnId is { Length: > 0 } turn &&
+                    _rateByTurn.TryGetValue(turn, out var rate))
+                {
+                    card.SetRateSummary(rate);
+                }
+
+                next.Add(card);
+                keepKeys.Add(card.Key);
             }
 
-            next.Add(card);
-        }
+            // Drop cards (and parsed drafts) that left the window: a long session must not grow the
+            // side caches while the resident window stays capped at 300 rows.
+            if (_byKey.Count != keepKeys.Count)
+            {
+                var stale = _scratchStale;
+                foreach (var key in _byKey.Keys)
+                {
+                    if (!keepKeys.Contains(key)) stale.Add(key);
+                }
+                foreach (var key in stale) _byKey.Remove(key);
+                stale.Clear();
+            }
 
-        // Drop cards (and parsed drafts) that left the window: a long session must not grow the
-        // side caches while the resident window stays capped at 300 rows.
-        var keepParts = seen;
-        var keepKeys = new HashSet<string>(next.Select(card => card.Key), StringComparer.Ordinal);
-        if (_byKey.Count != keepKeys.Count)
+            if (_cache.Count > seen.Count)
+            {
+                var stale = _scratchStale;
+                foreach (var key in _cache.Keys)
+                {
+                    if (!seen.Contains(key)) stale.Add(key);
+                }
+                foreach (var key in stale) _cache.Remove(key);
+                stale.Clear();
+            }
+
+            if (_rateByTurn.Count > 120)
+            {
+                var stale = _scratchStale;
+                var drop = _rateByTurn.Count - 120;
+                foreach (var key in _rateByTurn.Keys)
+                {
+                    if (stale.Count >= drop) break;
+                    stale.Add(key);
+                }
+                foreach (var key in stale) _rateByTurn.Remove(key);
+                stale.Clear();
+            }
+
+            ApplyCollectionOrder(next);
+        }
+        finally
         {
-            foreach (var stale in _byKey.Keys.Where(key => !keepKeys.Contains(key)).ToArray())
-            {
-                _byKey.Remove(stale);
-            }
+            // Never keep ViewModel/draft/key references alive on the scratch lists across a sync
+            // (or a session switch / Clear()).
+            drafts.Clear();
+            _scratchAggregated.Clear();
+            next.Clear();
+            keepKeys.Clear();
+            _scratchSeen.Clear();
+            _scratchStale.Clear();
         }
 
-        if (_cache.Count > keepParts.Count)
-        {
-            foreach (var stale in _cache.Keys.Where(key => !keepParts.Contains(key)).ToArray())
-            {
-                _cache.Remove(stale);
-            }
-        }
-
-        if (_rateByTurn.Count > 120)
-        {
-            foreach (var stale in _rateByTurn.Keys.Take(_rateByTurn.Count - 120).ToArray())
-            {
-                _rateByTurn.Remove(stale);
-            }
-        }
-
-        ApplyCollectionOrder(next);
         OnPropertyChanged(nameof(CardCount));
         Changed?.Invoke();
     }
@@ -415,6 +470,12 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
         _cache.Clear();
         _byKey.Clear();
         _rateByTurn.Clear();
+        _scratchDrafts.Clear();
+        _scratchAggregated.Clear();
+        _scratchSeen.Clear();
+        _scratchNext.Clear();
+        _scratchKeepKeys.Clear();
+        _scratchStale.Clear();
         TotalChars = 0;
         Cards.Clear();
         Changed?.Invoke();
@@ -451,12 +512,34 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
             string.Equals(cached.Kind, row.Kind, StringComparison.Ordinal) &&
             cached.IsStreaming == row.IsStreaming)
         {
-            return cached.Drafts.Select(draft => draft with { RowId = rowId, TurnId = row.TurnId, IsStreaming = row.IsStreaming }).ToArray();
+            // Unchanged row (the normal case for a 300-row window on a 33ms tick): hand back the
+            // cached drafts untouched, zero allocations, unless the row position/identity moved.
+            if (cached.RowId == rowId &&
+                string.Equals(cached.TurnId, row.TurnId, StringComparison.Ordinal))
+            {
+                return cached.Drafts;
+            }
+
+            var rebound = CloneDrafts(cached.Drafts, rowId, row.TurnId);
+            _cache[row.PartId] = cached with { Drafts = rebound, RowId = rowId, TurnId = row.TurnId };
+            return rebound;
         }
 
         var drafts = Parse(row, rowId);
-        _cache[row.PartId] = new CachedRow(row.Text, row.Role, row.ToolName, row.Kind, row.IsStreaming, drafts);
+        _cache[row.PartId] = new CachedRow(row.Text, row.Role, row.ToolName, row.Kind, row.IsStreaming,
+            drafts, rowId, row.TurnId);
         return drafts;
+    }
+
+    private static TranscriptCardDraft[] CloneDrafts(IReadOnlyList<TranscriptCardDraft> drafts, long rowId,
+        string? turnId)
+    {
+        var clone = new TranscriptCardDraft[drafts.Count];
+        for (var i = 0; i < clone.Length; i++)
+        {
+            clone[i] = drafts[i] with { RowId = rowId, TurnId = turnId };
+        }
+        return clone;
     }
 
     private static List<TranscriptCardDraft> Parse(TranscriptMessage row, long rowId)
@@ -544,9 +627,10 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
             row.Text, "上下文已压缩", "上下文已压缩", meta, string.Empty, "⇣", false, row.IsStreaming);
     }
 
-    private static List<TranscriptCardDraft> AggregateReadOnlyTools(List<TranscriptCardDraft> drafts)
+    private static List<TranscriptCardDraft> AggregateReadOnlyTools(List<TranscriptCardDraft> drafts,
+        List<TranscriptCardDraft> result)
     {
-        var result = new List<TranscriptCardDraft>(drafts.Count);
+        result.Clear();
         for (var i = 0; i < drafts.Count; i++)
         {
             var draft = drafts[i];

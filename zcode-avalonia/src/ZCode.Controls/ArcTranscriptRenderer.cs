@@ -250,6 +250,21 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
 
     public bool HasSelection => _selectAll || !string.IsNullOrEmpty(GetActiveSelectedText());
 
+    private static int CountMatches(string field, string query)
+    {
+        if (field.Length == 0) return 0;
+        var span = field.AsSpan();
+        var stride = Math.Max(1, query.Length);
+        var matches = 0;
+        for (var index = span.IndexOf(query, StringComparison.OrdinalIgnoreCase); index >= 0;
+             index = span.IndexOf(query, StringComparison.OrdinalIgnoreCase))
+        {
+            matches++;
+            span = span[(index + stride)..];
+        }
+        return matches;
+    }
+
     public int Find(string query)
     {
         Flush();
@@ -260,16 +275,11 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
         for (var cardIdx = 0; cardIdx < _cards.Count; cardIdx++)
         {
             var card = _cards[cardIdx];
-            var haystack = card.Text + "\n" + card.Summary + "\n" + card.ToolName;
-            var cardMatches = 0;
-            var start = 0;
-            while (start < haystack.Length)
-            {
-                var index = haystack.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
-                if (index < 0) break;
-                cardMatches++;
-                start = index + Math.Max(1, query.Length);
-            }
+            // Search the three fields in place: a per-card `Text + "\n" + Summary + "\n" + ToolName`
+            // string was the only allocation on the (per-keystroke) search path.
+            var cardMatches = CountMatches(card.Text, query)
+                + CountMatches(card.Summary, query)
+                + CountMatches(card.ToolName, query);
 
             if (cardMatches > 0)
             {

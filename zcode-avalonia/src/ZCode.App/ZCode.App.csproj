@@ -17,6 +17,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EventSourceSupport>false</EventSourceSupport>
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <!--
+      Metrics/HTTP activity instrumentation and the managed debugger are dead weight in the
+      shipping image: nothing consumes System.Diagnostics.Metrics or Activity HTTP propagation,
+      and a release build is never attached to a debugger. Stack traces stay enabled.
+    -->
+    <MetricsSupport>false</MetricsSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <DebuggerSupport Condition="'$(PublishAot)' == 'true'">false</DebuggerSupport>
     <UseNativeHttpHandler>false</UseNativeHttpHandler>
     <InvariantTimezone>false</InvariantTimezone>
 

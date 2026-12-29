@@ -56,7 +56,10 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
     private sealed record PendingUserRow(string PartId, string? TurnId, string Text);
 
-    private Timer? _flushTimer;
+    private readonly Lock _flushTimerGate = new();
+    private readonly TimeProvider _timeProvider;
+    private readonly ITimer? _flushTimer;
+    private volatile bool _flushTimerDisposed;
     private int _flushScheduled;
     private int _disposed;
     private bool _turnActive;
@@ -111,14 +114,27 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         int pageSize = DefaultPageSize,
         int maxResidentRows = DefaultMaxResidentRows,
         bool autoFlush = true,
-        int coalesceMs = DefaultCoalesceMs)
+        int coalesceMs = DefaultCoalesceMs,
+        TimeProvider? timeProvider = null)
     {
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _dispatcher = dispatcher ?? InlineUiDispatcher.Instance;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _document = new TranscriptDocument(maxResidentRows);
         PageSize = Math.Clamp(pageSize, 1, maxResidentRows);
         _autoFlush = autoFlush;
         _coalesceMs = Math.Clamp(coalesceMs, 8, 250);
+
+        if (_autoFlush)
+        {
+            // One timer for the view model's whole life: streaming arms/disarms it 30x/s and a
+            // per-flush `new Timer(...)` + closure + Dispose was pure GC pressure.
+            _flushTimer = _timeProvider.CreateTimer(
+                static state => ((SessionViewModel)state!).OnFlushTimer(),
+                this,
+                Timeout.InfiniteTimeSpan,
+                Timeout.InfiniteTimeSpan);
+        }
     }
 
     public int PageSize { get; }
@@ -609,8 +625,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     /// <summary>Merge buffered deltas into the document and notify the renderer once.</summary>
     public void FlushPending()
     {
-        DisposeFlushTimer();
-        Interlocked.Exchange(ref _flushScheduled, 0);
+        DisarmFlushTimer();
 
         var drained = _coalescer.Drain();
         if (drained.Count == 0) return;
@@ -656,25 +671,60 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
     private void ScheduleFlush()
     {
-        if (!_autoFlush) return;
+        if (!_autoFlush || _flushTimer is null || _flushTimerDisposed) return;
         if (Interlocked.CompareExchange(ref _flushScheduled, 1, 0) != 0) return;
 
-        _flushTimer = new Timer(_ =>
+        ArmFlushTimer();
+    }
+
+    private void ArmFlushTimer()
+    {
+        try
         {
-            try
-            {
-                _dispatcher.Post(FlushPending);
-            }
-            catch (ObjectDisposedException)
-            {
-                // ViewModel disposed while a flush was in flight.
-            }
-        }, null, _coalesceMs, Timeout.Infinite);
+            // Zero allocations per streamed batch: re-arm the shared timer instead of creating one.
+            _flushTimer?.Change(TimeSpan.FromMilliseconds(_coalesceMs), Timeout.InfiniteTimeSpan);
+        }
+        catch (ObjectDisposedException)
+        {
+            _flushScheduled = 0;
+        }
+    }
+
+    private void OnFlushTimer()
+    {
+        try
+        {
+            _dispatcher.Post(FlushPending);
+        }
+        catch (ObjectDisposedException)
+        {
+            // ViewModel disposed while a flush was in flight.
+        }
+    }
+
+    /// <summary>Cancel a scheduled flush without disposing the shared timer.</summary>
+    private void DisarmFlushTimer()
+    {
+        Interlocked.Exchange(ref _flushScheduled, 0);
+        if (_flushTimerDisposed) return;
+        try
+        {
+            _flushTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed concurrently with the disarm.
+        }
     }
 
     private void DisposeFlushTimer()
     {
-        var timer = Interlocked.Exchange(ref _flushTimer, null);
+        ITimer? timer;
+        lock (_flushTimerGate)
+        {
+            _flushTimerDisposed = true;
+            timer = _flushTimer;
+        }
         timer?.Dispose();
     }
 
@@ -729,7 +779,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     public void Clear()
     {
         _coalescer.Clear();
-        DisposeFlushTimer();
+        DisarmFlushTimer();
         _pendingUserRows.Clear();
         _attachmentNotes.Clear();
         _frameLogEpoch = string.Empty;

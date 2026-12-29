@@ -44,6 +44,9 @@ public sealed class SessionProjection
 /// </summary>
 public sealed class V4ProtocolTranslator
 {
+    /// <summary>Possible array payload keys of an <c>index</c> frame (static: no per-frame array).</summary>
+    private static readonly string[] IndexArrayKeys = ["upserted", "updated", "sessions", "entries"];
+
     private readonly AgentSupervisor _supervisor;
     private readonly IHostEventSink _events;
     private readonly NotificationHandlers _notifications;
@@ -475,8 +478,7 @@ public sealed class V4ProtocolTranslator
             _indexCache[topic] = pObj.DeepClone();
         }
 
-        string[] arrayKeys = ["upserted", "updated", "sessions", "entries"];
-        foreach (var key in arrayKeys)
+        foreach (var key in IndexArrayKeys)
         {
             if (pObj[key] is not JsonArray arr)
                 continue;

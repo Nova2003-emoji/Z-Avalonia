@@ -87,9 +87,11 @@ public sealed class FileWatcherService : IAsyncDisposable
     {
         try
         {
-            while (!ct.IsCancellationRequested)
+            // PeriodicTimer paces the first tick one interval after start (same as the old
+            // Task.Delay-first loop) and cancels through WaitForNextTickAsync(ct) cleanly.
+            using var timer = new PeriodicTimer(_pollInterval);
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                await Task.Delay(_pollInterval, ct).ConfigureAwait(false);
                 var after = TakeSnapshot(dirPath, recursive);
                 if (SnapshotsEqual(before, after))
                     continue;

@@ -219,16 +219,32 @@ public sealed partial class PtyManager : IAsyncDisposable
     /// Decodes complete UTF-8 prefix from <paramref name="buffer"/>, keeping any incomplete
     /// trailing multi-byte sequence for the next read.
     /// </summary>
-    private static string DecodeUtf8Streaming(ref List<byte> pending, ReadOnlySpan<byte> incoming, bool flush)
+    internal static string DecodeUtf8Streaming(ref List<byte> pending, ReadOnlySpan<byte> incoming, bool flush)
     {
-        if (!incoming.IsEmpty)
+        if (pending.Count == 0)
         {
-            for (int i = 0; i < incoming.Length; i++)
+            // Fast path: nothing carried over, so decode straight from the read buffer (zero copy).
+            // Only a trailing partial sequence (0-3 bytes) is retained for the next read.
+            if (incoming.IsEmpty)
+                return "";
+
+            if (flush)
+                return Encoding.UTF8.GetString(incoming);
+
+            int validLen = FindIncompleteSequenceStart(incoming, incoming.Length);
+            if (validLen == incoming.Length)
+                return Encoding.UTF8.GetString(incoming);
+
+            var decoded = Encoding.UTF8.GetString(incoming[..validLen]);
+            // Keep the whole partial sequence (lead + any continuation bytes already read) so the
+            // pending path sees exactly the same byte run as before.
+            for (int i = validLen; i < incoming.Length; i++)
                 pending.Add(incoming[i]);
+            return decoded;
         }
 
-        if (pending.Count == 0)
-            return "";
+        if (!incoming.IsEmpty)
+            pending.AddRange(incoming);
 
         if (flush)
         {
@@ -237,34 +253,50 @@ public sealed partial class PtyManager : IAsyncDisposable
             return all;
         }
 
-        // Check up to last 3 bytes for an incomplete UTF-8 sequence
-        int validLen = pending.Count;
-        int checkStart = Math.Max(0, pending.Count - 3);
-        for (int i = pending.Count - 1; i >= checkStart; i--)
-        {
-            byte b = pending[i];
-            if ((b & 0x80) == 0)
-                break; // ASCII
-            if ((b & 0xC0) == 0xC0)
-            {
-                int expected = (b & 0xE0) == 0xC0 ? 2
-                    : (b & 0xF0) == 0xE0 ? 3
-                    : (b & 0xF8) == 0xF0 ? 4
-                    : 1;
-                int available = pending.Count - i;
-                if (available < expected)
-                    validLen = i;
-                break;
-            }
-        }
-
-        if (validLen == 0)
+        int keepFrom = FindIncompleteSequenceStart(CollectionsMarshal.AsSpan(pending), pending.Count);
+        if (keepFrom == 0)
             return "";
 
-        var span = CollectionsMarshal.AsSpan(pending)[..validLen];
-        var decoded = Encoding.UTF8.GetString(span);
-        pending.RemoveRange(0, validLen);
-        return decoded;
+        var span = CollectionsMarshal.AsSpan(pending)[..keepFrom];
+        var text = Encoding.UTF8.GetString(span);
+        if (keepFrom == pending.Count)
+            pending.Clear();
+        else
+            pending.RemoveRange(0, keepFrom);
+        return text;
+    }
+
+    /// <summary>
+    /// Returns the length of the decodable prefix of <paramref name="buffer"/>: an incomplete
+    /// multi-byte sequence split across reads is left in the tail (checked within the last 3 bytes).
+    /// </summary>
+    private static int FindIncompleteSequenceStart(ReadOnlySpan<byte> buffer, int count)
+    {
+        // The old scan inspected only the last 3 bytes: find the lead byte of the sequence that
+        // ends in the buffer (walking back over continuation bytes) and count how many of its bytes
+        // are already present. 0xC0-0xFF opens a 2/3/4-byte sequence; a lone 0x80-0xBF/0xF8+ is
+        // treated as a 1-byte unit (never split), exactly like the original implementation.
+        int lead = count - 1;
+        int back = Math.Max(0, count - 4);
+        while (lead >= back && (buffer[lead] & 0xC0) == 0x80)
+            lead--;
+
+        if (lead < back)
+            return count; // > 4 trailing non-ASCII bytes: nothing to keep (matches old scan).
+
+        byte b = buffer[lead];
+        if ((b & 0x80) == 0)
+            return count; // ASCII
+
+        if ((b & 0xC0) != 0xC0)
+            return count; // stray continuation / invalid lead: treated as a complete unit
+
+        int expected = (b & 0xE0) == 0xC0 ? 2
+            : (b & 0xF0) == 0xE0 ? 3
+            : (b & 0xF8) == 0xF0 ? 4
+            : 1;
+        int available = count - lead;
+        return available < expected ? lead : count;
     }
 
     private interface IPtySession : IDisposable

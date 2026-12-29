@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -17,10 +18,10 @@ public sealed class DiagnosticsHandlers
 {
     public const long MaxCrashBytes = 2L * 1024 * 1024;
 
-    private static readonly string[] SecretKeySubstrings =
-    [
-        "token", "secret", "password", "passwd", "apikey", "api_key", "authorization", "credential",
-    ];
+    /// <summary>Case-insensitive substring matcher (SIMD multi-pattern, no per-key loop).</summary>
+    private static readonly SearchValues<string> SecretKeySubstrings = SearchValues.Create(
+        ["token", "secret", "password", "passwd", "apikey", "api_key", "authorization", "credential"],
+        StringComparison.OrdinalIgnoreCase);
 
     private readonly ZCodePaths _paths;
     private readonly SettingsStore _settings;
@@ -322,15 +323,7 @@ public sealed class DiagnosticsHandlers
         }
     }
 
-    private static bool IsSecretKey(string key)
-    {
-        foreach (var sub in SecretKeySubstrings)
-        {
-            if (key.Contains(sub, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
+    private static bool IsSecretKey(string key) => key.AsSpan().ContainsAny(SecretKeySubstrings);
 
     private static bool IsSecretValue(string value)
     {
