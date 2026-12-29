@@ -25,7 +25,7 @@
 ```jsonc
 → host.hello {
     "protocol": "zcode.domain/1",
-    "client": { "name": "ZCode.Avalonia", "version": "0.1.0" },
+    "client": { "name": "ZCode.Avalonia", "version": "0.1.5" },
     "capabilities": ["session.frames.v3", "interaction.resolve.v1"]
   }
 ← { "protocol": "zcode.domain/1", "hostd": "4.0.0-dotnet", "pid": 1234,
@@ -84,6 +84,9 @@
 | `pty.write` | `ptyId, data` | `{ok, bytes}` |
 | `pty.resize` | `ptyId, cols, rows` | `{ok, cols, rows}` |
 | `pty.close` | `ptyId` | `{ok, closed}`（未知 id → `-32060 pty.not-found`） |
+| `provider.*` | `list`/`save`/`delete`/`fetchModels`/`testModel`/`resolveModelConfig`/`refreshModelsCatalog` | 自定义 Provider 管理、`zcode-builtin.json` + `models.dev` 智能能力解析与目录刷新 |
+| `usage.codingPlanQuota` | `{}` | 官方 OAuth 已登录时返回 BigModel / Z.AI Coding Plan 套餐档位、5h/周/月额度窗口与重置倒计时；未登录不发外网请求 |
+| `setting.*` / `mcp.*` / `skills.*` / `memory.*` / `subagents.*` / `automation.*` / `offPeak.*` / `plugins.*` / `fs.*` | 见 `DomainProtocol.Methods` | 设置、扩展中心、自动化队列、记忆、子代理与文件树完整进程内 RPC |
 
 #### 3.1 方法命名
 
@@ -107,6 +110,9 @@ canonical 名称；草案期的 Rust 别名（`rpc.*`、`taskGroup.*`、`session
 | `evt.pty.data` | `{ptyId, chunkSeq, data \| b64}` | `TerminalViewModel` 追加输出（上限 200k 字符） |
 | `evt.pty.exit` | `{ptyId, code?, signal?}` | 终端标记退出；`pty.close` 也会收到 |
 | `evt.fs.changed` | `{watchId, paths[], overflow}` | 文件抽屉/编辑状态刷新 |
+| `evt.session.streamRecovery` | `{sessionId, status, attempt?, maxAttempts?, nextRetryDelayMs?, message?}` | 转录区顶部断流重连提示横幅，有新内容/轮次结束/快照刷新时自动清除 |
+| `evt.session.turnMetrics` | `{sessionId, ttftMs?, tokensPerSec?, inputTokens?, outputTokens?, costUsd?}` | 状态栏与回复脚注实时指标 |
+| `evt.session.contextComposition` | `{sessionId, totalTokens, limitTokens, buckets[]}` | 上下文占比环与洞察面板 |
 
 ### 4.1 `evt.session.frame` 载荷（`V4ProtocolTranslator` 已把 v4 帧拍平）
 
@@ -136,7 +142,7 @@ canonical 名称；草案期的 Rust 别名（`rpc.*`、`taskGroup.*`、`session
 | `row.appended` / `row.upserted` | `row{rowId,kind,entityId,turnId,createdAt(ms),text,state,toolName,status,inputText,…}` | → `TranscriptRow`（整行状态，文本权威，不累加） |
 | `row.delta` | `rowId, path:"text"\|"inputText"\|"output.text"\|"summaryText", append` | `path=="text"` → `part.delta` 增量 |
 | `state.updated` | `patch.control.phase` / `patch.meta.title` / `patch.config` | `phase=="running"` → turn start；终态（`completedSuccess`/`completedInterrupted`/`failed`）→ turn end；标题 → `evt.session.title` |
-| `row.removed` | `rowId` | 记录（M3 不驱动 UI） |
+| `row.removed` | `fromRowId` / `rowId` | `SessionService` 清理行缓存并驱动 `TranscriptDocument.RemoveFromRowId` 截断后续行（含尾部临时行） |
 
 行 → 领域角色映射：`userInput`=user/text；`assistantText`=assistant/text；`reasoning`=assistant/reasoning；
 `toolCall`=tool/toolCall（`partId = toolCallId`）；`artifact`=assistant/artifact；`subagent`=tool/subagent；
