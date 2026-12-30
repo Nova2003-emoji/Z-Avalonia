@@ -34,12 +34,154 @@ public sealed class SubagentsStore
         "Explore",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly FrozenSet<string> AllowedColors = new[]
+    {
+        "red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> AllowedPermissionModes = new[]
+    {
+        "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> AllowedMemoryScopes = new[]
+    {
+        "user", "project", "local",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     private readonly ZCodePaths _paths;
 
     public SubagentsStore(ZCodePaths paths)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
     }
+
+    /// <summary>
+    /// Builds the strict <c>SubagentRuntimeConfig</c> snapshot returned to <c>zcode-agent</c> in
+    /// response to bidirectional <c>subagents/readRuntimeConfig</c> requests.
+    /// Returns <c>{ "kind": "ready", ... }</c> matching official <c>subagentRuntimeConfigSchema</c>,
+    /// or <c>{ "kind": "built-in-fallback" }</c> if reading fails unexpectedly.
+    /// </summary>
+    public JsonObject ReadRuntimeConfig(string? workspacePath)
+    {
+        try
+        {
+            var state = ReadState();
+            var disabled = ReadStringSet(state["disabledAgentIds"] as JsonArray);
+
+            var byName = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+            var diagnostics = new JsonArray();
+
+            var userDir = UserAgentsDir();
+            LoadAgentsFromDir(userDir, userDir, "user", disabled, byName, diagnostics);
+
+            if (!string.IsNullOrWhiteSpace(workspacePath))
+            {
+                var wsDir = WorkspaceAgentsDir(workspacePath);
+                LoadAgentsFromDir(wsDir, Path.GetFullPath(workspacePath), "workspace", disabled, byName, diagnostics);
+            }
+
+            var profilesArr = new JsonArray();
+            foreach (var raw in byName.Values)
+            {
+                var scope = raw["scope"]?.GetValue<string>();
+                var enabled = raw["enabled"] is JsonValue ev && ev.TryGetValue<bool>(out var eb) && eb;
+                if (string.Equals(scope, "user", StringComparison.Ordinal) && !enabled)
+                    continue;
+
+                var profile = ProjectRuntimeProfile(raw);
+                if (profile is not null)
+                    profilesArr.Add((JsonNode)profile);
+            }
+
+            var builtInOverrides = new JsonObject();
+            if (state["builtInModelSelectionOverrides"] is JsonObject rawBuiltIn)
+            {
+                foreach (var key in BuiltInNames)
+                {
+                    if (rawBuiltIn[key] is JsonObject sel && IsValidModelSelection(sel))
+                        builtInOverrides[key] = sel.DeepClone();
+                }
+            }
+
+            var pluginOverrides = new JsonObject();
+            if (state["pluginAgentModelSelectionOverrides"] is JsonObject rawPlugin)
+            {
+                foreach (var (key, node) in rawPlugin)
+                {
+                    if (!string.IsNullOrWhiteSpace(key) && node is JsonObject sel && IsValidModelSelection(sel))
+                        pluginOverrides[key] = sel.DeepClone();
+                }
+            }
+
+            return new JsonObject
+            {
+                ["kind"] = "ready",
+                ["profiles"] = profilesArr,
+                ["builtInModelSelectionOverrides"] = builtInOverrides,
+                ["pluginAgentModelSelectionOverrides"] = pluginOverrides,
+            };
+        }
+        catch
+        {
+            return new JsonObject { ["kind"] = "built-in-fallback" };
+        }
+    }
+
+    private static JsonObject? ProjectRuntimeProfile(JsonObject raw)
+    {
+        var name = raw["name"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(name)) return null;
+
+        var scope = raw["scope"]?.GetValue<string>();
+        var source = string.Equals(scope, "workspace", StringComparison.Ordinal) ? "project" : "user";
+
+        var profile = new JsonObject
+        {
+            ["name"] = name,
+            ["description"] = raw["description"]?.GetValue<string>() ?? string.Empty,
+            ["source"] = source,
+            ["systemPrompt"] = raw["systemPrompt"]?.GetValue<string>() ?? string.Empty,
+        };
+
+        if (raw["path"]?.GetValue<string>() is { Length: > 0 } path)
+            profile["path"] = path;
+        if (raw["modelSelection"] is JsonObject ms && IsValidModelSelection(ms))
+            profile["modelSelection"] = ms.DeepClone();
+        if (raw["background"] is JsonValue bg && bg.TryGetValue<bool>(out var bgVal))
+            profile["background"] = bgVal;
+        if (raw["injectAgentsMd"] is JsonValue iam && iam.TryGetValue<bool>(out var iamVal))
+            profile["injectAgentsMd"] = iamVal;
+        if (raw["color"]?.GetValue<string>() is { } color && AllowedColors.Contains(color))
+            profile["color"] = color;
+        if (raw["permissionMode"]?.GetValue<string>() is { } perm && AllowedPermissionModes.Contains(perm))
+            profile["permissionMode"] = perm;
+        if (raw["memory"]?.GetValue<string>() is { } mem && AllowedMemoryScopes.Contains(mem))
+            profile["memory"] = mem;
+        if (raw["maxTurns"] is JsonValue mt && mt.TryGetValue<int>(out var mtVal) && mtVal > 0)
+            profile["maxTurns"] = mtVal;
+
+        foreach (var listKey in new[] { "tools", "disallowedTools", "skills", "mcpServers" })
+        {
+            if (raw[listKey] is JsonArray arr && arr.Count > 0)
+            {
+                var copy = new JsonArray();
+                foreach (var item in arr)
+                {
+                    if (item is JsonValue v && v.TryGetValue<string>(out var s))
+                        copy.Add((JsonNode)JsonValue.Create(s)!);
+                }
+                if (copy.Count > 0)
+                    profile[listKey] = copy;
+            }
+        }
+
+        return profile;
+    }
+
+    private static bool IsValidModelSelection(JsonObject sel) =>
+        !string.IsNullOrWhiteSpace(V4ProtocolTranslator.FindString(sel, "providerId")) &&
+        !string.IsNullOrWhiteSpace(V4ProtocolTranslator.FindString(sel, "modelId"));
 
     public JsonObject ListAgents(string workspacePath, string? mode)
     {
@@ -421,6 +563,7 @@ public sealed class SubagentsStore
 
         if (scalars.TryGetValue("color", out var color)) obj["color"] = color;
         if (scalars.TryGetValue("permissionMode", out var perm)) obj["permissionMode"] = perm;
+        if (scalars.TryGetValue("memory", out var mem)) obj["memory"] = mem;
         if (scalars.TryGetValue("maxTurns", out var mt) && int.TryParse(mt, out var mtVal) && mtVal > 0)
             obj["maxTurns"] = mtVal;
         if (scalars.TryGetValue("background", out var bg) && bool.TryParse(bg, out var bgVal))
@@ -434,7 +577,7 @@ public sealed class SubagentsStore
             if (sel is not null) obj["modelSelection"] = sel;
         }
 
-        foreach (var listKey in new[] { "tools", "disallowedTools", "skills" })
+        foreach (var listKey in new[] { "tools", "disallowedTools", "skills", "mcpServers" })
         {
             if (lists.TryGetValue(listKey, out var lst) && lst.Count > 0)
             {

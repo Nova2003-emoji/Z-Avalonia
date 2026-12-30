@@ -68,6 +68,97 @@ public sealed class BatchAHostHardeningTests : IDisposable
     }
 
     [Fact]
+    public void BuildSubagentRuntimeConfig_returns_strict_ready_snapshot_and_filters_disabled_user_agents()
+    {
+        Assert.Equal("built-in-fallback", AgentProcess.BuildSubagentRuntimeConfig(null, null, _tempDir)["kind"]!.GetValue<string>());
+
+        var wsDir = Path.Combine(_tempDir, "ws");
+        Directory.CreateDirectory(wsDir);
+        var store = new SubagentsStore(_paths);
+
+        store.SaveAgent(wsDir, new System.Text.Json.Nodes.JsonObject
+        {
+            ["name"] = "user-helper",
+            ["description"] = "User level helper",
+            ["systemPrompt"] = "You help the user.",
+            ["color"] = "blue",
+            ["permissionMode"] = "plan",
+            ["maxTurns"] = 8,
+        }, scope: "user", oldFilePath: null, agentId: null);
+
+        store.SaveAgent(wsDir, new System.Text.Json.Nodes.JsonObject
+        {
+            ["name"] = "disabled-helper",
+            ["description"] = "Disabled user helper",
+            ["systemPrompt"] = "Should be filtered out.",
+        }, scope: "user", oldFilePath: null, agentId: null);
+        store.SetAgentEnabled(wsDir, "user:user:disabled-helper", enabled: false);
+
+        store.SaveAgent(wsDir, new System.Text.Json.Nodes.JsonObject
+        {
+            ["name"] = "repo-auditor",
+            ["description"] = "Workspace auditor",
+            ["systemPrompt"] = "Audit workspace changes.",
+        }, scope: "workspace", oldFilePath: null, agentId: null);
+
+        store.SetBuiltInModelOverride(wsDir, "Explore", new System.Text.Json.Nodes.JsonObject
+        {
+            ["providerId"] = "openai",
+            ["modelId"] = "gpt-5-mini",
+        });
+
+        var reqParams = new System.Text.Json.Nodes.JsonObject
+        {
+            ["sessionId"] = "sess_1",
+            ["workspace"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["workspacePath"] = wsDir,
+                ["workspaceKey"] = "ws-key",
+            },
+        };
+
+        var cfg = AgentProcess.BuildSubagentRuntimeConfig(store, reqParams, _tempDir);
+        Assert.Equal("ready", cfg["kind"]!.GetValue<string>());
+
+        var profiles = cfg["profiles"]!.AsArray();
+        Assert.Equal(2, profiles.Count);
+        var byName = profiles.ToDictionary(n => n!["name"]!.GetValue<string>(), n => n!.AsObject());
+        Assert.True(byName.ContainsKey("user-helper"));
+        Assert.True(byName.ContainsKey("repo-auditor"));
+        Assert.False(byName.ContainsKey("disabled-helper"));
+
+        // Strict schema check: workspace -> "project", no settings-only keys (id/scope/enabled/readOnly).
+        Assert.Equal("user", byName["user-helper"]["source"]!.GetValue<string>());
+        Assert.Equal("project", byName["repo-auditor"]["source"]!.GetValue<string>());
+        foreach (var profile in byName.Values)
+        {
+            Assert.Null(profile["id"]);
+            Assert.Null(profile["scope"]);
+            Assert.Null(profile["enabled"]);
+            Assert.Null(profile["readOnly"]);
+        }
+
+        var overrides = cfg["builtInModelSelectionOverrides"]!.AsObject();
+        Assert.Equal("gpt-5-mini", overrides["Explore"]!["modelId"]!.GetValue<string>());
+        Assert.NotNull(cfg["pluginAgentModelSelectionOverrides"]?.AsObject());
+    }
+
+    [Fact]
+    public void BuildBrowserUnavailableReply_returns_backend_unavailable_and_rejects_openScope()
+    {
+        var req = new System.Text.Json.Nodes.JsonObject
+        {
+            ["controlScopeId"] = "scope_1",
+            ["command"] = new System.Text.Json.Nodes.JsonObject { ["method"] = "openScope" },
+        };
+        var reply = AgentProcess.BuildBrowserUnavailableReply(req);
+        Assert.False(reply["ok"]!.GetValue<bool>());
+        Assert.Equal("backend_unavailable", reply["error"]!["code"]!.GetValue<string>());
+        Assert.Equal("rejected", reply["scope"]!["state"]!.GetValue<string>());
+        Assert.Equal("scope_1", reply["scope"]!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task OAuthClient_dispose_does_not_dispose_injected_http_client()
     {
         var creds = CredentialStore.Resolve(_paths);

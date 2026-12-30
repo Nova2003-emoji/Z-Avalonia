@@ -40,6 +40,7 @@ public sealed class AgentProcess : IAgentClient
     private readonly ProcessTreeGuard? _jobGuard;
     private readonly CredentialStore _credentials;
     private readonly SettingsStore? _settings;
+    private readonly SubagentsStore? _subagents;
     private readonly Channel<string> _writeChannel;
     private readonly Lock _readerOrderGate = new();
     private readonly Queue<string> _readerOverflow = new();
@@ -65,12 +66,14 @@ public sealed class AgentProcess : IAgentClient
         ProcessTreeGuard? jobGuard,
         CredentialStore credentials,
         string workspacePath,
-        SettingsStore? settings = null)
+        SettingsStore? settings = null,
+        SubagentsStore? subagents = null)
     {
         _process = process;
         _jobGuard = jobGuard;
         _credentials = credentials;
         _settings = settings;
+        _subagents = subagents;
         WorkspacePath = workspacePath;
 
         var msHex = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString("x", CultureInfo.InvariantCulture);
@@ -108,7 +111,8 @@ public sealed class AgentProcess : IAgentClient
         DiscoveredAgent? discoveredOverride = null,
         bool skipBootstrapProbe = false,
         CancellationToken ct = default,
-        SettingsStore? settings = null)
+        SettingsStore? settings = null,
+        SubagentsStore? subagents = null)
     {
         var discovered = discoveredOverride ?? paths.DiscoverAgent()
             ?? throw HostRpcException.AgentUnavailable(
@@ -132,7 +136,7 @@ public sealed class AgentProcess : IAgentClient
         }
 
         var guard = ProcessTreeGuard.TryAttach(process);
-        var agent = new AgentProcess(process, guard, credentials, workspacePath, settings);
+        var agent = new AgentProcess(process, guard, credentials, workspacePath, settings, subagents);
 
         try
         {
@@ -611,6 +615,18 @@ public sealed class AgentProcess : IAgentClient
                 SendServerReply(idNode, BuildRuntimePreferences(_settings));
                 return;
 
+            case "subagents/readRuntimeConfig":
+                SendServerReply(idNode, BuildSubagentRuntimeConfig(_subagents, reqParams, WorkspacePath));
+                return;
+
+            case "interaction/browserList":
+                SendServerReply(idNode, new JsonObject { ["browsers"] = new JsonArray() });
+                return;
+
+            case "interaction/browserExecute":
+                SendServerReply(idNode, BuildBrowserUnavailableReply(reqParams));
+                return;
+
             case "interaction/requestOfficialMcpAuthHeaders":
                 // Official Server MCP requires paired ZCode JWT + MaaS JWT entitlement headers
                 // bound to a verified ZCode API origin; keep safe anonymous downgrade when absent.
@@ -714,6 +730,47 @@ public sealed class AgentProcess : IAgentClient
         {
             return false;
         }
+    }
+
+    internal static JsonObject BuildSubagentRuntimeConfig(
+        SubagentsStore? subagents,
+        JsonNode? reqParams,
+        string fallbackWorkspacePath)
+    {
+        if (subagents is null)
+            return new JsonObject { ["kind"] = "built-in-fallback" };
+
+        var reqWorkspace = TryGetNonEmptyString(reqParams?["workspace"]?["workspacePath"], out var wsPath)
+            ? wsPath
+            : fallbackWorkspacePath;
+        return subagents.ReadRuntimeConfig(reqWorkspace);
+    }
+
+    internal static JsonObject BuildBrowserUnavailableReply(JsonNode? reqParams)
+    {
+        var reply = new JsonObject
+        {
+            ["ok"] = false,
+            ["error"] = new JsonObject
+            {
+                ["code"] = "backend_unavailable",
+                ["message"] = "browser control not available",
+            },
+            ["elapsedMs"] = 0,
+        };
+
+        var cmdMethod = reqParams?["command"]?["method"]?.GetValue<string>();
+        if (string.Equals(cmdMethod, "openScope", StringComparison.Ordinal) &&
+            TryGetNonEmptyString(reqParams?["controlScopeId"], out var scopeId))
+        {
+            reply["scope"] = new JsonObject
+            {
+                ["id"] = scopeId,
+                ["state"] = "rejected",
+            };
+        }
+
+        return reply;
     }
 
     internal static JsonObject BuildRuntimePreferences(SettingsStore? settings)
@@ -1089,14 +1146,20 @@ public sealed class ProcessAgentFactory : IAgentFactory
     private readonly ZCodePaths _paths;
     private readonly CredentialStore _credentials;
     private readonly SettingsStore? _settings;
+    private readonly SubagentsStore? _subagents;
 
-    public ProcessAgentFactory(ZCodePaths paths, CredentialStore credentials, SettingsStore? settings = null)
+    public ProcessAgentFactory(
+        ZCodePaths paths,
+        CredentialStore credentials,
+        SettingsStore? settings = null,
+        SubagentsStore? subagents = null)
     {
         _paths = paths;
         _credentials = credentials;
         _settings = settings;
+        _subagents = subagents;
     }
 
     public async Task<IAgentClient> SpawnAsync(string workspacePath, CancellationToken ct = default) =>
-        await AgentProcess.SpawnAsync(_paths, _credentials, workspacePath, ct: ct, settings: _settings).ConfigureAwait(false);
+        await AgentProcess.SpawnAsync(_paths, _credentials, workspacePath, ct: ct, settings: _settings, subagents: _subagents).ConfigureAwait(false);
 }

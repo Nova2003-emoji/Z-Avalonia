@@ -149,8 +149,9 @@ public static class InProcessHostFactory
         var oauth = new OAuthClient(credentials, httpClient);
         var providers = new ProviderConfigStore(resolvedPaths, credentials, httpClient);
 
+        var subagentsStore = new SubagentsStore(resolvedPaths);
         var notificationHandlers = new NotificationHandlers(eventBus);
-        var effectiveAgentFactory = agentFactory ?? new ProcessAgentFactory(resolvedPaths, credentials, settings);
+        var effectiveAgentFactory = agentFactory ?? new ProcessAgentFactory(resolvedPaths, credentials, settings, subagentsStore);
         var supervisor = new AgentSupervisor(effectiveAgentFactory, eventBus, supervisorOptions);
         var translator = new V4ProtocolTranslator(supervisor, eventBus, notificationHandlers);
         supervisor.OnAgentStartedAsync = translator.OnAgentStartedAsync;
@@ -178,7 +179,6 @@ public static class InProcessHostFactory
         var mcpStore = new McpConfigStore(resolvedPaths);
         var memoryStore = new MemoryStore(resolvedPaths);
         var skillsStore = new SkillsStore(resolvedPaths);
-        var subagentsStore = new SubagentsStore(resolvedPaths);
         var automationStore = new AutomationStore(db);
         var offPeakStore = new OffPeakStore(db);
 
