@@ -27,8 +27,12 @@ public sealed class ShellSessionNavigationTests
 
         var notes = Assert.Single(main.Projects.Projects, project => project.Id == "proj-notes");
         var zcode = Assert.Single(main.Projects.Projects, project => project.Id == "proj-zcode");
+        main.StatusText = string.Empty;
         main.Projects.Select(zcode);
         Assert.Equal(zcode.Id, main.Projects.SelectedProject?.Id);
+        // Wait for OnProjectSelected -> LoadProjectAsync(zcode) to settle so it cannot race with
+        // adding the task or overwrite StatusText after SelectedTask triggers OpenTaskAsync.
+        await WaitUntilAsync(() => main.StatusText.StartsWith($"项目：{zcode.Name}", StringComparison.Ordinal));
 
         // A real session in the (non-selected) notes project — exactly what a sidebar task row opens.
         var info = await stack.Sessions.CreateAsync(notes.Id, notes.PrimaryRoot, title: "跨项目会话");
