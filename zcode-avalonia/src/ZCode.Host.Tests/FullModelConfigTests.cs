@@ -85,11 +85,72 @@ public sealed class FullModelConfigTests : IDisposable
         Assert.True(again.SupportsNativeWebSearch);
         Assert.False(again.SupportsMidConversationSystem);
 
+        // Official @zcode/shared/model-config `modelConfigDataSchema` is `.strict()` and forbids
+        // `displayName` inside provider_config.json; custom labels persist in avalonia-model-labels.json.
         var rule = ReadModelRule(paths, saved.ProviderId);
-        Assert.Equal("Vision Pro", rule["displayName"]!.GetValue<string>());
+        Assert.Null(rule["displayName"]);
         Assert.Equal(64_000, rule["optionSpecs"]!["maxOutputTokens"]!["max"]!.GetValue<long>());
         Assert.True(rule["properties"]!["inputFormat"]!["supportsPdf"]!.GetValue<bool>());
         Assert.False(rule["properties"]!["supportsMidConversationSystem"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void Startup_auto_heals_legacy_displayName_out_of_provider_config_json_into_sidecar()
+    {
+        var paths = new ZCodePaths(homeDir: Path.Combine(_tempDir, "heal"));
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.ProviderConfigPath)!);
+        File.WriteAllText(paths.ProviderConfigPath, """
+        {
+          "schemaVersion": 1,
+          "config": {
+            "providerOrder": ["provider-legacy"],
+            "providerConfigRules": {
+              "providerRules": [
+                {
+                  "providerId": "provider-legacy",
+                  "providerName": "Legacy",
+                  "enabled": true,
+                  "config": {
+                    "group": "standard-personal",
+                    "access": { "type": "api-key", "apiKey": "test-key" },
+                    "api": { "type": "openai-chat-completions", "baseUrl": "https://api.example.com/v1" },
+                    "personalModelIds": ["auto/deepseek-v4.1-flash"],
+                    "modelOrder": ["auto/deepseek-v4.1-flash"]
+                  }
+                }
+              ]
+            },
+            "modelConfigRules": {
+              "providerModelRules": [
+                {
+                  "providerId": "provider-legacy",
+                  "modelId": "auto/deepseek-v4.1-flash",
+                  "config": {
+                    "enabled": true,
+                    "displayName": "DeepSeek V4.1 Flash",
+                    "properties": { "contextWindow": 1000000 }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """, Encoding.UTF8);
+
+        using var store = new ProviderConfigStore(paths, CredentialStore.Resolve(paths),
+            builtinCatalog: new BuiltinModelRuleCatalog(() => null));
+
+        // Legacy displayName must be stripped from provider_config.json and manualProviderModelRules added.
+        var healedRoot = JsonNode.Parse(File.ReadAllText(paths.ProviderConfigPath))!.AsObject();
+        var mcr = healedRoot["config"]!["modelConfigRules"]!.AsObject();
+        Assert.IsType<JsonArray>(mcr["manualProviderModelRules"]);
+        var ruleCfg = mcr["providerModelRules"]![0]!["config"]!.AsObject();
+        Assert.Null(ruleCfg["displayName"]);
+
+        // Yet ListProviders still surfaces the migrated custom label from avalonia-model-labels.json.
+        var (providers, _) = store.ListProviders();
+        var model = Assert.Single(Assert.Single(providers).Models);
+        Assert.Equal("DeepSeek V4.1 Flash", model.DisplayName);
     }
 
     [Fact]

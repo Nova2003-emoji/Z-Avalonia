@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ZCode.Domain.Rpc;
@@ -15,6 +16,8 @@ namespace ZCode.Host.Handlers;
 /// </summary>
 public sealed class ModelHandlers
 {
+    private static readonly TimeSpan RefreshRegistryTimeout = TimeSpan.FromSeconds(10);
+    private readonly ConditionalWeakTable<IAgentClient, long[]> _syncedRevisions = new();
     private readonly AgentSupervisor _supervisor;
     private readonly V4ProtocolTranslator _translator;
     private readonly ProviderConfigStore _providers;
@@ -112,6 +115,41 @@ public sealed class ModelHandlers
         return SerializeNode(result);
     }
 
+    /// <summary>
+    /// Ensures <paramref name="agent"/> has refreshed its in-memory provider registry whenever
+    /// <see cref="ProviderConfigStore.Revision"/> advanced since the last sync (or when forced).
+    /// Zero-cost no-op on steady state.
+    /// </summary>
+    public async Task EnsureAgentRegistryFreshAsync(
+        IAgentClient agent,
+        string reason,
+        CancellationToken ct,
+        bool force = false)
+    {
+        var currentRev = _providers.Revision;
+        var box = _syncedRevisions.GetValue(agent, static _ => [0L]);
+        if (!force && Volatile.Read(ref box[0]) >= currentRev)
+            return;
+
+        try
+        {
+            await agent.RequestAsync(
+                "provider/refreshRegistry",
+                new JsonObject { ["reason"] = reason },
+                RefreshRegistryTimeout,
+                ct).ConfigureAwait(false);
+            Volatile.Write(ref box[0], currentRev);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Best-effort: older/stub agents may not implement provider/refreshRegistry.
+        }
+    }
+
     public async Task<JsonObject> SwitchSessionModelAsync(
         string sessionId,
         string providerId,
@@ -122,6 +160,7 @@ public sealed class ModelHandlers
         CancellationToken ct)
     {
         var agent = await _supervisor.EnsureAsync(workspacePath, ct).ConfigureAwait(false);
+        await EnsureAgentRegistryFreshAsync(agent, "switch-model-config", ct).ConfigureAwait(false);
         var view = BuildModelView(agent.ModelSettings, requested: null, includeDisabled: false);
 
         var resolvedThought = string.IsNullOrWhiteSpace(thoughtLevel) ||
@@ -137,7 +176,18 @@ public sealed class ModelHandlers
         };
 
         var envelope = CasCommandRunner.BuildEnvelope(agent, sessionId, "switchModelConfig", payload, workspacePath);
-        var ack = await CasCommandRunner.SendCasAsync(agent, envelope, baseRevision, ct).ConfigureAwait(false);
+        JsonNode? ack;
+        try
+        {
+            ack = await CasCommandRunner.SendCasAsync(agent, envelope, baseRevision, ct).ConfigureAwait(false);
+        }
+        catch (HostRpcException ex) when (IsProviderNotInRegistryError(ex))
+        {
+            await EnsureAgentRegistryFreshAsync(agent, "switch-model-config-retry", ct, force: true)
+                .ConfigureAwait(false);
+            var retryEnvelope = CasCommandRunner.BuildEnvelope(agent, sessionId, "switchModelConfig", (JsonObject)payload.DeepClone(), workspacePath);
+            ack = await CasCommandRunner.SendCasAsync(agent, retryEnvelope, baseRevision, ct).ConfigureAwait(false);
+        }
 
         var selection = new JsonObject
         {
@@ -161,6 +211,11 @@ public sealed class ModelHandlers
             ["ack"] = ack?.DeepClone(),
         };
     }
+
+    private static bool IsProviderNotInRegistryError(HostRpcException ex) =>
+        ex.Message.Contains("not in the workspace model registry", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("provider.notInRegistry", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("Provider Registry", StringComparison.OrdinalIgnoreCase);
 
     public JsonObject? DefaultModelSelection(IAgentClient agent)
     {

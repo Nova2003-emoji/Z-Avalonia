@@ -108,6 +108,8 @@ public sealed partial class ProviderConfigStore : IDisposable
         {
             _modelsDevCatalog = modelsDevCatalog;
         }
+
+        EnsureSchemaCompliantOnDisk();
     }
 
     public void Dispose()
@@ -259,10 +261,11 @@ public sealed partial class ProviderConfigStore : IDisposable
             if (seen.Add(pid)) orderedIds.Add(pid);
         }
 
+        var sidecarLabels = LoadModelLabels();
         var summaries = new List<ProviderSummaryRecord>(orderedIds.Count);
         foreach (var pid in orderedIds)
         {
-            summaries.Add(BuildSummary(pid, rulesById[pid], modelRules));
+            summaries.Add(BuildSummary(pid, rulesById[pid], modelRules, sidecarLabels));
         }
 
         return (summaries, string.IsNullOrWhiteSpace(defaultProviderId) ? null : defaultProviderId);
@@ -333,6 +336,8 @@ public sealed partial class ProviderConfigStore : IDisposable
             }
 
             var root = LoadCheckedOrEmpty();
+            var labels = LoadModelLabels();
+            SanitizeProviderConfigForOfficialSchema(root, labels);
             var config = EnsureConfigObject(root);
             var providerRules = EnsureArray(EnsureObject(config, "providerConfigRules"), "providerRules");
             var providerOrder = EnsureArray(config, "providerOrder");
@@ -414,6 +419,11 @@ public sealed partial class ProviderConfigStore : IDisposable
             RemoveProviderModelRules(manualModelRules, providerId);
 
             var writtenModels = new HashSet<string>(StringComparer.Ordinal);
+            var existingLabels = labels.TryGetValue(providerId, out var prevMap)
+                ? new Dictionary<string, string>(prevMap, StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            var nextLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+
             foreach (var model in models)
             {
                 if (!writtenModels.Add(model.ModelId)) continue;
@@ -426,9 +436,27 @@ public sealed partial class ProviderConfigStore : IDisposable
                     ["modelId"] = model.ModelId,
                     ["config"] = BuildPersonalModelConfig(model, effectiveCw, smart, existingCfg),
                 });
+
+                if (!string.IsNullOrWhiteSpace(model.DisplayName)
+                    && !string.Equals(model.DisplayName, model.ModelId, StringComparison.Ordinal))
+                {
+                    nextLabels[model.ModelId] = model.DisplayName;
+                }
+                else if (model.DisplayName is null
+                    && existingLabels.TryGetValue(model.ModelId, out var preservedLabel)
+                    && !string.IsNullOrWhiteSpace(preservedLabel))
+                {
+                    nextLabels[model.ModelId] = preservedLabel;
+                }
             }
 
+            if (nextLabels.Count > 0)
+                labels[providerId] = nextLabels;
+            else
+                labels.Remove(providerId);
+
             WriteAtomicPrivate(root);
+            SaveModelLabels(labels);
             Interlocked.Increment(ref _revision);
         }
 
@@ -445,6 +473,8 @@ public sealed partial class ProviderConfigStore : IDisposable
         lock (_writeGate)
         {
             var root = LoadCheckedOrEmpty();
+            var labels = LoadModelLabels();
+            SanitizeProviderConfigForOfficialSchema(root, labels);
             var config = EnsureConfigObject(root);
             var providerRules = EnsureArray(EnsureObject(config, "providerConfigRules"), "providerRules");
             var providerOrder = EnsureArray(config, "providerOrder");
@@ -465,7 +495,9 @@ public sealed partial class ProviderConfigStore : IDisposable
             RemoveProviderModelRules(providerModelRules, providerId);
             RemoveProviderModelRules(manualModelRules, providerId);
 
+            var removedLabel = labels.Remove(providerId);
             WriteAtomicPrivate(root);
+            if (removedLabel) SaveModelLabels(labels);
             _credStore.UpdateMany([($"provider:{providerId}:apiKey", null)]);
             Interlocked.Increment(ref _revision);
         }
@@ -479,6 +511,8 @@ public sealed partial class ProviderConfigStore : IDisposable
         lock (_writeGate)
         {
             var root = LoadCheckedOrEmpty();
+            var labels = LoadModelLabels();
+            var sanitized = SanitizeProviderConfigForOfficialSchema(root, labels);
             var config = EnsureConfigObject(root);
             var providerRules = EnsureArray(EnsureObject(config, "providerConfigRules"), "providerRules");
 
@@ -497,6 +531,7 @@ public sealed partial class ProviderConfigStore : IDisposable
 
             target["enabled"] = enabled;
             WriteAtomicPrivate(root);
+            if (sanitized) SaveModelLabels(labels);
             Interlocked.Increment(ref _revision);
         }
 
@@ -905,7 +940,8 @@ public sealed partial class ProviderConfigStore : IDisposable
     private ProviderSummaryRecord BuildSummary(
         string pid,
         JsonObject rule,
-        Dictionary<(string, string), JsonObject> modelRules)
+        Dictionary<(string, string), JsonObject> modelRules,
+        Dictionary<string, Dictionary<string, string>> sidecarLabels)
     {
         var name = rule["providerName"]?.GetValue<string>() ?? pid;
         var enabled = rule["enabled"]?.GetValue<bool>() ?? true;
@@ -954,15 +990,17 @@ public sealed partial class ProviderConfigStore : IDisposable
                 reasoningLevels = ExtractReasoningLevels(mr["config"] as JsonObject);
                 modelCfg = mr["config"] as JsonObject;
             }
-            var smart = ResolveModelConfig(mid, apiType, baseUrl, name);
-            if (hasRule)
+            if (sidecarLabels.TryGetValue(pid, out var providerLabels)
+                && providerLabels.TryGetValue(mid, out var customLabel)
+                && !string.IsNullOrWhiteSpace(customLabel))
             {
-                // A saved rule keeps the user's own display name; smart config only fills a bare ID.
-                if (string.Equals(displayName, mid, StringComparison.Ordinal)
-                    && !string.IsNullOrWhiteSpace(smart.DisplayName))
-                {
-                    displayName = smart.DisplayName;
-                }
+                displayName = customLabel;
+            }
+            var smart = ResolveModelConfig(mid, apiType, baseUrl, name);
+            if (string.Equals(displayName, mid, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(smart.DisplayName))
+            {
+                displayName = smart.DisplayName;
             }
             reasoningLevels ??= ExtractReasoningLevels(smart.MergedConfig) ?? smart.ReasoningLevels;
             var props = modelCfg?["properties"] ?? smart.MergedConfig?["properties"];
@@ -1074,9 +1112,160 @@ public sealed partial class ProviderConfigStore : IDisposable
         {
             ["providerOrder"] = new JsonArray(),
             ["providerConfigRules"] = new JsonObject { ["providerRules"] = new JsonArray() },
-            ["modelConfigRules"] = new JsonObject { ["providerModelRules"] = new JsonArray() },
+            ["modelConfigRules"] = new JsonObject
+            {
+                ["providerModelRules"] = new JsonArray(),
+                ["manualProviderModelRules"] = new JsonArray(),
+            },
         },
     };
+
+    /// <summary>
+    /// Auto-heals any existing <c>provider_config.json</c> that contains keys forbidden by
+    /// official <c>@zcode/shared/model-config</c> <c>modelConfigDataSchema.strict()</c> (such as
+    /// legacy <c>displayName</c> written by earlier builds) or omits <c>manualProviderModelRules</c>,
+    /// migrating custom model labels into <see cref="ZCodePaths.ModelLabelsPath"/> before the agent reads it.
+    /// </summary>
+    public void EnsureSchemaCompliantOnDisk()
+    {
+        if (!File.Exists(_paths.ProviderConfigPath)) return;
+        lock (_writeGate)
+        {
+            try
+            {
+                var root = LoadCheckedOrEmpty();
+                var labels = LoadModelLabels();
+                if (SanitizeProviderConfigForOfficialSchema(root, labels))
+                {
+                    WriteAtomicPrivate(root);
+                    if (labels.Count > 0) SaveModelLabels(labels);
+                    Interlocked.Increment(ref _revision);
+                }
+            }
+            catch
+            {
+                // Never break startup if the file is temporarily locked or unreadable.
+            }
+        }
+    }
+
+    private static bool SanitizeProviderConfigForOfficialSchema(
+        JsonObject root,
+        Dictionary<string, Dictionary<string, string>> labels)
+    {
+        bool mutated = false;
+        if (root["config"] is not JsonObject config) return false;
+        if (config["modelConfigRules"] is not JsonObject mcr) return false;
+
+        if (mcr["manualProviderModelRules"] is not JsonArray)
+        {
+            mcr["manualProviderModelRules"] = new JsonArray();
+            mutated = true;
+        }
+
+        if (mcr["providerModelRules"] is JsonArray pmr)
+        {
+            foreach (var item in pmr)
+            {
+                if (item is not JsonObject rule) continue;
+                var pid = TryGetString(rule["providerId"]);
+                var mid = TryGetString(rule["modelId"]);
+                if (rule["config"] is not JsonObject cfg) continue;
+
+                // Migrate legacy displayName into the Z-Avalonia sidecar before stripping.
+                var legacyDisplayName = TryGetString(cfg["displayName"]);
+                if (!string.IsNullOrWhiteSpace(legacyDisplayName)
+                    && !string.IsNullOrWhiteSpace(pid)
+                    && !string.IsNullOrWhiteSpace(mid)
+                    && !string.Equals(legacyDisplayName, mid, StringComparison.Ordinal))
+                {
+                    if (!labels.TryGetValue(pid, out var map))
+                    {
+                        map = new Dictionary<string, string>(StringComparer.Ordinal);
+                        labels[pid] = map;
+                    }
+                    map.TryAdd(mid, legacyDisplayName);
+                }
+
+                // Official modelConfigDataSchema.strict() ONLY permits: enabled, properties, optionSpecs.
+                List<string>? extraKeys = null;
+                foreach (var kv in cfg)
+                {
+                    if (kv.Key is not ("enabled" or "properties" or "optionSpecs"))
+                    {
+                        extraKeys ??= [];
+                        extraKeys.Add(kv.Key);
+                    }
+                }
+                if (extraKeys is not null)
+                {
+                    foreach (var key in extraKeys) cfg.Remove(key);
+                    mutated = true;
+                }
+            }
+        }
+
+        return mutated;
+    }
+
+    private Dictionary<string, Dictionary<string, string>> LoadModelLabels()
+    {
+        var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        try
+        {
+            if (!File.Exists(_paths.ModelLabelsPath)) return result;
+            var node = JsonNode.Parse(File.ReadAllText(_paths.ModelLabelsPath)) as JsonObject;
+            if (node is null) return result;
+            foreach (var kv in node)
+            {
+                if (kv.Value is not JsonObject provObj) continue;
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var mkv in provObj)
+                {
+                    var label = TryGetString(mkv.Value);
+                    if (!string.IsNullOrWhiteSpace(label))
+                        map[mkv.Key] = label;
+                }
+                if (map.Count > 0) result[kv.Key] = map;
+            }
+        }
+        catch
+        {
+            // Non-critical UI sidecar; ignore malformed/locked file.
+        }
+        return result;
+    }
+
+    private void SaveModelLabels(Dictionary<string, Dictionary<string, string>> labels)
+    {
+        try
+        {
+            var path = _paths.ModelLabelsPath;
+            var parent = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+
+            var root = new JsonObject();
+            foreach (var (pid, map) in labels)
+            {
+                if (map.Count == 0) continue;
+                var provObj = new JsonObject();
+                foreach (var (mid, label) in map)
+                {
+                    if (!string.IsNullOrWhiteSpace(label))
+                        provObj[mid] = label;
+                }
+                if (provObj.Count > 0) root[pid] = provObj;
+            }
+
+            var tmp = Path.Combine(parent ?? ".", $".avalonia-model-labels.{Environment.ProcessId}-{DateTimeOffset.UtcNow.Ticks}.tmp");
+            File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            // Non-critical UI sidecar; never fail provider persistence.
+        }
+    }
 
     private static JsonObject BuildPersonalModelConfig(
         ModelSaveInput model,
@@ -1094,11 +1283,6 @@ public sealed partial class ProviderConfigStore : IDisposable
             // Seed every capability the built-in catalog knows so the editor shows real values
             // instead of unchecked defaults; later patches below stay partial.
             config = smart.MergedConfig.DeepClone().AsObject();
-            if (smart.DisplayName is { Length: > 0 } displayName
-                && TryGetString(config["displayName"]) is null)
-            {
-                config["displayName"] = displayName;
-            }
             var seededProps = EnsureObject(config, "properties");
             var seededInput = EnsureObject(seededProps, "inputFormat");
             seededInput["supportsImage"] = model.SupportsVision ?? smart.SupportsVision;
@@ -1142,6 +1326,24 @@ public sealed partial class ProviderConfigStore : IDisposable
             };
         }
 
+        // Official @zcode/shared/model-config `modelConfigDataSchema` is `.strict()` and only
+        // allows `enabled`, `properties`, and `optionSpecs`. Strip any stray/legacy keys (such
+        // as `displayName`, which belongs in avalonia-model-labels.json) so zcode-agent never
+        // rejects provider_config.json during decodeProviderConfigFile().
+        List<string>? disallowedKeys = null;
+        foreach (var kv in config)
+        {
+            if (kv.Key is not ("enabled" or "properties" or "optionSpecs"))
+            {
+                disallowedKeys ??= [];
+                disallowedKeys.Add(kv.Key);
+            }
+        }
+        if (disallowedKeys is not null)
+        {
+            foreach (var key in disallowedKeys) config.Remove(key);
+        }
+
         config["enabled"] = model.Enabled;
         var props = EnsureObject(config, "properties");
         props["contextWindow"] = contextWindow;
@@ -1156,11 +1358,6 @@ public sealed partial class ProviderConfigStore : IDisposable
         if (model.SupportsJsonSchemaOutput.HasValue) props["supportsJsonSchemaOutput"] = model.SupportsJsonSchemaOutput.Value;
         if (model.SupportsNativeWebSearch.HasValue) props["supportsNativeWebSearch"] = model.SupportsNativeWebSearch.Value;
         if (model.SupportsMidConversationSystem.HasValue) props["supportsMidConversationSystem"] = model.SupportsMidConversationSystem.Value;
-
-        if (model.DisplayName is { Length: > 0 } newDisplayName)
-        {
-            config["displayName"] = newDisplayName;
-        }
 
         // Never rewrite optionSpecs when nothing was supplied: the reasoningLevel.map expression and
         // any other provider-specific option spec belong to the user/built-in catalog.
@@ -1180,15 +1377,6 @@ public sealed partial class ProviderConfigStore : IDisposable
                 foreach (var level in levels) values.Add((JsonNode)JsonValue.Create(level)!);
                 reasoning["values"] = values;
             }
-        }
-
-        // models.dev supplies a human display name without a wire-level reasoning map; carry the
-        // name over if the saved config doesn't already have one.
-        if (string.Equals(smart.ConfigSource, "models.dev", StringComparison.Ordinal)
-            && !string.IsNullOrWhiteSpace(smart.DisplayName)
-            && config["displayName"] is null)
-        {
-            config["displayName"] = smart.DisplayName;
         }
 
         return config;

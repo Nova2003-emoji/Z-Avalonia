@@ -312,6 +312,7 @@ public sealed class SmartModelConfigTests : IDisposable
 
         var afterRoot = JsonNode.Parse(File.ReadAllText(paths.ProviderConfigPath))!.AsObject();
         var afterRule = afterRoot["config"]!["modelConfigRules"]!["providerModelRules"]![0]!;
+        Assert.Null(afterRule["config"]!["displayName"]);
         Assert.True(afterRule["config"]!["properties"]!["inputFormat"]!["supportsPdf"]!.GetValue<bool>());
     }
 

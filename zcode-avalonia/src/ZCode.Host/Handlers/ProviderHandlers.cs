@@ -63,33 +63,41 @@ public sealed class ProviderHandlers
         return ValueTask.FromResult(bytes);
     }
 
-    private ValueTask<byte[]> HandleSave(JsonElement? p, CancellationToken ct)
+    private async ValueTask<byte[]> HandleSave(JsonElement? p, CancellationToken ct)
     {
         var saved = _store.SaveProvider(p);
-        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        if (_supervisor is not null)
+        {
+            await _supervisor.RefreshProviderRegistriesAsync("provider-save", RefreshRegistryTimeout, ct)
+                .ConfigureAwait(false);
+        }
+        return InProcessHostDispatcher.WriteJsonObject(w =>
         {
             w.WritePropertyName("provider");
             WriteProviderSummary(w, saved);
             w.WriteNumber("revision", _store.Revision);
         });
-        return ValueTask.FromResult(bytes);
     }
 
-    private ValueTask<byte[]> HandleDelete(JsonElement? p, CancellationToken ct)
+    private async ValueTask<byte[]> HandleDelete(JsonElement? p, CancellationToken ct)
     {
         var providerId = HostDatabase.GetTrimmedString(p, "providerId")
             ?? throw HostRpcException.InvalidParams("providerId is required");
 
         _store.DeleteProvider(providerId);
-        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        if (_supervisor is not null)
+        {
+            await _supervisor.RefreshProviderRegistriesAsync("provider-delete", RefreshRegistryTimeout, ct)
+                .ConfigureAwait(false);
+        }
+        return InProcessHostDispatcher.WriteJsonObject(w =>
         {
             w.WriteString("deleted", providerId);
             w.WriteNumber("revision", _store.Revision);
         });
-        return ValueTask.FromResult(bytes);
     }
 
-    private ValueTask<byte[]> HandleSetEnabled(JsonElement? p, CancellationToken ct)
+    private async ValueTask<byte[]> HandleSetEnabled(JsonElement? p, CancellationToken ct)
     {
         var providerId = HostDatabase.GetTrimmedString(p, "providerId")
             ?? throw HostRpcException.InvalidParams("providerId is required");
@@ -97,13 +105,17 @@ public sealed class ProviderHandlers
             ?? throw HostRpcException.InvalidParams("enabled is required");
 
         var updated = _store.SetProviderEnabled(providerId, enabled);
-        var bytes = InProcessHostDispatcher.WriteJsonObject(w =>
+        if (_supervisor is not null)
+        {
+            await _supervisor.RefreshProviderRegistriesAsync("provider-set-enabled", RefreshRegistryTimeout, ct)
+                .ConfigureAwait(false);
+        }
+        return InProcessHostDispatcher.WriteJsonObject(w =>
         {
             w.WritePropertyName("provider");
             WriteProviderSummary(w, updated);
             w.WriteNumber("revision", _store.Revision);
         });
-        return ValueTask.FromResult(bytes);
     }
 
     private async ValueTask<byte[]> HandleListModels(JsonElement? p, CancellationToken ct)

@@ -89,6 +89,7 @@ public sealed class SessionHandlers
         }
 
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
+        await _models.EnsureAgentRegistryFreshAsync(agent, "create-session", ct).ConfigureAwait(false);
 
         JsonObject config = ParseObjectProperty(p, "config") ?? new JsonObject();
         var explicitModelSel = ParseObjectProperty(p, "modelSelection");
@@ -360,6 +361,7 @@ public sealed class SessionHandlers
         var text = textProp.GetString()!;
         var ws = _workspace.ResolveForSession(sessionId, p);
         var agent = await _supervisor.EnsureAsync(ws, ct).ConfigureAwait(false);
+        await _models.EnsureAgentRegistryFreshAsync(agent, "send-text", ct).ConfigureAwait(false);
 
         var payload = new JsonObject
         {

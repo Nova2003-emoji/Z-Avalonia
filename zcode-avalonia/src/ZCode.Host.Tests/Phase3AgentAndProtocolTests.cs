@@ -1092,4 +1092,100 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
             Assert.Contains("missing", err.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public async Task Provider_save_refreshes_running_agent_registry_and_model_select_retries_on_stale_registry()
+    {
+        var refreshReasons = new List<string>();
+        var switchAttempts = 0;
+
+        var factory = new FakeAgentFactory(ws => new FakeAgentClient
+        {
+            WorkspacePath = ws,
+            OnRequest = (method, p) =>
+            {
+                if (method == "provider/refreshRegistry")
+                {
+                    refreshReasons.Add(p?["reason"]?.GetValue<string>() ?? string.Empty);
+                    return Task.FromResult<JsonNode?>(new JsonObject { ["refreshed"] = true });
+                }
+                return Task.FromResult<JsonNode?>(new JsonObject { ["ok"] = true });
+            },
+            OnCommand = env =>
+            {
+                var type = env["type"]!.GetValue<string>();
+                if (type == "createSession")
+                {
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["status"] = "accepted",
+                        ["result"] = new JsonObject { ["sessionId"] = "sess-reg-1" },
+                    });
+                }
+                if (type == "switchModelConfig")
+                {
+                    switchAttempts++;
+                    if (switchAttempts == 1)
+                    {
+                        return Task.FromResult<JsonNode?>(new JsonObject
+                        {
+                            ["status"] = "rejected",
+                            ["reasonCode"] = "provider.notInRegistry",
+                            ["message"] = "provider \"provider-new\" is not in the workspace model registry",
+                        });
+                    }
+                    return Task.FromResult<JsonNode?>(new JsonObject { ["status"] = "accepted" });
+                }
+                return Task.FromResult<JsonNode?>(new JsonObject { ["status"] = "accepted" });
+            },
+        });
+
+        await using var rt = InProcessHostFactory.CreateRuntime(
+            paths: _paths,
+            launchWorkspace: _tempWorkspace,
+            agentFactory: factory,
+            supervisorOptions: new AgentSupervisorOptions { EnableReaper = false });
+
+        // Boot agent via session.create
+        using (await CallRpcAsync(rt, "session.create", new JsonObject { ["workspacePath"] = _tempWorkspace })) { }
+        Assert.Single(factory.Spawned);
+
+        // Saving a custom provider must push provider/refreshRegistry to the alive agent immediately.
+        string savedProviderId;
+        using (var saveDoc = await CallRpcAsync(rt, "provider.save", new JsonObject
+        {
+            ["providerName"] = "Custom Gateway",
+            ["baseUrl"] = "https://api.example.com/v1",
+            ["apiType"] = "openai-chat-completions",
+            ["apiKey"] = "dummy-test-key",
+            ["models"] = new JsonArray
+            {
+                new JsonObject { ["modelId"] = "auto/deepseek-v4.1-flash", ["displayName"] = "DeepSeek V4.1 Flash", ["enabled"] = true },
+            },
+        }))
+        {
+            savedProviderId = saveDoc.RootElement.GetProperty("result").GetProperty("provider").GetProperty("providerId").GetString()!;
+        }
+
+        Assert.Contains("provider-save", refreshReasons);
+
+        // Verify provider_config.json on disk contains NO illegal displayName key.
+        var diskConfig = JsonNode.Parse(File.ReadAllText(_paths.ProviderConfigPath))!.AsObject();
+        var modelRuleCfg = diskConfig["config"]!["modelConfigRules"]!["providerModelRules"]![0]!["config"]!.AsObject();
+        Assert.Null(modelRuleCfg["displayName"]);
+
+        // Switching to the newly saved model refreshes if stale and retries once on provider.notInRegistry.
+        using (var selDoc = await CallRpcAsync(rt, "model.select", new JsonObject
+        {
+            ["sessionId"] = "sess-reg-1",
+            ["providerId"] = savedProviderId,
+            ["modelId"] = "auto/deepseek-v4.1-flash",
+        }))
+        {
+            Assert.False(selDoc.RootElement.TryGetProperty("error", out _));
+        }
+
+        Assert.Equal(2, switchAttempts);
+        Assert.Contains("switch-model-config-retry", refreshReasons);
+    }
 }

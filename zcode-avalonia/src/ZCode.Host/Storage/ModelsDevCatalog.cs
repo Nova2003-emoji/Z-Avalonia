@@ -87,10 +87,13 @@ public sealed record ModelsDevModelEntry(
         if (SupportsJsonSchemaOutput.HasValue)
             properties["supportsJsonSchemaOutput"] = SupportsJsonSchemaOutput.Value;
 
-        var config = new JsonObject();
-        if (!string.IsNullOrWhiteSpace(DisplayName))
-            config["displayName"] = DisplayName!.Trim();
-        config["properties"] = properties;
+        // Official @zcode/shared/model-config `modelConfigDataSchema` is `.strict()` and ONLY
+        // permits `enabled`, `properties`, and `optionSpecs`. Never emit `displayName` here;
+        // `DisplayName` stays on the ModelsDevModelEntry / ProviderModelSummary sidecar surface.
+        var config = new JsonObject
+        {
+            ["properties"] = properties,
+        };
 
         if (MaxOutputTokens is > 0)
         {

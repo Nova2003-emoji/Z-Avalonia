@@ -132,6 +132,54 @@ public sealed class AgentSupervisor : IAsyncDisposable
         }
     }
 
+    public IReadOnlyList<IAgentClient> AllAlive()
+    {
+        lock (_stateGate)
+        {
+            var alive = new List<IAgentClient>(_slots.Count);
+            foreach (var slot in _slots.Values)
+            {
+                if (slot.Agent.IsAlive)
+                    alive.Add(slot.Agent);
+            }
+            return alive;
+        }
+    }
+
+    /// <summary>
+    /// Best-effort <c>provider/refreshRegistry</c> fan-out to every alive agent process so changes
+    /// written to <c>provider_config.json</c> take effect immediately without restarting the agent.
+    /// </summary>
+    public async Task RefreshProviderRegistriesAsync(
+        string reason,
+        TimeSpan? timeout = null,
+        CancellationToken ct = default)
+    {
+        var alive = AllAlive();
+        if (alive.Count == 0) return;
+
+        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
+        foreach (var agent in alive)
+        {
+            try
+            {
+                await agent.RequestAsync(
+                    "provider/refreshRegistry",
+                    new System.Text.Json.Nodes.JsonObject { ["reason"] = reason },
+                    effectiveTimeout,
+                    ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Best-effort: an older or exiting agent must not block config persistence.
+            }
+        }
+    }
+
     public async Task<IAgentClient> EnsureAsync(string workspacePath, CancellationToken ct = default)
     {
         var now = _timeProvider.GetUtcNow();

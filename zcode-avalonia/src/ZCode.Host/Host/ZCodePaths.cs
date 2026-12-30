@@ -47,6 +47,7 @@ public sealed class ZCodePaths
     public string ProviderConfigPath => Path.Combine(HomeDir, ".zcode", "v2", "provider_config.json");
     public string UserInstructionsPath => Path.Combine(HomeDir, ".zcode", "AGENTS.md");
     public string ProjectIconsPath => Path.Combine(ZCodeHome, "project-icons.json");
+    public string ModelLabelsPath => Path.Combine(ZCodeHome, "avalonia-model-labels.json");
     public string CheckpointsDir => Path.Combine(HomeDir, ".zcode", "v2", "checkpoints");
     public string CrashReportsDir => Path.Combine(HomeDir, ".zcode", "gui-crashes");
     public string DiagnosticsDir => Path.Combine(HomeDir, ".zcode", "diagnostics");

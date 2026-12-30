@@ -196,7 +196,8 @@ public sealed class ModelsDevCatalogTests : IDisposable
 
         var config = entry.ToConfigJsonObject();
 
-        Assert.Equal("DeepSeek V4 Flash", config["displayName"]?.GetValue<string>());
+        // Official modelConfigDataSchema.strict() forbids displayName inside provider_config.json.
+        Assert.Null(config["displayName"]);
         Assert.Equal(1_048_576, config["properties"]?["contextWindow"]?.GetValue<long>());
         Assert.True(config["properties"]?["inputFormat"]?["supportsText"]?.GetValue<bool>());
         Assert.True(config["properties"]?["inputFormat"]?["supportsImage"]?.GetValue<bool>());
@@ -592,9 +593,10 @@ public sealed class ModelsDevCatalogTests : IDisposable
         Assert.True(cfg["properties"]!["inputFormat"]!["supportsImage"]!.GetValue<bool>());
         Assert.True(cfg["properties"]!["inputFormat"]!["supportsPdf"]!.GetValue<bool>());
         Assert.Equal(393_216, cfg["optionSpecs"]!["maxOutputTokens"]!["max"]!.GetValue<long>());
-        Assert.Equal("DeepSeek V4 Flash", cfg["displayName"]!.GetValue<string>());
+        // Official modelConfigDataSchema.strict() forbids displayName inside provider_config.json.
+        Assert.Null(cfg["displayName"]);
 
-        // Listing providers with a saved rule reports ConfigSource through the summary too.
+        // Listing providers with a saved rule reports ConfigSource and displayName through the summary too.
         var (providers, _) = store.ListProviders();
         var listed = Assert.Single(Assert.Single(providers).Models);
         Assert.Equal("models.dev", listed.ConfigSource);
