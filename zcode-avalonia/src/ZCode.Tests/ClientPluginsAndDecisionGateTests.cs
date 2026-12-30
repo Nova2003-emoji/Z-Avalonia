@@ -8,6 +8,7 @@ using ZCode.Tests.Support;
 using ZCode.ViewModels.Interaction;
 using ZCode.ViewModels.Session;
 using ZCode.ViewModels.Settings;
+using ZCode.ViewModels.Shell;
 
 namespace ZCode.Tests;
 
@@ -78,17 +79,22 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
     {
         var reg = new ClientPluginRegistry(_storePath, _secretsPath);
 
-        Assert.True(reg.IsActive(ClientPluginIds.SystemMonitor));
-        Assert.True(reg.IsActive(ClientPluginIds.ContextInsights));
+        // All 3 native client plugins MUST default to uninstalled & disabled on a fresh start.
+        Assert.False(reg.IsInstalled(ClientPluginIds.SystemMonitor));
+        Assert.False(reg.IsActive(ClientPluginIds.SystemMonitor));
+        Assert.False(reg.IsInstalled(ClientPluginIds.ContextInsights));
+        Assert.False(reg.IsActive(ClientPluginIds.ContextInsights));
         Assert.False(reg.IsInstalled(ClientPluginIds.AutonomousDecision));
         Assert.False(reg.IsActive(ClientPluginIds.AutonomousDecision));
 
         var changedIds = new List<string>();
         reg.PluginStateChanged += id => changedIds.Add(id);
 
-        reg.Uninstall(ClientPluginIds.SystemMonitor);
+        reg.Install(ClientPluginIds.SystemMonitor);
+        reg.Install(ClientPluginIds.ContextInsights);
         reg.SetEnabled(ClientPluginIds.ContextInsights, false);
         reg.Install(ClientPluginIds.AutonomousDecision);
+        reg.Uninstall(ClientPluginIds.SystemMonitor);
         reg.SaveDecisionConfig(new AutonomousDecisionConfig
         {
             BaseUrl = "http://localhost:8080/v1",
@@ -104,6 +110,7 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
         }, apiKeyUpdate: "test-secret-placeholder-123");
 
         Assert.Contains(ClientPluginIds.SystemMonitor, changedIds);
+        Assert.Contains(ClientPluginIds.ContextInsights, changedIds);
         Assert.Contains(ClientPluginIds.AutonomousDecision, changedIds);
 
         // Secrets must NOT appear in avalonia-plugins.json.
@@ -365,26 +372,110 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
     public async Task PluginsViewModel_manages_client_plugin_install_uninstall_and_config()
     {
         var reg = new ClientPluginRegistry(_storePath, _secretsPath);
-        var vm = new PluginsViewModel(plugins: null, workspace: null, clientPlugins: reg);
+        using var vm = new PluginsViewModel(plugins: null, workspace: null, clientPlugins: reg);
 
-        // SystemMonitor + ContextInsights installed; AutonomousDecision in Available marketplace.
-        Assert.Equal(2, vm.InstalledUserCount);
-        Assert.Single(vm.Available);
-        Assert.Equal(ClientPluginIds.AutonomousDecision, vm.Available[0].ClientPluginId);
+        // Fresh start: all 3 native client plugins are uninstalled and available in marketplace.
+        Assert.Equal(0, vm.InstalledUserCount);
+        Assert.Equal(3, vm.Available.Count);
+        Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.SystemMonitor);
+        Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.ContextInsights);
+        Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.AutonomousDecision);
 
         // Install AutonomousDecision → moves to installed and opens inline config panel.
-        await vm.InstallEntryCommand.ExecuteAsync(vm.Available[0]);
-        Assert.Equal(3, vm.InstalledUserCount);
-        Assert.Empty(vm.Available);
+        var decisionEntry = vm.Available.Single(a => a.ClientPluginId == ClientPluginIds.AutonomousDecision);
+        await vm.InstallEntryCommand.ExecuteAsync(decisionEntry);
+        Assert.Equal(1, vm.InstalledUserCount);
+        Assert.Equal(2, vm.Available.Count);
         Assert.True(vm.IsDecisionConfigOpen);
         Assert.True(reg.IsActive(ClientPluginIds.AutonomousDecision));
 
-        // Uninstall SystemMonitor → moves back to Available marketplace.
+        // Install SystemMonitor, then uninstall it → moves back to Available marketplace.
+        var sysEntry = vm.Available.Single(a => a.ClientPluginId == ClientPluginIds.SystemMonitor);
+        await vm.InstallEntryCommand.ExecuteAsync(sysEntry);
+        Assert.Equal(2, vm.InstalledUserCount);
+        Assert.True(reg.IsActive(ClientPluginIds.SystemMonitor));
+
         var sysRow = vm.InstalledUserPlugins.Single(p => p.Id == ClientPluginIds.SystemMonitor);
         await vm.UninstallPluginCommand.ExecuteAsync(sysRow);
-        Assert.Equal(2, vm.InstalledUserCount);
-        Assert.Single(vm.Available);
-        Assert.Equal(ClientPluginIds.SystemMonitor, vm.Available[0].ClientPluginId);
+        Assert.Equal(1, vm.InstalledUserCount);
+        Assert.Equal(2, vm.Available.Count);
+        Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.SystemMonitor);
         Assert.False(reg.IsActive(ClientPluginIds.SystemMonitor));
+    }
+
+    [Fact]
+    public async Task Fresh_start_main_viewmodel_has_all_client_plugins_uninstalled_and_zero_background_sampling()
+    {
+        await using var stack = await MockStack.CreateAsync(new MockHostOptions { Realtime = false });
+        var reg = new ClientPluginRegistry(_storePath, _secretsPath);
+        var decisionClient = new StubDecisionClient((_, _, _) =>
+            new DecisionModelCallResult(true, "auto_approve", 0.99, 0.99, 0.01, 0.99, "jev", 10, null));
+
+        var layoutPath = Path.Combine(_tempDir, "layout.json");
+        using var main = new MainViewModel(
+            new CoreHostServices(stack.Host, stack.Projects, stack.Tasks, stack.Sessions, stack.Interactions, stack.AuthModels),
+            new FakePresenter(),
+            settings: new SettingsFeatureServices(ClientPlugins: reg, DecisionModelClient: decisionClient),
+            layoutPath: layoutPath);
+
+        await main.EnsureInitializedAsync();
+
+        // 1. All 3 native plugins are inactive by default.
+        Assert.False(main.IsSystemMonitorActive);
+        Assert.False(main.IsContextInsightsActive);
+        Assert.False(main.IsAutonomousDecisionActive);
+
+        // 2. System monitor is hidden and performs zero background sampling.
+        Assert.False(main.SystemMonitor.IsRunning);
+
+        // 3. Context insights is absent from CommandPalette.
+        main.CommandPalette.Open();
+        Assert.DoesNotContain(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
+
+        // 4. Autonomous decision gate falls back to manual approval in 0ms with 0 model calls.
+        var gateResult = await main.DecisionGate.EvaluateAsync(MakeBashRequest("fresh_1", "dotnet add package Foo"));
+        Assert.Equal(PermissionGateOutcome.PassThroughToUser, gateResult.Outcome);
+        Assert.Equal("vanilla", gateResult.Stage);
+        Assert.Equal(0, decisionClient.CallCount);
+    }
+
+    [Fact]
+    public async Task CommandPalette_syncs_immediately_on_context_insights_install_toggle_and_uninstall()
+    {
+        await using var stack = await MockStack.CreateAsync(new MockHostOptions { Realtime = false });
+        var reg = new ClientPluginRegistry(_storePath, _secretsPath);
+        var layoutPath = Path.Combine(_tempDir, "layout-palette.json");
+
+        using var main = new MainViewModel(
+            new CoreHostServices(stack.Host, stack.Projects, stack.Tasks, stack.Sessions, stack.Interactions, stack.AuthModels),
+            new FakePresenter(),
+            settings: new SettingsFeatureServices(ClientPlugins: reg),
+            layoutPath: layoutPath);
+
+        // Open palette while uninstalled → entry absent.
+        main.CommandPalette.Open();
+        Assert.DoesNotContain(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
+
+        // Install ContextInsights while palette is open → immediately appears!
+        reg.Install(ClientPluginIds.ContextInsights);
+        Assert.True(main.IsContextInsightsActive);
+        Assert.Contains(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
+
+        // Disable ContextInsights → immediately disappears!
+        reg.SetEnabled(ClientPluginIds.ContextInsights, false);
+        Assert.False(main.IsContextInsightsActive);
+        Assert.DoesNotContain(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
+
+        // Re-enable ContextInsights → immediately reappears!
+        reg.SetEnabled(ClientPluginIds.ContextInsights, true);
+        Assert.True(main.IsContextInsightsActive);
+        Assert.Contains(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
+
+        // Close, uninstall, and re-open → stays absent!
+        main.CommandPalette.Close();
+        reg.Uninstall(ClientPluginIds.ContextInsights);
+        Assert.False(main.IsContextInsightsActive);
+        main.CommandPalette.Open();
+        Assert.DoesNotContain(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
     }
 }

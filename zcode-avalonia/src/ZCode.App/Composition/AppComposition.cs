@@ -51,6 +51,7 @@ public sealed class AppComposition : IAsyncDisposable
         RpcCommandsMentionsService commandsMentions,
         RpcSessionContextService sessionContext,
         RpcPluginsService plugins,
+        HttpOfficialMarketplaceCatalogClient officialMarketplaceCatalog,
         RpcWorkspaceTrustService trust,
         RpcWorkflowsService workflows,
         RpcMemoryService memory,
@@ -86,6 +87,7 @@ public sealed class AppComposition : IAsyncDisposable
         CommandsMentions = commandsMentions;
         SessionContext = sessionContext;
         Plugins = plugins;
+        OfficialMarketplaceCatalog = officialMarketplaceCatalog;
         Trust = trust;
         Workflows = workflows;
         Memory = memory;
@@ -122,6 +124,7 @@ public sealed class AppComposition : IAsyncDisposable
     public RpcCommandsMentionsService CommandsMentions { get; }
     public RpcSessionContextService SessionContext { get; }
     public RpcPluginsService Plugins { get; }
+    public HttpOfficialMarketplaceCatalogClient OfficialMarketplaceCatalog { get; }
     public RpcWorkspaceTrustService Trust { get; }
     public RpcWorkflowsService Workflows { get; }
     public RpcMemoryService Memory { get; }
@@ -195,6 +198,7 @@ public sealed class AppComposition : IAsyncDisposable
             new RpcCommandsMentionsService(rpc),
             new RpcSessionContextService(rpc),
             new RpcPluginsService(rpc),
+            new HttpOfficialMarketplaceCatalogClient(),
             new RpcWorkspaceTrustService(rpc),
             new RpcWorkflowsService(rpc),
             new RpcMemoryService(rpc),
@@ -216,6 +220,7 @@ public sealed class AppComposition : IAsyncDisposable
         Remote.Dispose();
         SessionContext.Dispose();
         Telemetry.Dispose();
+        OfficialMarketplaceCatalog.Dispose();
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 }

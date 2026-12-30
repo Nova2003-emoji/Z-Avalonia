@@ -167,6 +167,9 @@ public sealed class SettingsAndProviderGuiTests
     {
         await using var h = await GuiTestHarness.CreateAsync();
 
+        h.ViewModel.ClientPlugins.Install(ZCode.Domain.Models.ClientPluginIds.ContextInsights);
+        GuiTestHarness.PumpUi();
+
         await h.ViewModel.OpenInsightsPageCommand.ExecuteAsync(null);
         GuiTestHarness.PumpUi();
 

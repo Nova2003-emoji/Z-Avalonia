@@ -253,7 +253,9 @@ public sealed class ShellAndThemeGuiTests
         Assert.True(pluginsHost!.IsVisible);
         Assert.False(autoHost.IsVisible);
 
-        // Insights
+        // Insights (requires optional Context Insights client plugin)
+        h.ViewModel.ClientPlugins.Install(ZCode.Domain.Models.ClientPluginIds.ContextInsights);
+        GuiTestHarness.PumpUi();
         await h.ViewModel.OpenInsightsPageCommand.ExecuteAsync(null);
         GuiTestHarness.PumpUi();
         Assert.True(h.ViewModel.IsInsightsPageOpen);
@@ -351,12 +353,13 @@ public sealed class ShellAndThemeGuiTests
         Assert.NotNull(monitorPill);
         Assert.NotNull(insightsBtn);
 
-        // Default: System Monitor & Context Insights are installed and visible; Decision Gate is uninstalled.
-        Assert.True(h.ViewModel.IsSystemMonitorActive);
-        Assert.True(h.ViewModel.IsContextInsightsActive);
+        // Fresh start: ALL 3 native client plugins MUST default to uninstalled and inactive.
+        Assert.False(h.ViewModel.IsSystemMonitorActive);
+        Assert.False(h.ViewModel.IsContextInsightsActive);
         Assert.False(h.ViewModel.IsAutonomousDecisionActive);
-        Assert.True(monitorPill!.IsEffectivelyVisible);
-        Assert.True(insightsBtn!.IsEffectivelyVisible);
+        Assert.False(h.ViewModel.SystemMonitor.IsRunning);
+        Assert.False(monitorPill!.IsEffectivelyVisible);
+        Assert.False(insightsBtn!.IsEffectivelyVisible);
 
         // Stub destructive uninstall confirmation in headless mode so the modal does not block,
         // while still asserting that client-plugin uninstall invokes the confirmation gate.
@@ -367,10 +370,62 @@ public sealed class ShellAndThemeGuiTests
             return Task.FromResult(true);
         };
 
-        // Open Extensions Center and uninstall System Monitor → hides topbar pill and stops polling.
+        // Open Extensions Center -> Unified Marketplace view and inspect 2-column grid & detail panel.
         await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+        h.ViewModel.Settings.Plugins.OpenMarketplaceCommand.Execute(null);
         GuiTestHarness.PumpUi();
 
+        Assert.True(h.ViewModel.Settings.Plugins.IsMarketplaceViewVisible);
+        Assert.Equal(3, h.ViewModel.Settings.Plugins.NativeMarketplaceCount);
+
+        var searchBox = GuiTestHarness.FindById<TextBox>(h.Window, "MarketplaceSearchBox");
+        Assert.NotNull(searchBox);
+        h.ViewModel.Settings.Plugins.MarketplaceSearchQuery = "监控";
+        GuiTestHarness.PumpUi();
+        Assert.Single(h.ViewModel.Settings.Plugins.FilteredMarketplaceItems);
+
+        // Open detail panel on System Monitor card.
+        var filteredSys = h.ViewModel.Settings.Plugins.FilteredMarketplaceItems[0];
+        await h.ViewModel.Settings.Plugins.OpenPluginDetailCommand.ExecuteAsync(filteredSys);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.Settings.Plugins.IsDetailPanelOpen);
+        var detailPanel = GuiTestHarness.FindById<Border>(h.Window, "PluginDetailPanel");
+        Assert.NotNull(detailPanel);
+        Assert.True(detailPanel!.IsEffectivelyVisible);
+
+        h.ViewModel.Settings.Plugins.CloseDetailPanelCommand.Execute(null);
+        h.ViewModel.Settings.Plugins.MarketplaceSearchQuery = string.Empty;
+        GuiTestHarness.PumpUi();
+
+        // Install System Monitor & Context Insights from Marketplace → immediately visible in shell.
+        var sysEntry = h.ViewModel.Settings.Plugins.Available
+            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.SystemMonitor);
+        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(sysEntry);
+        var insightsEntry = h.ViewModel.Settings.Plugins.Available
+            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.ContextInsights);
+        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(insightsEntry);
+        GuiTestHarness.PumpUi();
+
+        Assert.True(h.ViewModel.IsSystemMonitorActive);
+        Assert.True(h.ViewModel.IsContextInsightsActive);
+        Assert.True(monitorPill.IsEffectivelyVisible);
+        Assert.True(insightsBtn.IsEffectivelyVisible);
+
+        // Install Autonomous Decision Gate from Marketplace → activates plugin & opens inline config panel.
+        var decisionEntry = h.ViewModel.Settings.Plugins.Available
+            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.AutonomousDecision);
+        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(decisionEntry);
+        GuiTestHarness.PumpUi();
+
+        Assert.True(h.ViewModel.IsAutonomousDecisionActive);
+        Assert.True(h.ViewModel.Settings.Plugins.IsDecisionConfigOpen);
+        var configPanel = h.Window.GetVisualDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "DecisionGateConfigPanel");
+        Assert.NotNull(configPanel);
+        Assert.True(configPanel!.IsEffectivelyVisible);
+
+        // Uninstall System Monitor → hides topbar pill and stops polling.
         var sysRow = h.ViewModel.Settings.Plugins.InstalledUserPlugins
             .Single(p => p.Id == ZCode.Domain.Models.ClientPluginIds.SystemMonitor);
         await h.ViewModel.Settings.Plugins.UninstallPluginCommand.ExecuteAsync(sysRow);
@@ -392,34 +447,8 @@ public sealed class ShellAndThemeGuiTests
         GuiTestHarness.PumpUi();
 
         Assert.Equal(2, confirmCalls);
-
         Assert.False(h.ViewModel.IsContextInsightsActive);
         Assert.False(h.ViewModel.IsInsightsPageOpen);
         Assert.False(insightsBtn.IsEffectivelyVisible);
-
-        // Install Autonomous Decision Gate from Marketplace → activates plugin & opens inline config panel.
-        await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
-        GuiTestHarness.PumpUi();
-
-        var decisionEntry = h.ViewModel.Settings.Plugins.Available
-            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.AutonomousDecision);
-        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(decisionEntry);
-        GuiTestHarness.PumpUi();
-
-        Assert.True(h.ViewModel.IsAutonomousDecisionActive);
-        Assert.True(h.ViewModel.Settings.Plugins.IsDecisionConfigOpen);
-        var configPanel = h.Window.GetVisualDescendants()
-            .OfType<Border>()
-            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "DecisionGateConfigPanel");
-        Assert.NotNull(configPanel);
-        Assert.True(configPanel!.IsEffectivelyVisible);
-
-        // Reinstall System Monitor → restores live titlebar telemetry pill immediately.
-        var sysEntry = h.ViewModel.Settings.Plugins.Available
-            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.SystemMonitor);
-        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(sysEntry);
-        GuiTestHarness.PumpUi();
-        Assert.True(h.ViewModel.IsSystemMonitorActive);
-        Assert.True(monitorPill.IsEffectivelyVisible);
     }
 }

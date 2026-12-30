@@ -122,6 +122,66 @@
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="9,0"/>
     </Style>
+    <Style Selector="Button.filterPill">
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="Padding" Value="11,5"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.filterPill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.filterPill.active">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.filterPill.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Border.marketCard">
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="14,13"/>
+      <Setter Property="Margin" Value="0,0,12,12"/>
+    </Style>
+    <Style Selector="Border.marketCard:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+    </Style>
+    <Style Selector="Border.warnBadge">
+      <Setter Property="Background" Value="{DynamicResource StatusWarningBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusWarning}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="6,1"/>
+    </Style>
+    <Style Selector="Border.statusBadge">
+      <Setter Property="Background" Value="{DynamicResource StatusSuccessBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="6,1"/>
+    </Style>
+    <Style Selector="Border.calloutWarning">
+      <Setter Property="Background" Value="{DynamicResource StatusWarningBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusWarning}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Padding" Value="12,9"/>
+    </Style>
   </UserControl.Styles>
 
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -156,11 +216,12 @@
             </StackPanel>
           </Button>
         </StackPanel>
-        <Border Grid.Column="2" Classes="searchBox" Height="32" VerticalAlignment="Center">
+        <Border Grid.Column="2" Classes="searchBox" Height="32" VerticalAlignment="Center"
+                IsVisible="{Binding !Settings.Plugins.IsMarketplaceViewVisible}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
             <Panel Grid.Column="1" VerticalAlignment="Center">
-              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索插件..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索已安装插件..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
               <TextBox Classes="flat" Text="{Binding Settings.Mcp.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsMcpSubTab}"/>
               <TextBox Classes="flat" Text="{Binding Settings.Skills.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索技能..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}"/>
             </Panel>
@@ -219,6 +280,7 @@
                         <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="subtleAction" Content="详情" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenInstalledDetailCommand}" CommandParameter="{Binding}"/>
                         <Button Classes="subtleAction" Content="配置" IsVisible="{Binding HasConfiguration}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenConfigurePluginCommand}" CommandParameter="{Binding}"/>
                         <Button Classes="subtleAction" Content="更新" IsVisible="{Binding SupportsUpdate}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UpdatePluginCommand}" CommandParameter="{Binding}"/>
                         <Button Classes="dangerAction" Content="卸载" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UninstallPluginCommand}" CommandParameter="{Binding}"/>
@@ -366,7 +428,8 @@
         </Border>
       </StackPanel>
 
-      <StackPanel Spacing="16" IsVisible="{Binding Settings.Plugins.IsMarketplaceViewVisible}">
+      <StackPanel Spacing="16" IsVisible="{Binding Settings.Plugins.IsMarketplaceViewVisible}"
+                  AutomationProperties.AutomationId="UnifiedMarketplaceView">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Button Grid.Column="0" Classes="pill" Command="{Binding Settings.Plugins.CloseMarketplaceCommand}">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -374,43 +437,181 @@
               <TextBlock Text="返回已安装插件"/>
             </StackPanel>
           </Button>
-          <TextBlock Grid.Column="1" Text="{Binding Settings.Plugins.CapabilityText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-          <Button Grid.Column="2" Classes="ghostIcon" Command="{Binding Settings.Plugins.UpdateMarketplaceCommand}" ToolTip.Tip="刷新市场">
-            <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
-          </Button>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Settings.Plugins.CapabilityText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Settings.Plugins.OfficialSyncStatusText}" FontSize="11" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding Settings.Plugins.HasOfficialSyncStatus}" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="ghostIcon" Command="{Binding Settings.Plugins.UpdateMarketplaceCommand}" ToolTip.Tip="同步官方 CDN 与刷新市场">
+              <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+            </Button>
+          </StackPanel>
         </Grid>
 
-        <Border Classes="resourceCard">
-          <StackPanel>
-            <ItemsControl ItemsSource="{Binding Settings.Plugins.Available}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="settings:PluginStoreRowViewModel">
-                  <Border Classes="resourceRow">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
-                      <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
-                        <controls:LucideIcon Data="{StaticResource IconPackage}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <!-- Unified Marketplace Search + Group Filter Pills -->
+        <StackPanel Spacing="10">
+          <Border Classes="searchBox" Height="36">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="14" Height="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" Classes="flat"
+                       AutomationProperties.AutomationId="MarketplaceSearchBox"
+                       Text="{Binding Settings.Plugins.MarketplaceSearchQuery, Mode=TwoWay}"
+                       PlaceholderText="搜索插件名称、ID、描述、标签或来源..."
+                       FontSize="12.5" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+            <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsAllGroup}"
+                    AutomationProperties.AutomationId="FilterGroupAll"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="all">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="全部"/>
+                <TextBlock Text="{Binding Settings.Plugins.AllMarketplaceCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsNativeGroup}"
+                    AutomationProperties.AutomationId="FilterGroupNative"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="native">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Z-Avalonia 原生扩展"/>
+                <TextBlock Text="{Binding Settings.Plugins.NativeMarketplaceCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsZAvaloniaCommunityGroup}"
+                    AutomationProperties.AutomationId="FilterGroupZAvaloniaCommunity"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="z-avalonia-plugins">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Z-Avalonia 插件库"/>
+                <TextBlock Text="{Binding Settings.Plugins.ZAvaloniaCommunityMarketplaceCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsZcodeOfficialGroup}"
+                    AutomationProperties.AutomationId="FilterGroupZcodeOfficial"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="zcode-official">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="ZCode 官方"/>
+                <TextBlock Text="{Binding Settings.Plugins.ZcodeOfficialMarketplaceCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsClaudeOfficialGroup}"
+                    AutomationProperties.AutomationId="FilterGroupClaudeOfficial"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="claude-official">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Claude 官方"/>
+                <TextBlock Text="{Binding Settings.Plugins.ClaudeOfficialMarketplaceCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsRestorableGroup}"
+                    AutomationProperties.AutomationId="FilterGroupRestorable"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="restorable">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="可恢复内置"/>
+                <TextBlock Text="{Binding Settings.Plugins.RestorableBuiltinsCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+        </StackPanel>
+
+        <!-- 2-Column Unified Marketplace Card Grid -->
+        <StackPanel Spacing="0">
+          <ItemsControl ItemsSource="{Binding Settings.Plugins.FilteredMarketplaceItems}"
+                        AutomationProperties.AutomationId="MarketplaceCardGrid"
+                        Margin="0,0,-12,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="2"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="settings:PluginStoreRowViewModel">
+                <Border Classes="marketCard">
+                  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                    <!-- Header: Icon + Name + Badges -->
+                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                      <Border Grid.Column="0" Width="36" Height="36" CornerRadius="9"
+                              Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                              VerticalAlignment="Top">
+                        <controls:LucideIcon Data="{StaticResource IconPackage}" Width="16" Height="16"
+                                             Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
-                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <StackPanel Grid.Column="1" Spacing="4">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                          <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center" IsVisible="{Binding HasBadge}">
+                          <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="5" LineSpacing="4">
+                          <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}"
+                                  BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                  IsVisible="{Binding HasBadge}">
                             <TextBlock Text="{Binding BadgeLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
                           </Border>
-                          <TextBlock Text="{Binding Version}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                          <Border Classes="statusBadge" IsVisible="{Binding HasStatusBadge}">
+                            <TextBlock Text="{Binding StatusBadgeLabel}" FontSize="10.5" Foreground="{DynamicResource StatusSuccess}"/>
+                          </Border>
+                          <Border Classes="warnBadge" IsVisible="{Binding HasUnsupportedWebviewUi}">
+                            <TextBlock Text="不含 Webview UI" FontSize="10.5" Foreground="{DynamicResource StatusWarning}"/>
+                          </Border>
+                        </WrapPanel>
                       </StackPanel>
-                      <Button Grid.Column="2" Classes="primaryAction" Content="安装" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.InstallEntryCommand}" CommandParameter="{Binding}"/>
                     </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Border Padding="24,22" IsVisible="{Binding !Settings.Plugins.Available.Count}">
-              <TextBlock Text="暂无可安装插件，请先在下方添加市场来源。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
-            </Border>
-          </StackPanel>
-        </Border>
+
+                    <!-- Body: Description + Tags / Components -->
+                    <StackPanel Grid.Row="1" Spacing="6">
+                      <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}"
+                                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" MinHeight="34"/>
+                      <TextBlock Text="{Binding ComponentSummary}" FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                 IsVisible="{Binding HasComponentSummary}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding TagsSummary}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                 IsVisible="{Binding HasTags}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <!-- Footer: Details + Action -->
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Grid.Column="0" Text="{Binding Id}" FontSize="10.5"
+                                 FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Classes="subtleAction" Content="详情"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenPluginDetailCommand}"
+                                CommandParameter="{Binding}"/>
+                        <Button Classes="primaryAction" Content="安装"
+                                IsVisible="{Binding CanInstall}"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.InstallEntryCommand}"
+                                CommandParameter="{Binding}"/>
+                        <Button Classes="primaryAction" Content="恢复内置"
+                                IsVisible="{Binding CanRestore}"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.RestoreBuiltinEntryCommand}"
+                                CommandParameter="{Binding}"/>
+                        <Button Classes="subtleAction" Content="管理"
+                                IsVisible="{Binding IsInstalled}"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenPluginDetailCommand}"
+                                CommandParameter="{Binding}"/>
+                      </StackPanel>
+                    </Grid>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Settings.Plugins.HasFilteredMarketplaceItems}">
+            <TextBlock Text="没有匹配的插件。可尝试切换分组、清空搜索词或在下方添加市场来源。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          </Border>
+        </StackPanel>
 
         <Border Classes="resourceCard" Padding="18,16">
           <StackPanel Spacing="12">
@@ -433,6 +634,110 @@
           </StackPanel>
         </Border>
       </StackPanel>
+
+      <!-- Plugin Detail Panel (plugins/describe + Native Client Plugin metadata + Webview Compatibility Notice) -->
+      <Border Classes="resourceCard" Padding="18,16"
+              AutomationProperties.AutomationId="PluginDetailPanel"
+              IsVisible="{Binding Settings.Plugins.IsDetailPanelOpen}">
+        <StackPanel Spacing="12" DataContext="{Binding Settings.Plugins.SelectedDetail}" x:DataType="settings:PluginDetailViewModel">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="{Binding Version}" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SourceBadgeLabel}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                </Border>
+                <Border Classes="statusBadge" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource StatusSuccess}"/>
+                </Border>
+              </StackPanel>
+              <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="4">
+                <TextBlock Text="{Binding Id}" FontSize="11" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
+                <TextBlock Text="{Binding Marketplace}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                <TextBlock Text="{Binding Author}" FontSize="11" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasAuthor}"/>
+                <TextBlock Text="{Binding Homepage}" FontSize="11" Foreground="{DynamicResource AccentPrimary}" IsVisible="{Binding HasHomepage}"/>
+              </WrapPanel>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="ghostIcon"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.CloseDetailPanelCommand}"
+                    ToolTip.Tip="关闭详情">
+              <controls:LucideIcon Data="{StaticResource IconClose}" Width="14" Height="14"/>
+            </Button>
+          </Grid>
+
+          <!-- Honest Webview UI Compatibility Notice -->
+          <Border Classes="calloutWarning"
+                  AutomationProperties.AutomationId="PluginWebviewCompatibilityNotice"
+                  IsVisible="{Binding HasUnsupportedWebviewUi}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAlertTriangle}" Width="15" Height="15"
+                                   Foreground="{DynamicResource StatusWarning}" VerticalAlignment="Top" Margin="0,1,0,0"/>
+              <TextBlock Grid.Column="1" Text="{Binding WebviewCompatibilityNotice}" FontSize="12"
+                         Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+            </Grid>
+          </Border>
+
+          <TextBlock Text="{Binding Description}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+
+          <TextBlock Text="{Binding TagsSummary}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding HasTags}"/>
+
+          <!-- Detail Actions -->
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+            <Button Classes="primaryAction" Content="安装插件" IsVisible="{Binding CanInstall}"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.InstallSelectedDetailCommand}"/>
+            <Button Classes="primaryAction" Content="一键恢复内置" IsVisible="{Binding CanRestore}"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.RestoreSelectedDetailCommand}"/>
+            <Button Classes="subtleAction" Content="{Binding ToggleEnabledLabel}" IsVisible="{Binding CanToggleEnabled}"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ToggleSelectedDetailEnabledCommand}"/>
+            <Button Classes="subtleAction" Content="配置" IsVisible="{Binding CanConfigure}"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ConfigureSelectedDetailCommand}"/>
+            <Button Classes="subtleAction" Content="检查更新" IsVisible="{Binding CanUpdate}"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UpdateSelectedDetailCommand}"/>
+            <Button Classes="dangerAction" Content="卸载" IsVisible="{Binding CanUninstall}"
+                    Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UninstallSelectedDetailCommand}"/>
+          </WrapPanel>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtle}"/>
+
+          <!-- Components Section -->
+          <StackPanel Spacing="8">
+            <TextBlock Text="包含组件" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="正在通过 plugins/describe 加载组件清单..." FontSize="12" Foreground="{DynamicResource TextMuted}"
+                       IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.IsDetailLoading}"/>
+            <TextBlock Text="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.DetailError}" FontSize="12"
+                       Foreground="{DynamicResource StatusWarning}" TextWrapping="Wrap"
+                       IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.HasDetailError}"/>
+
+            <ItemsControl ItemsSource="{Binding Components}" IsVisible="{Binding HasComponents}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="settings:PluginComponentGroupViewModel">
+                  <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                          BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="{Binding HeaderLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="settings:PluginComponentItemViewModel">
+                            <StackPanel Spacing="2" Margin="0,2">
+                              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+                              <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                                         TextWrapping="Wrap" IsVisible="{Binding HasDescription}"/>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="暂无已声明的 Skills / MCP / Subagents / Hooks / Commands 组件明细。" FontSize="12"
+                       Foreground="{DynamicResource TextMuted}" IsVisible="{Binding !HasComponents}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
 
       <views:McpSectionView DataContext="{Binding Settings.Mcp}" ShowTopToolbar="False" IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.IsMcpSubTab}"/>
 

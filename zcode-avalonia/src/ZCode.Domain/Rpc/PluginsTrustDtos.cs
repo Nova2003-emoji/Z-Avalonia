@@ -9,6 +9,19 @@ namespace ZCode.Domain.Rpc;
 // Plugin *UI pages* are not emulated (they need a Chromium sandbox): `plugins/overview.capability`
 // is passed through so the settings page can say so honestly.
 
+/// <summary>Canonical marketplace IDs and default remote catalog URLs.</summary>
+public static class OfficialMarketplaceConstants
+{
+    public const string ZcodeOfficialId = "zcode-plugins-official";
+    public const string ClaudeOfficialId = "claude-plugins-official";
+    public const string ZAvaloniaPluginsId = "z-avalonia-plugins";
+    public const string NativeClientMarketplaceId = "zcode-client";
+    public const string ZcodeOfficialCdnUrl = "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json";
+    public const string ZAvaloniaPluginsRepoSource = "Nova2003-emoji/Z-Avalonia-Plugins";
+    public const string ZAvaloniaPluginsCatalogUrl =
+        "https://raw.githubusercontent.com/Nova2003-emoji/Z-Avalonia-Plugins/main/.claude-plugin/marketplace.json";
+}
+
 public sealed record PluginsListParams
 {
     [JsonPropertyName("workspacePath")] public string? WorkspacePath { get; init; }
@@ -37,6 +50,8 @@ public sealed record PluginInfoDto
     [JsonPropertyName("source")] public string Source { get; init; } = "official";
     [JsonPropertyName("marketplace")] public string Marketplace { get; init; } = string.Empty;
     [JsonPropertyName("author")] public string? Author { get; init; }
+    [JsonPropertyName("authorUrl")] public string? AuthorUrl { get; init; }
+    [JsonPropertyName("homepage")] public string? Homepage { get; init; }
     [JsonPropertyName("skillCount")] public int? SkillCount { get; init; }
     [JsonPropertyName("skillRootCount")] public int SkillRootCount { get; init; }
     [JsonPropertyName("commandRootCount")] public int CommandRootCount { get; init; }
@@ -45,6 +60,8 @@ public sealed record PluginInfoDto
     [JsonPropertyName("packageStatus")] public string? PackageStatus { get; init; }
     [JsonPropertyName("workspaceTrust")] public PluginWorkspaceTrustDto? WorkspaceTrust { get; init; }
     [JsonPropertyName("components")] public JsonElement[] Components { get; init; } = [];
+    [JsonPropertyName("uiSurfaces")] public JsonElement[]? UiSurfaces { get; init; }
+    [JsonPropertyName("hookDetails")] public JsonElement[]? HookDetails { get; init; }
 }
 
 public sealed record PluginDiagnosticDto
@@ -68,17 +85,46 @@ public sealed record PluginsOverviewParams
     [JsonPropertyName("includeExtensionSummary")] public bool? IncludeExtensionSummary { get; init; }
 }
 
+public sealed record PluginMarketplaceRefreshFailureDto
+{
+    [JsonPropertyName("code")] public string? Code { get; init; }
+    [JsonPropertyName("failedAt")] public string? FailedAt { get; init; }
+    [JsonPropertyName("message")] public string? Message { get; init; }
+}
+
 public sealed record PluginMarketplaceDto
 {
     [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
     [JsonPropertyName("name")] public string? Name { get; init; }
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("pluginCount")] public int? PluginCount { get; init; }
+    [JsonPropertyName("isOfficial")] public bool? IsOfficial { get; init; }
+    [JsonPropertyName("lastUpdated")] public string? LastUpdated { get; init; }
+    [JsonPropertyName("refreshFailure")] public PluginMarketplaceRefreshFailureDto? RefreshFailure { get; init; }
     [JsonPropertyName("source")] public JsonElement Source { get; init; }
+}
+
+public sealed record PluginStoreListingDto
+{
+    [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
+    [JsonPropertyName("displayNameI18n")] public Dictionary<string, string>? DisplayNameI18n { get; init; }
+    [JsonPropertyName("descriptionI18n")] public Dictionary<string, string>? DescriptionI18n { get; init; }
+    [JsonPropertyName("icon")] public string? Icon { get; init; }
+    [JsonPropertyName("category")] public string? Category { get; init; }
+    [JsonPropertyName("publisherType")] public string? PublisherType { get; init; }
+    [JsonPropertyName("author")] public string? Author { get; init; }
+    [JsonPropertyName("authorUrl")] public string? AuthorUrl { get; init; }
+    [JsonPropertyName("homepage")] public string? Homepage { get; init; }
+    [JsonPropertyName("requiresPaidPlan")] public bool? RequiresPaidPlan { get; init; }
+    [JsonPropertyName("tags")] public string[]? Tags { get; init; }
+    [JsonPropertyName("uiPages")] public JsonElement[]? UiPages { get; init; }
+    [JsonPropertyName("uiSurfaces")] public JsonElement[]? UiSurfaces { get; init; }
+    [JsonPropertyName("webview")] public JsonElement? Webview { get; init; }
 }
 
 public sealed record PluginStoreEntryDto
 {
+    [JsonPropertyName("id")] public string? Id { get; init; }
     [JsonPropertyName("pluginId")] public string? PluginId { get; init; }
     [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
     [JsonPropertyName("marketplace")] public string Marketplace { get; init; } = string.Empty;
@@ -86,9 +132,92 @@ public sealed record PluginStoreEntryDto
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("version")] public string? Version { get; init; }
     [JsonPropertyName("category")] public string? Category { get; init; }
+    [JsonPropertyName("author")] public string? Author { get; init; }
+    [JsonPropertyName("homepage")] public string? Homepage { get; init; }
+    [JsonPropertyName("tags")] public string[]? Tags { get; init; }
+    [JsonPropertyName("componentTypes")] public string[]? ComponentTypes { get; init; }
     [JsonPropertyName("installed")] public bool? Installed { get; init; }
+    [JsonPropertyName("listing")] public PluginStoreListingDto? Listing { get; init; }
 
-    public string Label => !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName! : Name;
+    public string ResolvedId =>
+        !string.IsNullOrWhiteSpace(PluginId) ? PluginId! :
+        !string.IsNullOrWhiteSpace(Id) ? Id! :
+        string.IsNullOrWhiteSpace(Marketplace) ? Name : $"{Name}@{Marketplace}";
+
+    public string Label =>
+        PickLocalized(Listing?.DisplayNameI18n)
+        ?? (!string.IsNullOrWhiteSpace(Listing?.DisplayName) ? Listing!.DisplayName! :
+            !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName! : Name);
+
+    public string? ResolvedDescription =>
+        PickLocalized(Listing?.DescriptionI18n) ?? Description;
+
+    public string? ResolvedCategory =>
+        !string.IsNullOrWhiteSpace(Listing?.Category) ? Listing!.Category : Category;
+
+    public string? ResolvedAuthor =>
+        !string.IsNullOrWhiteSpace(Listing?.Author) ? Listing!.Author : Author;
+
+    public string? ResolvedHomepage =>
+        !string.IsNullOrWhiteSpace(Listing?.Homepage) ? Listing!.Homepage : Homepage;
+
+    private static string? PickLocalized(Dictionary<string, string>? i18n)
+    {
+        if (i18n is null || i18n.Count == 0) return null;
+        if (i18n.TryGetValue("zh-CN", out var zhCn) && !string.IsNullOrWhiteSpace(zhCn)) return zhCn;
+        if (i18n.TryGetValue("zh", out var zh) && !string.IsNullOrWhiteSpace(zh)) return zh;
+        if (i18n.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en)) return en;
+        foreach (var value in i18n.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) return value;
+        }
+        return null;
+    }
+}
+
+// ── Official CDN & Z-Avalonia marketplace.json catalog DTOs (NativeAOT-safe) ───────────────
+
+public sealed record OfficialMarketplaceOwnerDto
+{
+    [JsonPropertyName("name")] public string? Name { get; init; }
+    [JsonPropertyName("url")] public string? Url { get; init; }
+}
+
+public sealed record OfficialMarketplaceMetadataDto
+{
+    [JsonPropertyName("description")] public string? Description { get; init; }
+    [JsonPropertyName("version")] public string? Version { get; init; }
+    [JsonPropertyName("pluginRoot")] public string? PluginRoot { get; init; }
+    [JsonPropertyName("homepage")] public string? Homepage { get; init; }
+}
+
+public sealed record OfficialMarketplacePluginDto
+{
+    [JsonPropertyName("id")] public string? Id { get; init; }
+    [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
+    [JsonPropertyName("displayName")] public string? DisplayName { get; init; }
+    [JsonPropertyName("description")] public string? Description { get; init; }
+    [JsonPropertyName("version")] public string? Version { get; init; }
+    [JsonPropertyName("category")] public string? Category { get; init; }
+    [JsonPropertyName("author")] public JsonElement? Author { get; init; }
+    [JsonPropertyName("homepage")] public string? Homepage { get; init; }
+    [JsonPropertyName("tags")] public string[]? Tags { get; init; }
+    [JsonPropertyName("keywords")] public string[]? Keywords { get; init; }
+    [JsonPropertyName("componentTypes")] public string[]? ComponentTypes { get; init; }
+    [JsonPropertyName("source")] public JsonElement? Source { get; init; }
+    [JsonPropertyName("listing")] public PluginStoreListingDto? Listing { get; init; }
+    [JsonPropertyName("uiPages")] public JsonElement[]? UiPages { get; init; }
+    [JsonPropertyName("uiSurfaces")] public JsonElement[]? UiSurfaces { get; init; }
+    [JsonPropertyName("webview")] public JsonElement? Webview { get; init; }
+}
+
+public sealed record OfficialMarketplaceCatalogDto
+{
+    [JsonPropertyName("name")] public string? Name { get; init; }
+    [JsonPropertyName("description")] public string? Description { get; init; }
+    [JsonPropertyName("owner")] public OfficialMarketplaceOwnerDto? Owner { get; init; }
+    [JsonPropertyName("metadata")] public OfficialMarketplaceMetadataDto? Metadata { get; init; }
+    [JsonPropertyName("plugins")] public OfficialMarketplacePluginDto[] Plugins { get; init; } = [];
 }
 
 public sealed record PluginsCapabilityDto

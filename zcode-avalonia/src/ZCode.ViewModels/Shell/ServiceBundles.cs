@@ -47,6 +47,7 @@ public sealed record SettingsFeatureServices(
     IUsageService? Usage = null,
     IRemoteService? Remote = null,
     IPluginsService? Plugins = null,
+    IOfficialMarketplaceCatalogClient? OfficialMarketplaceCatalog = null,
     IMemoryService? Memory = null,
     IDiagnosticsService? Diagnostics = null,
     ISystemEditorsService? SystemEditors = null,
