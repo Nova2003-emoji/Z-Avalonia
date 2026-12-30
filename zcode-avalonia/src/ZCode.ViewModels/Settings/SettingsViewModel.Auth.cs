@@ -41,6 +41,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             : SelectedProvider;
         if (string.IsNullOrWhiteSpace(provider))
         {
+            try
+            {
+                var status = await _auth.GetStatusAsync();
+                ApplyStatus(status, autoRefreshQuota: false);
+                provider = string.IsNullOrWhiteSpace(SelectedProvider)
+                    ? Providers.FirstOrDefault(p => p.Enabled)?.Id
+                    : SelectedProvider;
+            }
+            catch (Exception ex)
+            {
+                Error = "读取认证 Provider 失败：" + ex.Message;
+                return;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(provider))
+        {
             Error = "没有可用的登录 provider";
             return;
         }
@@ -53,7 +69,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         CancelLogin();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _loginCts = cts;
-        IsBusy = true;
+        IsAuthBusy = true;
         Error = null;
         LoginPhase = "starting";
         try
@@ -110,7 +126,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            IsBusy = false;
+            IsAuthBusy = false;
             if (ReferenceEquals(_loginCts, cts))
             {
                 _loginCts = null;
@@ -137,7 +153,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task LogoutAsync()
     {
-        IsBusy = true;
+        IsAuthBusy = true;
         try
         {
             await _auth.LogoutAsync(_provider);
@@ -153,7 +169,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            IsBusy = false;
+            IsAuthBusy = false;
         }
     }
 

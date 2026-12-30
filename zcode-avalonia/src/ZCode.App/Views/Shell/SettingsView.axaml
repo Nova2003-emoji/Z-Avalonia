@@ -590,11 +590,11 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                       <Button Classes="primaryAction" Content="登录" Command="{Binding LoginCommand}"
-                              IsEnabled="{Binding !IsBusy}" IsVisible="{Binding CanShowLoginButton}"/>
+                              IsEnabled="{Binding !IsAuthBusy}" IsVisible="{Binding CanShowLoginButton}"/>
                       <Button Classes="subtleAction" Content="取消登录" Command="{Binding CancelLoginCommand}"
                               IsVisible="{Binding CanShowCancelLoginButton}"/>
                       <Button Classes="dangerAction" Content="退出登录" Command="{Binding LogoutCommand}"
-                              IsVisible="{Binding CanShowLogoutButton}"/>
+                              IsEnabled="{Binding !IsAuthBusy}" IsVisible="{Binding CanShowLogoutButton}"/>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -603,7 +603,7 @@
                     <TextBlock Grid.Column="0" Classes="rowLabel" Text="认证 Provider" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="1" MinWidth="188" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                               ItemsSource="{Binding Providers}" SelectedValue="{Binding SelectedProvider, Mode=TwoWay}"
-                              SelectedValueBinding="{Binding Id}" IsEnabled="{Binding !IsBusy}">
+                              SelectedValueBinding="{Binding Id, DataType=vm:AuthProviderViewModel}" IsEnabled="{Binding !IsAuthBusy}">
                       <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:AuthProviderViewModel"><TextBlock Text="{Binding Label}"/></DataTemplate>
                       </ComboBox.ItemTemplate>

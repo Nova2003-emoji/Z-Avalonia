@@ -481,4 +481,20 @@ public sealed class UxPolishRegressionTests : IDisposable
         public Task UnwatchAsync(string watchId, CancellationToken ct = default) => Task.CompletedTask;
         public void Dispose() { }
     }
+
+    [Fact]
+    public void SettingsView_all_SelectedValueBindings_specify_explicit_DataType_for_NativeAOT()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "ZCode.App")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        var xaml = File.ReadAllText(Path.Combine(dir!.FullName, "src", "ZCode.App", "Views", "Shell", "SettingsView.axaml"));
+        foreach (System.Text.RegularExpressions.Match match in
+                 System.Text.RegularExpressions.Regex.Matches(xaml, @"SelectedValueBinding=""\{Binding ([^}]+)\}"""))
+        {
+            Assert.Contains("DataType=", match.Groups[1].Value, StringComparison.Ordinal);
+        }
+    }
 }

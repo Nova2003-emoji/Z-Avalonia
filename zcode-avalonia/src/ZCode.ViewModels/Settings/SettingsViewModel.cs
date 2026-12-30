@@ -55,6 +55,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
+    /// <summary>
+    /// Tracks only auth-specific RPCs (status check, browser OAuth login, logout) so slow
+    /// background settings sections (plugins/MCP/marketplace sync) never disable the Login button.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsAuthBusy { get; set; }
+
     [ObservableProperty]
     public partial bool SignedIn { get; set; }
 
@@ -901,12 +908,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (IsBusy) return;
         IsBusy = true;
+        IsAuthBusy = true;
         Error = null;
         try
         {
-            var status = await _auth.GetStatusAsync(ct);
-            ApplyStatus(status, autoRefreshQuota: false);
-            if (status.SignedIn)
+            AuthStatus? status = null;
+            try
+            {
+                status = await _auth.GetStatusAsync(ct);
+                ApplyStatus(status, autoRefreshQuota: false);
+            }
+            finally
+            {
+                // Release the Login button and Provider picker immediately once auth status lands.
+                IsAuthBusy = false;
+            }
+
+            if (status is { SignedIn: true })
             {
                 await RefreshCodingPlanQuotaAsync(ct);
             }
@@ -926,13 +944,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 await LoadManagedProvidersAsync(ct);
             }
 
-            // M5.2 management tabs. Each child view model catches its own errors and only owns
-            // its own status text, so one unavailable surface does not fail the settings load.
-            await Mcp.LoadAsync(ct);
-            await Skills.LoadAsync(ct);
-            await Subagents.LoadAsync(ct);
-            await Remote.LoadAsync(ct);
-            await Plugins.LoadAsync(ct);
+            // M5.2 management tabs: load concurrently so a slow marketplace/network call never
+            // holds up unrelated settings tabs or blocks the user from clicking Login.
+            await Task.WhenAll(
+                Mcp.LoadAsync(ct),
+                Skills.LoadAsync(ct),
+                Subagents.LoadAsync(ct),
+                Remote.LoadAsync(ct),
+                Plugins.LoadAsync(ct));
         }
         catch (Exception ex)
         {
