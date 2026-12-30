@@ -41,7 +41,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="10,5"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="MinHeight" Value="32"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -68,7 +68,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,6"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
     </Style>
     <Style Selector="Button.primaryAction">
@@ -77,7 +77,7 @@
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,6"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
     </Style>
     <Style Selector="Button.subtleAction">
@@ -87,7 +87,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
     <Style Selector="Button.dangerAction">
       <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
@@ -96,7 +96,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
     <Style Selector="Button.ghostIcon">
       <Setter Property="Background" Value="Transparent"/>
@@ -129,7 +129,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="999"/>
       <Setter Property="Padding" Value="11,5"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="MinHeight" Value="30"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -187,14 +187,14 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel MaxWidth="920" Margin="32,28,32,40" Spacing="18">
       <StackPanel Spacing="4">
-        <TextBlock Text="扩展中心" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-        <TextBlock Text="{Binding Settings.Plugins.StatusText}" FontSize="12" MinHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
+        <TextBlock Text="扩展中心" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+        <TextBlock Text="{Binding Settings.Plugins.StatusText}" FontSize="{DynamicResource FontSizeSm}" MinHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
       </StackPanel>
 
       <Grid ColumnDefinitions="Auto,*,240" ColumnSpacing="12" Height="36">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Border Classes="scopePill">
-            <TextBlock Text="本机 · 用户" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="本机 · 用户" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
           </Border>
           <Border Width="1" Height="18" Background="{DynamicResource BorderSubtle}"/>
           <Button Classes="segPill" Classes.active="{Binding Settings.Plugins.IsPluginsSubTab}" Command="{Binding Settings.Plugins.SelectSubTabCommand}" CommandParameter="plugins">
@@ -221,9 +221,9 @@
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
             <Panel Grid.Column="1" VerticalAlignment="Center">
-              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索已安装插件..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
-              <TextBox Classes="flat" Text="{Binding Settings.Mcp.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsMcpSubTab}"/>
-              <TextBox Classes="flat" Text="{Binding Settings.Skills.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索技能..." FontSize="12" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索已安装插件..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Mcp.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsMcpSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Skills.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索技能..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}"/>
             </Panel>
           </Grid>
         </Border>
@@ -232,8 +232,8 @@
       <StackPanel Spacing="14" IsVisible="{Binding Settings.Plugins.IsInstalledListVisible}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="已安装" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Text="{Binding Settings.Plugins.InstalledUserCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="已安装" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding Settings.Plugins.InstalledUserCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Button Classes="ghostIcon" Command="{Binding Settings.Plugins.LoadCommand}" ToolTip.Tip="刷新插件列表">
@@ -253,11 +253,64 @@
 
         <Border Classes="resourceCard" Padding="14,12" IsVisible="{Binding Settings.Plugins.IsAddSourceOpen}">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <TextBox Grid.Column="0" Text="{Binding Settings.Plugins.MarketplaceSource, Mode=TwoWay}" PlaceholderText="输入市场来源 URL 或本地路径..." FontSize="12.5"/>
+            <TextBox Grid.Column="0" Text="{Binding Settings.Plugins.MarketplaceSource, Mode=TwoWay}" PlaceholderText="输入市场来源 URL 或本地路径..." FontSize="{DynamicResource FontSizeSm}"/>
             <Button Grid.Column="1" Classes="primaryAction" Content="添加市场" Command="{Binding Settings.Plugins.AddMarketplaceCommand}"/>
             <Button Grid.Column="2" Classes="pill" Content="刷新市场" Command="{Binding Settings.Plugins.UpdateMarketplaceCommand}"/>
           </Grid>
         </Border>
+
+        <!-- First-party Native Avalonia Client Extensions (always discoverable on Plugins page; opt-in by default) -->
+        <StackPanel Spacing="8" IsVisible="{Binding Settings.Plugins.HasNativeClientExtensions}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="Z-Avalonia 原生扩展" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="{Binding Settings.Plugins.NativeExtensionsSummary}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Grid>
+          <Border Classes="resourceCard" AutomationProperties.AutomationId="NativeClientExtensionsSection">
+            <ItemsControl ItemsSource="{Binding Settings.Plugins.NativeClientExtensions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="settings:PluginStoreRowViewModel">
+                  <Border Classes="resourceRow">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                      <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center">
+                            <TextBlock Text="原生扩展" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                          </Border>
+                          <Border Classes="statusBadge" VerticalAlignment="Center" IsVisible="{Binding HasStatusBadge}">
+                            <TextBlock Text="{Binding StatusBadgeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource StatusSuccess}"/>
+                          </Border>
+                          <TextBlock Text="未安装" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" IsVisible="{Binding !IsInstalled}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="primaryAction" Content="安装" IsVisible="{Binding !IsInstalled}"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.InstallEntryCommand}"
+                                CommandParameter="{Binding}"/>
+                        <Button Classes="subtleAction" Content="配置" IsVisible="{Binding CanConfigure}"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenConfigureNativeExtensionCommand}"
+                                CommandParameter="{Binding}"/>
+                        <Button Classes="dangerAction" Content="卸载" IsVisible="{Binding IsInstalled}"
+                                Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.UninstallNativeExtensionCommand}"
+                                CommandParameter="{Binding}"/>
+                        <ToggleSwitch Classes="sm" IsVisible="{Binding IsInstalled}"
+                                      IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                      Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ToggleNativeExtensionEnabledCommand}"
+                                      CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
 
         <Border Classes="resourceCard">
           <StackPanel>
@@ -267,17 +320,17 @@
                   <Border Classes="resourceRow">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
                       <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
-                        <controls:LucideIcon Data="{StaticResource IconPackage}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                          <TextBlock Text="{Binding DisplayName}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                           <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center" IsVisible="{Binding HasBadge}">
-                            <TextBlock Text="{Binding BadgeLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                            <TextBlock Text="{Binding BadgeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
                           </Border>
-                          <TextBlock Text="{Binding Version}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding Version}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Button Classes="subtleAction" Content="详情" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.OpenInstalledDetailCommand}" CommandParameter="{Binding}"/>
@@ -292,7 +345,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Border Padding="24,22" IsVisible="{Binding !Settings.Plugins.InstalledUserCount}">
-              <TextBlock Text="尚未安装用户插件，点击「浏览插件市场」发现并安装。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+              <TextBlock Text="尚未安装用户插件，点击「浏览插件市场」发现并安装。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
             </Border>
           </StackPanel>
         </Border>
@@ -304,9 +357,9 @@
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="2">
-                <TextBlock Text="自主模式决策门控配置" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="自主模式决策门控配置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                 <TextBlock Text="对接标准 POST /v1/decisions 接口（兼容 Jev / System One / OpenAI Decisions 网关），异常或低置信度时默认 fail-closed 回退人工审批。"
-                           FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                           FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
               </StackPanel>
               <Button Grid.Column="1" Classes="ghostIcon" Command="{Binding Settings.Plugins.CloseDecisionConfigCommand}" ToolTip.Tip="收起配置">
                 <controls:LucideIcon Data="{StaticResource IconClose}" Width="14" Height="14"/>
@@ -315,68 +368,68 @@
 
             <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto" RowSpacing="8">
               <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                <TextBlock Text="接口基础地址（Base URL）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="接口基础地址（Base URL）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionBaseUrl, Mode=TwoWay}"
-                         PlaceholderText="例如 https://api.openai.com/v1 或 http://localhost:8080/v1" FontSize="12"/>
+                         PlaceholderText="例如 https://api.openai.com/v1 或 http://localhost:8080/v1" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
-                <TextBlock Text="决策模型 ID" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="决策模型 ID" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionModel, Mode=TwoWay}"
-                         PlaceholderText="例如 group/decision 或 jev-1.13-free" FontSize="12"/>
+                         PlaceholderText="例如 group/decision 或 jev-1.13-free" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                <TextBlock Text="API Key（本机用户保护存储，留空不覆盖）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="API Key（本机用户保护存储，留空不覆盖）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyInput, Mode=TwoWay}"
-                         PasswordChar="•" PlaceholderText="输入 Bearer Key（可选）" FontSize="12"/>
+                         PasswordChar="•" PlaceholderText="输入 Bearer Key（可选）" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
-                <TextBlock Text="备用环境变量名" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="备用环境变量名" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyEnvVar, Mode=TwoWay}"
-                         PlaceholderText="例如 ZCODE_DECISION_API_KEY" FontSize="12"/>
+                         PlaceholderText="例如 ZCODE_DECISION_API_KEY" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
             </Grid>
-            <TextBlock Text="{Binding Settings.Plugins.DecisionApiKeyHint}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="{Binding Settings.Plugins.DecisionApiKeyHint}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
 
             <Grid ColumnDefinitions="*,10,*,10,*,10,*,10,*">
               <StackPanel Grid.Column="0" Spacing="4">
-                <TextBlock Text="放行置信度 ≥" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBox Text="{Binding Settings.Plugins.DecisionAutoApproveThreshold, Mode=TwoWay}" FontSize="12"/>
+                <TextBlock Text="放行置信度 ≥" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionAutoApproveThreshold, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="4">
-                <TextBlock Text="最大放行风险 ≤" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBox Text="{Binding Settings.Plugins.DecisionMaxRiskScore, Mode=TwoWay}" FontSize="12"/>
+                <TextBlock Text="最大放行风险 ≤" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionMaxRiskScore, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Column="4" Spacing="4">
-                <TextBlock Text="拦截置信度 ≥" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBox Text="{Binding Settings.Plugins.DecisionDenyThreshold, Mode=TwoWay}" FontSize="12"/>
+                <TextBlock Text="拦截置信度 ≥" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionDenyThreshold, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Column="6" Spacing="4">
-                <TextBlock Text="超时 (ms)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBox Text="{Binding Settings.Plugins.DecisionTimeoutMs, Mode=TwoWay}" FontSize="12"/>
+                <TextBlock Text="超时 (ms)" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionTimeoutMs, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Column="8" Spacing="4">
-                <TextBlock Text="连续拦截熔断" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBox Text="{Binding Settings.Plugins.DecisionMaxConsecutiveDenies, Mode=TwoWay}" FontSize="12"/>
+                <TextBlock Text="连续拦截熔断" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.DecisionMaxConsecutiveDenies, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
             </Grid>
 
             <Grid ColumnDefinitions="*,12,*">
               <StackPanel Grid.Column="0" Spacing="4">
-                <TextBlock Text="可信命令前缀（每行一个，仅单命令生效）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="可信命令前缀（每行一个，仅单命令生效）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionTrustedPrefixes, Mode=TwoWay}"
-                         AcceptsReturn="True" Height="64" FontSize="11.5" TextWrapping="Wrap"/>
+                         AcceptsReturn="True" Height="64" FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="4">
-                <TextBlock Text="自定义禁止关键词（每行一个，直接拦截）" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="自定义禁止关键词（每行一个，直接拦截）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionBlockedPatterns, Mode=TwoWay}"
-                         AcceptsReturn="True" Height="64" FontSize="11.5" TextWrapping="Wrap"/>
+                         AcceptsReturn="True" Height="64" FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap"/>
               </StackPanel>
             </Grid>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <CheckBox Grid.Column="0" IsChecked="{Binding Settings.Plugins.DecisionOnlyInAutonomousMode, Mode=TwoWay}"
                         Content="仅在自主模式 (build) 生效（计划/确认/完全访问模式保持原版行为）"
-                        FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                        FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"/>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button Classes="dangerAction" Content="清除本地 Key" Command="{Binding Settings.Plugins.ClearDecisionApiKeyCommand}"/>
                 <Button Classes="pill" Content="测试决策模型"
@@ -388,23 +441,23 @@
 
             <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
                     BorderThickness="1" CornerRadius="8" Padding="10,8">
-              <TextBlock Text="{Binding Settings.Plugins.DecisionTestStatus}" FontSize="11.5"
+              <TextBlock Text="{Binding Settings.Plugins.DecisionTestStatus}" FontSize="{DynamicResource FontSizeSm}"
                          Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
             </Border>
 
             <StackPanel Spacing="4" IsVisible="{Binding Settings.Plugins.HasRecentDecisionAudits}">
-              <TextBlock Text="最近决策审计日志" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Text="最近决策审计日志" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
               <ListBox ItemsSource="{Binding Settings.Plugins.RecentDecisionAudits}"
                        MaxHeight="140" ScrollViewer.VerticalScrollBarVisibility="Auto"
                        Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
-                       BorderThickness="1" CornerRadius="8" FontSize="11"/>
+                       BorderThickness="1" CornerRadius="8" FontSize="{DynamicResource FontSizeXs}"/>
             </StackPanel>
           </StackPanel>
         </Border>
 
         <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-          <TextBlock Text="内置" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
-          <TextBlock Text="{Binding Settings.Plugins.BuiltInCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+          <TextBlock Text="内置" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock Text="{Binding Settings.Plugins.BuiltInCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
         </StackPanel>
         <Border Classes="resourceCard" IsVisible="{Binding Settings.Plugins.BuiltInCount}">
           <ItemsControl ItemsSource="{Binding Settings.Plugins.BuiltInPlugins}">
@@ -413,11 +466,11 @@
                 <Border Classes="resourceRow">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
                     <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
-                      <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <controls:LucideIcon IconKey="{Binding IconKey}" Width="16" Height="16" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding DisplayName}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <ToggleSwitch Grid.Column="2" Classes="sm" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ToggleEnabledCommand}" CommandParameter="{Binding}" OnContent="" OffContent="" VerticalAlignment="Center"/>
                   </Grid>
@@ -438,8 +491,8 @@
             </StackPanel>
           </Button>
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Settings.Plugins.CapabilityText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="{Binding Settings.Plugins.OfficialSyncStatusText}" FontSize="11" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding Settings.Plugins.HasOfficialSyncStatus}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Settings.Plugins.CapabilityText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Settings.Plugins.OfficialSyncStatusText}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding Settings.Plugins.HasOfficialSyncStatus}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <Button Classes="ghostIcon" Command="{Binding Settings.Plugins.UpdateMarketplaceCommand}" ToolTip.Tip="同步官方 CDN 与刷新市场">
@@ -457,7 +510,7 @@
                        AutomationProperties.AutomationId="MarketplaceSearchBox"
                        Text="{Binding Settings.Plugins.MarketplaceSearchQuery, Mode=TwoWay}"
                        PlaceholderText="搜索插件名称、ID、描述、标签或来源..."
-                       FontSize="12.5" VerticalAlignment="Center"/>
+                       FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"/>
             </Grid>
           </Border>
 
@@ -544,26 +597,26 @@
                       <Border Grid.Column="0" Width="36" Height="36" CornerRadius="9"
                               Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                               VerticalAlignment="Top">
-                        <controls:LucideIcon Data="{StaticResource IconPackage}" Width="16" Height="16"
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="16" Height="16"
                                              Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <StackPanel Grid.Column="1" Spacing="4">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                          <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold"
+                          <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                      Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                          <TextBlock Grid.Column="1" Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Version}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </Grid>
                         <WrapPanel Orientation="Horizontal" ItemSpacing="5" LineSpacing="4">
                           <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}"
                                   BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                                   IsVisible="{Binding HasBadge}">
-                            <TextBlock Text="{Binding BadgeLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                            <TextBlock Text="{Binding BadgeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
                           </Border>
                           <Border Classes="statusBadge" IsVisible="{Binding HasStatusBadge}">
-                            <TextBlock Text="{Binding StatusBadgeLabel}" FontSize="10.5" Foreground="{DynamicResource StatusSuccess}"/>
+                            <TextBlock Text="{Binding StatusBadgeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource StatusSuccess}"/>
                           </Border>
                           <Border Classes="warnBadge" IsVisible="{Binding HasUnsupportedWebviewUi}">
-                            <TextBlock Text="不含 Webview UI" FontSize="10.5" Foreground="{DynamicResource StatusWarning}"/>
+                            <TextBlock Text="不含 Webview UI" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource StatusWarning}"/>
                           </Border>
                         </WrapPanel>
                       </StackPanel>
@@ -571,17 +624,17 @@
 
                     <!-- Body: Description + Tags / Components -->
                     <StackPanel Grid.Row="1" Spacing="6">
-                      <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextMuted}"
+                      <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                                  TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" MinHeight="34"/>
-                      <TextBlock Text="{Binding ComponentSummary}" FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                      <TextBlock Text="{Binding ComponentSummary}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"
                                  IsVisible="{Binding HasComponentSummary}" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Text="{Binding TagsSummary}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                      <TextBlock Text="{Binding TagsSummary}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
                                  IsVisible="{Binding HasTags}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
 
                     <!-- Footer: Details + Action -->
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <TextBlock Grid.Column="0" Text="{Binding Id}" FontSize="10.5"
+                      <TextBlock Grid.Column="0" Text="{Binding Id}" FontSize="{DynamicResource FontSizeXs}"
                                  FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"
                                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
@@ -609,25 +662,25 @@
           </ItemsControl>
 
           <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Settings.Plugins.HasFilteredMarketplaceItems}">
-            <TextBlock Text="没有匹配的插件。可尝试切换分组、清空搜索词或在下方添加市场来源。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+            <TextBlock Text="没有匹配的插件。可尝试切换分组、清空搜索词或在下方添加市场来源。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
           </Border>
         </StackPanel>
 
         <Border Classes="resourceCard" Padding="18,16">
           <StackPanel Spacing="12">
-            <TextBlock Text="市场来源" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="市场来源" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
             <ListBox ItemsSource="{Binding Settings.Plugins.Marketplaces}" SelectedItem="{Binding Settings.Plugins.SelectedMarketplace, Mode=TwoWay}" MinHeight="100" MaxHeight="180" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="settings:MarketplaceRowViewModel">
                   <StackPanel Spacing="1" Margin="4,4">
-                    <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                    <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                   </StackPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-              <TextBox Grid.Column="0" Text="{Binding Settings.Plugins.MarketplaceSource, Mode=TwoWay}" PlaceholderText="市场来源（URL 或本地路径）" FontSize="12"/>
+              <TextBox Grid.Column="0" Text="{Binding Settings.Plugins.MarketplaceSource, Mode=TwoWay}" PlaceholderText="市场来源（URL 或本地路径）" FontSize="{DynamicResource FontSizeSm}"/>
               <Button Grid.Column="1" Classes="subtleAction" Content="添加市场" Command="{Binding Settings.Plugins.AddMarketplaceCommand}"/>
               <Button Grid.Column="2" Classes="dangerAction" Content="移除选中" Command="{Binding Settings.Plugins.RemoveMarketplaceCommand}"/>
             </Grid>
@@ -643,20 +696,23 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Spacing="4">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Text="{Binding Version}" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center">
+                  <controls:LucideIcon IconKey="{Binding IconKey}" Width="15" Height="15" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="{Binding DisplayName}" FontSize="{DynamicResource FontSizeLg}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Version}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                 <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding SourceBadgeLabel}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                  <TextBlock Text="{Binding SourceBadgeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
                 </Border>
                 <Border Classes="statusBadge" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource StatusSuccess}"/>
+                  <TextBlock Text="{Binding StateLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource StatusSuccess}"/>
                 </Border>
               </StackPanel>
               <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="4">
-                <TextBlock Text="{Binding Id}" FontSize="11" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
-                <TextBlock Text="{Binding Marketplace}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                <TextBlock Text="{Binding Author}" FontSize="11" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasAuthor}"/>
-                <TextBlock Text="{Binding Homepage}" FontSize="11" Foreground="{DynamicResource AccentPrimary}" IsVisible="{Binding HasHomepage}"/>
+                <TextBlock Text="{Binding Id}" FontSize="{DynamicResource FontSizeXs}" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
+                <TextBlock Text="{Binding Marketplace}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
+                <TextBlock Text="{Binding Author}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasAuthor}"/>
+                <TextBlock Text="{Binding Homepage}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource AccentPrimary}" IsVisible="{Binding HasHomepage}"/>
               </WrapPanel>
             </StackPanel>
             <Button Grid.Column="1" Classes="ghostIcon"
@@ -673,14 +729,14 @@
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAlertTriangle}" Width="15" Height="15"
                                    Foreground="{DynamicResource StatusWarning}" VerticalAlignment="Top" Margin="0,1,0,0"/>
-              <TextBlock Grid.Column="1" Text="{Binding WebviewCompatibilityNotice}" FontSize="12"
+              <TextBlock Grid.Column="1" Text="{Binding WebviewCompatibilityNotice}" FontSize="{DynamicResource FontSizeSm}"
                          Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
             </Grid>
           </Border>
 
-          <TextBlock Text="{Binding Description}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
 
-          <TextBlock Text="{Binding TagsSummary}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding HasTags}"/>
+          <TextBlock Text="{Binding TagsSummary}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding HasTags}"/>
 
           <!-- Detail Actions -->
           <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
@@ -702,10 +758,10 @@
 
           <!-- Components Section -->
           <StackPanel Spacing="8">
-            <TextBlock Text="包含组件" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-            <TextBlock Text="正在通过 plugins/describe 加载组件清单..." FontSize="12" Foreground="{DynamicResource TextMuted}"
+            <TextBlock Text="包含组件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="正在通过 plugins/describe 加载组件清单..." FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                        IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.IsDetailLoading}"/>
-            <TextBlock Text="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.DetailError}" FontSize="12"
+            <TextBlock Text="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.DetailError}" FontSize="{DynamicResource FontSizeSm}"
                        Foreground="{DynamicResource StatusWarning}" TextWrapping="Wrap"
                        IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.HasDetailError}"/>
 
@@ -715,13 +771,13 @@
                   <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
                           BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
                     <StackPanel Spacing="6">
-                      <TextBlock Text="{Binding HeaderLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <TextBlock Text="{Binding HeaderLabel}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                       <ItemsControl ItemsSource="{Binding Items}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="settings:PluginComponentItemViewModel">
                             <StackPanel Spacing="2" Margin="0,2">
-                              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
-                              <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                              <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+                              <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                                          TextWrapping="Wrap" IsVisible="{Binding HasDescription}"/>
                             </StackPanel>
                           </DataTemplate>
@@ -733,7 +789,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Text="暂无已声明的 Skills / MCP / Subagents / Hooks / Commands 组件明细。" FontSize="12"
+            <TextBlock Text="暂无已声明的 Skills / MCP / Subagents / Hooks / Commands 组件明细。" FontSize="{DynamicResource FontSizeSm}"
                        Foreground="{DynamicResource TextMuted}"
                        IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ShowDetailEmptyComponents}"/>
           </StackPanel>
@@ -746,7 +802,7 @@
       <StackPanel Spacing="12" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <TextBlock Grid.Column="0" Text="{Binding Settings.Skills.StatusText}"
-                     FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                     FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
                      TextWrapping="Wrap"/>
           <Button Grid.Column="1" Classes="subtleAction" Content="刷新技能"
                   Command="{Binding Settings.Skills.LoadCommand}"/>
@@ -762,11 +818,11 @@
                 <DataTemplate x:DataType="settings:SkillRowViewModel">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="3,4">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding ScopeLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                        <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="{Binding ScopeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="{Binding StateLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
                       </StackPanel>
                     </StackPanel>
                     <ToggleSwitch Grid.Column="1" Classes="sm"
@@ -781,16 +837,16 @@
             <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
             <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,20">
               <TextBox Text="{Binding Settings.Skills.Name, Mode=TwoWay}"
-                       PlaceholderText="技能名称（小写-连字符）" FontSize="12.5"/>
+                       PlaceholderText="技能名称（小写-连字符）" FontSize="{DynamicResource FontSizeSm}"/>
               <TextBox Text="{Binding Settings.Skills.Description, Mode=TwoWay}"
-                       PlaceholderText="描述" FontSize="12.5"/>
+                       PlaceholderText="描述" FontSize="{DynamicResource FontSizeSm}"/>
               <CheckBox Content="项目作用域" IsChecked="{Binding Settings.Skills.IsProjectScope, Mode=TwoWay}"
-                        FontSize="12.5"/>
+                        FontSize="{DynamicResource FontSizeSm}"/>
               <TextBox Text="{Binding Settings.Skills.Body, Mode=TwoWay}" AcceptsReturn="True"
                        MinHeight="180" MaxHeight="340"
                        ScrollViewer.VerticalScrollBarVisibility="Auto"
                        FontFamily="{DynamicResource MonoFontFamily}"
-                       FontSize="12.5" TextWrapping="Wrap" PlaceholderText="SKILL.md 正文"/>
+                       FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" PlaceholderText="SKILL.md 正文"/>
               <WrapPanel Orientation="Horizontal">
                 <Button Classes="subtleAction" Content="读取" Margin="0,0,6,6"
                         Command="{Binding Settings.Skills.ReadCommand}"

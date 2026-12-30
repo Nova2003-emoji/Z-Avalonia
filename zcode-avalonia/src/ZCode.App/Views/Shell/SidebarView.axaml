@@ -151,7 +151,7 @@
     </Style>
 
     <Style Selector="TextBlock.sessionTitle">
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}"/>
       <Setter Property="FontWeight" Value="Normal"/>
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
     </Style>
@@ -221,7 +221,7 @@
                      VerticalAlignment="Center" Margin="0,0,4,0"/>
           <Grid Grid.Column="2" VerticalAlignment="Center">
             <TextBlock Classes="sessionTime" Text="{Binding RelativeTimeLabel}"
-                       FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                       FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                        HorizontalAlignment="Right" VerticalAlignment="Center"/>
             <StackPanel Classes="rowActions" Orientation="Horizontal" Spacing="1"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -267,7 +267,7 @@
         <Border Grid.Column="0" Width="22" Height="22" CornerRadius="5"
                 Background="{DynamicResource PrimaryCtaBg}"
                 VerticalAlignment="Center" Margin="0,0,10,0">
-          <TextBlock Text="Z" FontSize="12.5" FontWeight="Bold"
+          <TextBlock Text="Z" FontSize="{DynamicResource FontSizeSm}" FontWeight="Bold"
                      Foreground="{DynamicResource PrimaryCtaFg}"
                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
@@ -295,9 +295,9 @@
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPlusCircle}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="新建任务" FontSize="13"
+            <TextBlock Grid.Column="1" Text="新建任务" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="2" Text="Ctrl+N" FontSize="11"
+            <TextBlock Grid.Column="2" Text="Ctrl+N" FontSize="{DynamicResource FontSizeXs}"
                        Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -310,7 +310,7 @@
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconClock}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="自动化" FontSize="13"
+            <TextBlock Grid.Column="1" Text="自动化" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -323,7 +323,7 @@
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPlug}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="扩展中心" FontSize="13"
+            <TextBlock Grid.Column="1" Text="扩展中心" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -337,7 +337,7 @@
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconBarChart}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="上下文洞察" FontSize="13"
+            <TextBlock Grid.Column="1" Text="上下文洞察" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -348,7 +348,7 @@
 
       <!-- Row 3: Task List Section Header -->
       <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,4,10,2">
-        <TextBlock Grid.Column="0" Text="任务列表" FontSize="12" FontWeight="Medium"
+        <TextBlock Grid.Column="0" Text="任务列表" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
                    Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
         <Button Grid.Column="1" Classes="ghostIcon"
                 Command="{Binding OpenRecycleBinCommand}"
@@ -391,7 +391,7 @@
                      AutomationProperties.AutomationId="SidebarSearchBox"
                      Text="{Binding Tasks.SearchQuery, Mode=TwoWay}"
                      PlaceholderText="搜索任务…"
-                     FontSize="12" MinHeight="0" Height="26"
+                     FontSize="{DynamicResource FontSizeSm}" MinHeight="0" Height="26"
                      VerticalContentAlignment="Center"
                      Padding="0"/>
             <Button Grid.Column="2" Classes="rowIcon"
@@ -411,7 +411,7 @@
                 Command="{Binding Layout.CycleSidebarModeCommand}"
                 ToolTip.Tip="点击切换筛选视图">
           <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Layout.SidebarModeLabel}" FontSize="12"
+            <TextBlock Text="{Binding Layout.SidebarModeLabel}" FontSize="{DynamicResource FontSizeSm}"
                        VerticalAlignment="Center"/>
             <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
                                  Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
@@ -481,7 +481,7 @@
                                          Width="15" Height="15"
                                          Foreground="{DynamicResource TextMuted}"
                                          VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13"
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="{DynamicResource FontSizeCaption}"
                                Foreground="{DynamicResource TextSecondary}"
                                TextTrimming="CharacterEllipsis" MaxLines="1"
                                VerticalAlignment="Center"/>
@@ -512,7 +512,7 @@
                           IsVisible="{Binding HasMoreTasks}"
                           HorizontalAlignment="Left"
                           Margin="26,2,0,4" Padding="4,2"
-                          FontSize="12"
+                          FontSize="{DynamicResource FontSizeSm}"
                           Foreground="{DynamicResource TextMuted}"/>
                 </StackPanel>
               </StackPanel>
@@ -532,7 +532,7 @@
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasPinnedItems}"/>
             <TextBlock Text="还没有固定的会话。点击会话右侧的置顶图标即可固定。"
-                       FontSize="12" TextWrapping="Wrap" Margin="10,8"
+                       FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsPinnedEmpty}"/>
           </StackPanel>
 
@@ -541,7 +541,7 @@
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasTimelineItems}"/>
             <TextBlock Text="当前没有会话记录。"
-                       FontSize="12" TextWrapping="Wrap" Margin="10,8"
+                       FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsTimelineEmpty}"/>
           </StackPanel>
 
@@ -550,7 +550,7 @@
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasUnreadItems}"/>
             <TextBlock Text="当前没有未读会话。"
-                       FontSize="12" TextWrapping="Wrap" Margin="10,8"
+                       FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsUnreadEmpty}"/>
           </StackPanel>
         </StackPanel>
@@ -564,12 +564,12 @@
                   Background="{DynamicResource BgElevated}"
                   BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                   VerticalAlignment="Center">
-            <TextBlock Text="{Binding AccountMonogram}" FontSize="11.5" FontWeight="SemiBold"
+            <TextBlock Text="{Binding AccountMonogram}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextPrimary}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <TextBlock Grid.Column="1" Text="{Binding AccountDisplayName}"
-                     FontSize="13" FontWeight="Medium"
+                     FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
                      Foreground="{DynamicResource TextPrimary}"
                      TextTrimming="CharacterEllipsis" MaxLines="1"
                      VerticalAlignment="Center"/>

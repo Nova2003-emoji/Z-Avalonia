@@ -906,6 +906,7 @@ public sealed partial class PluginDetailViewModel : ObservableObject
     public string Id { get; }
     public string Name { get; }
     public string DisplayName { get; }
+    public string IconKey => PluginDisplayCatalog.ResolveIconKey(Id, Name, Category, IsClientPlugin);
     public string Marketplace { get; }
     public string SourceBadgeLabel { get; }
     public string Category { get; }

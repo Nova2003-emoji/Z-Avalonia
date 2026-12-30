@@ -14,6 +14,9 @@ public sealed class LucideIcon : Control
     public static readonly StyledProperty<Geometry?> DataProperty =
         AvaloniaProperty.Register<LucideIcon, Geometry?>(nameof(Data));
 
+    public static readonly StyledProperty<string?> IconKeyProperty =
+        AvaloniaProperty.Register<LucideIcon, string?>(nameof(IconKey));
+
     public static readonly StyledProperty<IBrush?> ForegroundProperty =
         AvaloniaProperty.Register<LucideIcon, IBrush?>(nameof(Foreground));
 
@@ -25,8 +28,8 @@ public sealed class LucideIcon : Control
 
     static LucideIcon()
     {
-        AffectsRender<LucideIcon>(DataProperty, ForegroundProperty, StrokeThicknessProperty, IsFilledProperty);
-        AffectsMeasure<LucideIcon>(DataProperty);
+        AffectsRender<LucideIcon>(DataProperty, IconKeyProperty, ForegroundProperty, StrokeThicknessProperty, IsFilledProperty);
+        AffectsMeasure<LucideIcon>(DataProperty, IconKeyProperty);
     }
 
     public LucideIcon()
@@ -40,6 +43,12 @@ public sealed class LucideIcon : Control
     {
         get => GetValue(DataProperty);
         set => SetValue(DataProperty, value);
+    }
+
+    public string? IconKey
+    {
+        get => GetValue(IconKeyProperty);
+        set => SetValue(IconKeyProperty, value);
     }
 
     public IBrush? Foreground
@@ -70,6 +79,19 @@ public sealed class LucideIcon : Control
     public override void Render(DrawingContext context)
     {
         var data = Data;
+        if (data is null && IconKey is { Length: > 0 } key)
+        {
+            if (this.TryFindResource(key, ActualThemeVariant, out var res) && res is Geometry g)
+            {
+                data = g;
+            }
+            else if (Application.Current is not null &&
+                     Application.Current.TryFindResource(key, ActualThemeVariant, out var appRes) &&
+                     appRes is Geometry appGeom)
+            {
+                data = appGeom;
+            }
+        }
         if (data is null) return;
 
         var brush = Foreground ?? Avalonia.Controls.Documents.TextElement.GetForeground(this) ?? Brushes.Gray;

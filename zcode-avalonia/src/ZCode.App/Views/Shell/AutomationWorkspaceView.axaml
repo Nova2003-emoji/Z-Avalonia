@@ -20,7 +20,7 @@
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,6"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
     </Style>
     <Style Selector="Button.subtleAction">
@@ -30,7 +30,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
     <Style Selector="Button.dangerAction">
       <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
@@ -39,7 +39,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
     <Style Selector="Button.ghostIcon">
       <Setter Property="Background" Value="Transparent"/>
@@ -64,8 +64,8 @@
     <StackPanel MaxWidth="920" Margin="32,28,32,40" Spacing="18">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Grid.Column="0" Spacing="4">
-          <TextBlock Text="自动化" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-          <TextBlock Text="{Binding Automation.StatusText}" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+          <TextBlock Text="自动化" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding Automation.StatusText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Classes="ghostIcon" Command="{Binding Automation.LoadCommand}" ToolTip.Tip="刷新自动化任务">
@@ -82,7 +82,7 @@
 
       <Border Classes="resourceCard" IsVisible="{Binding Automation.IsEditorOpen}">
         <StackPanel Spacing="10">
-          <TextBlock Text="{Binding Automation.EditorHeading}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding Automation.EditorHeading}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
           <Grid ColumnDefinitions="*,10,200">
             <TextBox Grid.Column="0" Text="{Binding Automation.Title, Mode=TwoWay}" PlaceholderText="任务标题"/>
             <TextBox Grid.Column="2" Text="{Binding Automation.CronExpr, Mode=TwoWay}" PlaceholderText="Cron（分 时 日 月 周）"/>
@@ -90,7 +90,7 @@
           <TextBox Text="{Binding Automation.Prompt, Mode=TwoWay}" PlaceholderText="提示词" AcceptsReturn="True" MinHeight="100" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
           <Grid ColumnDefinitions="*,200" ColumnSpacing="8">
             <TextBox Grid.Column="0" Text="{Binding Automation.WorkspacePath, Mode=TwoWay}" PlaceholderText="工作区路径（留空用默认）"/>
-            <ComboBox Grid.Column="1" FontSize="12" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+            <ComboBox Grid.Column="1" FontSize="{DynamicResource FontSizeSm}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                       ItemsSource="{Binding Automation.AvailableModelChoices}"
                       SelectedItem="{Binding Automation.SelectedModelChoice, Mode=TwoWay}"
                       DisplayMemberBinding="{Binding Label}"
@@ -98,9 +98,9 @@
                       AutomationProperties.AutomationId="AutomationModelPicker"/>
           </Grid>
           <Grid ColumnDefinitions="*,8,*">
-            <TextBox Grid.Column="0" Text="{Binding Automation.ProviderId, Mode=TwoWay}" FontSize="11.5"
+            <TextBox Grid.Column="0" Text="{Binding Automation.ProviderId, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"
                      PlaceholderText="providerId（可选，自定义覆盖）"/>
-            <TextBox Grid.Column="2" Text="{Binding Automation.ModelId, Mode=TwoWay}" FontSize="11.5"
+            <TextBox Grid.Column="2" Text="{Binding Automation.ModelId, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"
                      PlaceholderText="modelId（可选，自定义覆盖）"/>
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
@@ -112,8 +112,8 @@
 
       <StackPanel Spacing="10">
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock Text="定时任务" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
-          <TextBlock Text="{Binding Automation.AutomationCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+          <TextBlock Text="定时任务" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock Text="{Binding Automation.AutomationCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
         </StackPanel>
         <ItemsControl ItemsSource="{Binding Automation.Automations}">
           <ItemsControl.ItemsPanel>
@@ -128,15 +128,15 @@
                       <controls:LucideIcon Data="{StaticResource IconClock}" Width="15" Height="15" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Text="{Binding CronExpr}" FontSize="11.5" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
+                      <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding CronExpr}" FontSize="{DynamicResource FontSizeSm}" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
                     </StackPanel>
                     <Border Grid.Column="2" Background="{DynamicResource BgElevated}" CornerRadius="6" Padding="7,2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                      <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
                     </Border>
                   </Grid>
-                  <TextBlock Text="{Binding Prompt}" FontSize="12" Foreground="{DynamicResource TextSecondary}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding WorkspacePath}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Prompt}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding WorkspacePath}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Classes="subtleAction" Content="立即运行" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.RunAutomationRowCommand}" CommandParameter="{Binding}"/>
                     <Button Classes="subtleAction" Content="编辑" Command="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Automation.OpenEditEditorCommand}" CommandParameter="{Binding}"/>
@@ -150,13 +150,13 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Automation.AutomationCount}">
-          <TextBlock Text="暂无定时任务，点击右上角「新建任务」创建。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          <TextBlock Text="暂无定时任务，点击右上角「新建任务」创建。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
         </Border>
         <Border Classes="resourceCard" IsVisible="{Binding Automation.IsRunsPanelOpen}">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock Grid.Column="0" Text="{Binding Automation.RunsPanelTitle}"
-                         FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
+                         FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
                          VerticalAlignment="Center"/>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <Button Classes="subtleAction" Content="刷新" Command="{Binding Automation.LoadRunsCommand}"/>
@@ -169,12 +169,12 @@
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
-                  <TextBlock Text="{Binding}" FontSize="11.5" FontFamily="{DynamicResource MonoFontFamily}"
+                  <TextBlock Text="{Binding}" FontSize="{DynamicResource FontSizeSm}" FontFamily="{DynamicResource MonoFontFamily}"
                              Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="2,2"/>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Text="暂无运行记录。" FontSize="12" Foreground="{DynamicResource TextMuted}"
+            <TextBlock Text="暂无运行记录。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                        IsVisible="{Binding !Automation.HasAutomationRunLines}"/>
           </StackPanel>
         </Border>
@@ -183,18 +183,18 @@
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="Off-Peak 队列" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Text="{Binding Automation.OffPeakCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="Off-Peak 队列" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding Automation.OffPeakCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
           </StackPanel>
           <Button Grid.Column="1" Classes="subtleAction" Content="刷新队列" Command="{Binding Automation.RefreshOffPeakCommand}"/>
         </Grid>
         <Border Classes="resourceCard">
           <StackPanel Spacing="10">
-            <TextBlock Text="{Binding Automation.OffPeakSupportText}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Automation.OffPeakSupportText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
             <ListBox ItemsSource="{Binding Automation.OffPeakTasks}" SelectedItem="{Binding Automation.SelectedOffPeak, Mode=TwoWay}" MinHeight="80" MaxHeight="200" Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="settings:OffPeakRowViewModel">
-                  <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="2,3"/>
+                  <TextBlock Text="{Binding SummaryText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="2,3"/>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>

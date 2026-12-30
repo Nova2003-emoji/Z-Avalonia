@@ -29,7 +29,7 @@
           <Border Grid.Column="2" Background="{DynamicResource BgElevated}"
                   BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                   CornerRadius="4" Padding="5,2" VerticalAlignment="Center">
-            <TextBlock Text="Esc" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="Esc" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
           </Border>
         </Grid>
 
@@ -61,10 +61,10 @@
                                        IsVisible="{Binding IsCommandGroup}"/>
                 </Grid>
                 <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Title}" FontSize="13"
+                  <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeCaption}"
                              Foreground="{DynamicResource TextPrimary}"
                              TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                  <TextBlock Text="{Binding Subtitle}" FontSize="11"
+                  <TextBlock Text="{Binding Subtitle}" FontSize="{DynamicResource FontSizeXs}"
                              Foreground="{DynamicResource TextMuted}"
                              TextTrimming="CharacterEllipsis" MaxLines="1"/>
                 </StackPanel>
@@ -73,7 +73,7 @@
                         CornerRadius="4" Padding="5,1"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         IsVisible="{Binding HasShortcut}">
-                  <TextBlock Text="{Binding ShortcutLabel}" FontSize="10.5"
+                  <TextBlock Text="{Binding ShortcutLabel}" FontSize="{DynamicResource FontSizeXs}"
                              FontFamily="{DynamicResource MonoFontFamily}"
                              Foreground="{DynamicResource TextMuted}"/>
                 </Border>
@@ -87,13 +87,13 @@
           <controls:LucideIcon Data="{StaticResource IconSearch}" Width="22" Height="22"
                                Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
           <TextBlock Text="{Binding CommandPalette.EmptyText}"
-                     FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+                     FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
         </StackPanel>
 
         <Border Grid.Row="3" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0"
                 Padding="14,6">
           <TextBlock Text="{Binding CommandPalette.ResultSummary}"
-                     FontSize="11" Foreground="{DynamicResource TextMuted}"
+                     FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
                      TextTrimming="CharacterEllipsis" MaxLines="1"/>
         </Border>
       </Grid>

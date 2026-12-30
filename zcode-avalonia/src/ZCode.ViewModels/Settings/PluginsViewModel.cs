@@ -742,7 +742,7 @@ public sealed partial class PluginRowViewModel : ObservableObject
     {
         Id = plugin.Id;
         Name = plugin.Name;
-        Description = plugin.Description ?? string.Empty;
+        Description = PluginDisplayCatalog.ResolveDescription(plugin.Id, plugin.Name, plugin.Description);
         Version = string.IsNullOrWhiteSpace(plugin.Version) ? "—" : plugin.Version!;
         Enabled = plugin.Enabled;
         Source = plugin.Source;
@@ -757,6 +757,7 @@ public sealed partial class PluginRowViewModel : ObservableObject
         Trust = plugin.WorkspaceTrust;
         RawComponents = plugin.Components;
         HasUnsupportedWebviewUi = PluginCompatibilityHelper.HasUnsupportedWebviewUi(plugin);
+        IconKey = PluginDisplayCatalog.ResolveIconKey(plugin.Id, plugin.Name, category: null, isClientPlugin: false);
     }
 
     private PluginRowViewModel(ClientPluginDescriptor descriptor, bool enabled)
@@ -777,10 +778,13 @@ public sealed partial class PluginRowViewModel : ObservableObject
         IsClientPlugin = true;
         HasConfiguration = descriptor.HasConfiguration;
         HasUnsupportedWebviewUi = false;
+        IconKey = PluginDisplayCatalog.ResolveIconKey(descriptor.Id, descriptor.Name, descriptor.Category, isClientPlugin: true);
     }
 
     public static PluginRowViewModel FromClientPlugin(ClientPluginDescriptor descriptor, bool enabled) =>
         new(descriptor, enabled);
+
+    public string IconKey { get; }
 
     public bool IsClientPlugin { get; }
 
@@ -833,7 +837,9 @@ public sealed partial class PluginRowViewModel : ObservableObject
         ? "无需信任"
         : Trust.Trusted ? "已信任" : "待信任";
 
-    public string DisplayName => Name;
+    public string DisplayName => IsClientPlugin
+        ? Name
+        : PluginDisplayCatalog.ResolveDisplayName(Id, Name, Name);
 
     public bool IsBuiltIn =>
         string.Equals(Source, "builtin", StringComparison.OrdinalIgnoreCase)
@@ -897,9 +903,9 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
     {
         Id = entry.ResolvedId;
         Name = entry.Name;
-        Label = entry.Label;
+        Label = PluginDisplayCatalog.ResolveDisplayName(entry.ResolvedId, entry.Name, entry.Label);
         Marketplace = entry.Marketplace;
-        Description = entry.ResolvedDescription ?? string.Empty;
+        Description = PluginDisplayCatalog.ResolveDescription(entry.ResolvedId, entry.Name, entry.ResolvedDescription);
         Category = entry.ResolvedCategory ?? string.Empty;
         Version = entry.Version ?? string.Empty;
         Author = entry.ResolvedAuthor ?? string.Empty;
@@ -910,6 +916,7 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
         IsInstalled = isInstalled || (entry.Installed == true && !isRestorableBuiltin);
         IsEnabled = isEnabled;
         HasUnsupportedWebviewUi = PluginCompatibilityHelper.HasUnsupportedWebviewUi(entry);
+        IconKey = PluginDisplayCatalog.ResolveIconKey(entry.ResolvedId, entry.Name, entry.ResolvedCategory, isClientPlugin: false);
     }
 
     private PluginStoreRowViewModel(ClientPluginDescriptor descriptor, bool isInstalled, bool isEnabled)
@@ -931,6 +938,7 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
         IsInstalled = isInstalled;
         IsEnabled = isEnabled;
         HasUnsupportedWebviewUi = false;
+        IconKey = PluginDisplayCatalog.ResolveIconKey(descriptor.Id, descriptor.Name, descriptor.Category, isClientPlugin: true);
     }
 
     private PluginStoreRowViewModel(PluginRowViewModel installed)
@@ -952,6 +960,7 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
         IsInstalled = true;
         IsEnabled = installed.Enabled;
         HasUnsupportedWebviewUi = installed.HasUnsupportedWebviewUi;
+        IconKey = installed.IconKey;
     }
 
     private PluginStoreRowViewModel(PluginStoreRowViewModel source, bool isInstalled, bool isEnabled, PluginRowViewModel? installed)
@@ -974,7 +983,10 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
         IsInstalled = isInstalled;
         IsEnabled = isEnabled;
         HasUnsupportedWebviewUi = source.HasUnsupportedWebviewUi || (installed?.HasUnsupportedWebviewUi ?? false);
+        IconKey = source.IconKey;
     }
+
+    public string IconKey { get; }
 
     public static PluginStoreRowViewModel FromClientPlugin(
         ClientPluginDescriptor descriptor,
@@ -1042,6 +1054,8 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
     public bool CanInstall => !IsInstalled && !IsRestorableBuiltin;
 
     public bool CanRestore => IsRestorableBuiltin;
+
+    public bool CanConfigure => IsClientPlugin && HasConfiguration && IsInstalled;
 
     public string PrimaryActionLabel =>
         IsRestorableBuiltin ? "恢复内置" :

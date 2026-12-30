@@ -11,7 +11,7 @@
         Background="{DynamicResource BgSurface}"
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="22" Background="{DynamicResource BgSurface}">
-    <TextBlock Grid.Row="0" Text="{Binding Question}" TextWrapping="Wrap" FontSize="15"/>
+    <TextBlock Grid.Row="0" Text="{Binding Question}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeBase}"/>
 
     <ListBox Grid.Row="1"
              Margin="0,14,0,0"
@@ -27,7 +27,7 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
-    <TextBlock Grid.Row="2" Text="或直接输入回答（支持中文输入法）" FontSize="12" Opacity="0.6" Margin="0,14,0,6"/>
+    <TextBlock Grid.Row="2" Text="或直接输入回答（支持中文输入法）" FontSize="{DynamicResource FontSizeSm}" Opacity="0.6" Margin="0,14,0,6"/>
     <TextBox Grid.Row="3"
              x:Name="AnswerBox"
              AcceptsReturn="True"

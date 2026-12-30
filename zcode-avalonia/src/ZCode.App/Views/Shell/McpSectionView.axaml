@@ -43,7 +43,7 @@
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,6"/>
-      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
     </Style>
     <Style Selector="Button.subtleAction">
@@ -53,7 +53,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="11,5"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
     <Style Selector="Button.ghostIcon">
       <Setter Property="Background" Value="Transparent"/>
@@ -82,7 +82,7 @@
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="MinHeight" Value="24"/>
     </Style>
@@ -95,7 +95,7 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
     </Style>
     <Style Selector="TextBlock.fieldLabel">
-      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeXs}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
     </Style>
   </UserControl.Styles>
@@ -104,30 +104,30 @@
     <Grid ColumnDefinitions="Auto,*,240" ColumnSpacing="12" Height="36" IsVisible="{Binding #Root.ShowTopToolbar}">
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Border Classes="scopePill">
-          <TextBlock Text="{Binding ScopePillLabel}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding ScopePillLabel}" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
         </Border>
         <Border Width="1" Height="18" Background="{DynamicResource BorderSubtle}"/>
         <Border Background="{DynamicResource BgSelected}" CornerRadius="7" Padding="10,5">
           <StackPanel Orientation="Horizontal" Spacing="5">
-            <TextBlock Text="MCP" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-            <TextBlock Text="{Binding InstalledCount}" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="MCP" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="{Binding InstalledCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
           </StackPanel>
         </Border>
       </StackPanel>
       <Border Grid.Column="2" Classes="searchBox" Height="32">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
           <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-          <TextBox Grid.Column="1" Classes="flat" Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="12" VerticalAlignment="Center"/>
+          <TextBox Grid.Column="1" Classes="flat" Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"/>
         </Grid>
       </Border>
     </Grid>
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-        <TextBlock Text="已安装" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
-        <TextBlock Text="{Binding InstalledCount}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
-        <TextBlock Text="·" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="2,0"/>
-        <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+        <TextBlock Text="已安装" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+        <TextBlock Text="{Binding InstalledCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
+        <TextBlock Text="·" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" Margin="2,0"/>
+        <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Button Classes="ghostIcon" Command="{Binding LoadCommand}" ToolTip.Tip="刷新 MCP 列表">
@@ -145,7 +145,7 @@
     <Border Classes="resourceCard" Padding="18,16" IsVisible="{Binding IsEditorOpen}">
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <TextBlock Grid.Column="0" Text="配置 MCP 服务器" FontSize="13.5" FontWeight="SemiBold"
+          <TextBlock Grid.Column="0" Text="配置 MCP 服务器" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           <Border Grid.Column="1" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
                   BorderThickness="1" CornerRadius="7" Padding="2">
@@ -160,15 +160,15 @@
           </Border>
         </Grid>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="服务名称（如 context7 / playwright）" FontSize="12.5"/>
-          <CheckBox Grid.Column="1" Content="项目作用域" IsChecked="{Binding IsProjectScope, Mode=TwoWay}" FontSize="12.5" VerticalAlignment="Center"/>
+          <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="服务名称（如 context7 / playwright）" FontSize="{DynamicResource FontSizeSm}"/>
+          <CheckBox Grid.Column="1" Content="项目作用域" IsChecked="{Binding IsProjectScope, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"/>
         </Grid>
 
         <!-- Structured quick-form -->
         <StackPanel Spacing="10" IsVisible="{Binding IsFormMode}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
             <TextBlock Grid.Column="0" Classes="fieldLabel" Text="传输方式" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="240" FontSize="12.5"
+            <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="240" FontSize="{DynamicResource FontSizeSm}"
                       ItemsSource="{Binding TransportTypeOptions}"
                       SelectedValue="{Binding TransportType, Mode=TwoWay}"
                       SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}">
@@ -180,28 +180,28 @@
 
           <StackPanel Spacing="6" IsVisible="{Binding IsStdioTransport}">
             <TextBlock Classes="fieldLabel" Text="启动命令"/>
-            <TextBox Text="{Binding Command, Mode=TwoWay}" FontSize="12.5"
+            <TextBox Text="{Binding Command, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"
                      FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="npx"/>
             <TextBlock Classes="fieldLabel" Text="参数（每行一个）"/>
             <TextBox Text="{Binding ArgsText, Mode=TwoWay}" AcceptsReturn="True" MinHeight="64" MaxHeight="140"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="NoWrap"
+                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="{DynamicResource FontSizeSm}" TextWrapping="NoWrap"
                      PlaceholderText="-y&#x0a;@modelcontextprotocol/server-filesystem"/>
             <TextBlock Classes="fieldLabel" Text="环境变量（KEY=VALUE，每行一个，可选）"/>
             <TextBox Text="{Binding EnvText, Mode=TwoWay}" AcceptsReturn="True" MinHeight="44" MaxHeight="120"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="NoWrap"
+                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="{DynamicResource FontSizeSm}" TextWrapping="NoWrap"
                      PlaceholderText="API_KEY=sk-…"/>
           </StackPanel>
 
           <StackPanel Spacing="6" IsVisible="{Binding IsRemoteTransport}">
             <TextBlock Classes="fieldLabel" Text="服务地址（http / sse）"/>
-            <TextBox Text="{Binding ServerUrl, Mode=TwoWay}" FontSize="12.5"
+            <TextBox Text="{Binding ServerUrl, Mode=TwoWay}" FontSize="{DynamicResource FontSizeSm}"
                      FontFamily="{DynamicResource MonoFontFamily}" PlaceholderText="https://example.com/mcp"/>
             <TextBlock Classes="fieldLabel" Text="请求头（Key: Value，每行一个，可选）"/>
             <TextBox Text="{Binding HeadersText, Mode=TwoWay}" AcceptsReturn="True" MinHeight="44" MaxHeight="120"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="NoWrap"
+                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="{DynamicResource FontSizeSm}" TextWrapping="NoWrap"
                      PlaceholderText="Authorization: Bearer …"/>
           </StackPanel>
         </StackPanel>
@@ -209,7 +209,7 @@
         <!-- Raw JSON -->
         <TextBox Text="{Binding ConfigJson, Mode=TwoWay}" IsVisible="{Binding IsJsonMode}"
                  AcceptsReturn="True" MinHeight="180" MaxHeight="300" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                 FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" TextWrapping="Wrap" PlaceholderText="JSON 配置对象"/>
+                 FontFamily="{DynamicResource MonoFontFamily}" FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" PlaceholderText="JSON 配置对象"/>
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
           <Button Classes="subtleAction" Content="取消" Command="{Binding CancelEditorCommand}"/>
           <Button Classes="primaryAction" Content="保存" Command="{Binding SaveCommand}"/>
@@ -236,12 +236,12 @@
                   </Grid>
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                      <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                       <Border Background="{DynamicResource BgElevated}" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ScopeLabel}" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="{Binding ScopeLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
                       </Border>
                     </StackPanel>
-                    <TextBlock Text="{Binding TransportSummary}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding TransportSummary}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Button Classes="ghostIcon" Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).EditServerCommand}" CommandParameter="{Binding}" ToolTip.Tip="编辑">
@@ -258,7 +258,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Border Padding="24,28" IsVisible="{Binding !FilteredCount}">
-          <TextBlock Text="暂无匹配的 MCP 服务器，点击右上角「新建」添加。" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          <TextBlock Text="暂无匹配的 MCP 服务器，点击右上角「新建」添加。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
         </Border>
       </StackPanel>
     </Border>

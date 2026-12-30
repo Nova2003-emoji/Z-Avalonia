@@ -9,11 +9,11 @@
         Background="{DynamicResource BgSurface}"
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="24" Spacing="14" Background="{DynamicResource BgSurface}">
-    <TextBlock Text="zcode://workspace/open" FontSize="16" FontWeight="SemiBold"/>
+    <TextBlock Text="zcode://workspace/open" FontSize="{DynamicResource FontSizeLg}" FontWeight="SemiBold"/>
     <TextBlock Text="外部链接请求打开以下本地工作区。已校验为绝对路径且不是 UNC 网络路径。"
-               FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+               FontSize="{DynamicResource FontSizeSm}" Opacity="0.65" TextWrapping="Wrap"/>
     <Border Background="{DynamicResource BgElevated}" CornerRadius="6" Padding="10">
-      <TextBlock x:Name="PathText" FontFamily="Consolas, Menlo, monospace" FontSize="12"
+      <TextBlock x:Name="PathText" FontFamily="Consolas, Menlo, monospace" FontSize="{DynamicResource FontSizeSm}"
                  TextWrapping="Wrap"/>
     </Border>
     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">

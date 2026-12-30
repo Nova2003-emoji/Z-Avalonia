@@ -28,29 +28,29 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,5"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
   </UserControl.Styles>
 
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel MaxWidth="960" Margin="32,28,32,40" Spacing="16">
       <StackPanel Spacing="4">
-        <TextBlock Text="上下文洞察" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-        <TextBlock Text="{Binding Settings.UsageDetail.StatusText}" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+        <TextBlock Text="上下文洞察" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+        <TextBlock Text="{Binding Settings.UsageDetail.StatusText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
       </StackPanel>
 
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <WrapPanel Grid.Column="0" VerticalAlignment="Center">
-          <TextBlock Text="范围" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
-          <ComboBox Width="112" FontSize="12" Margin="0,0,12,0" ItemsSource="{Binding Settings.UsageDetail.ScopeOptions}" SelectedValue="{Binding Settings.UsageDetail.SelectedScope, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
+          <TextBlock Text="范围" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+          <ComboBox Width="112" FontSize="{DynamicResource FontSizeSm}" Margin="0,0,12,0" ItemsSource="{Binding Settings.UsageDetail.ScopeOptions}" SelectedValue="{Binding Settings.UsageDetail.SelectedScope, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
-          <TextBlock Text="时间窗" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
-          <ComboBox Width="112" FontSize="12" Margin="0,0,12,0" ItemsSource="{Binding Settings.UsageDetail.WindowOptions}" SelectedValue="{Binding Settings.UsageDetail.SelectedWindow, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
+          <TextBlock Text="时间窗" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+          <ComboBox Width="112" FontSize="{DynamicResource FontSizeSm}" Margin="0,0,12,0" ItemsSource="{Binding Settings.UsageDetail.WindowOptions}" SelectedValue="{Binding Settings.UsageDetail.SelectedWindow, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
-          <TextBlock Text="排序" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
-          <ComboBox Width="102" FontSize="12" ItemsSource="{Binding Settings.UsageDetail.SortModeOptions}" SelectedValue="{Binding Settings.UsageDetail.SortMode, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
+          <TextBlock Text="排序" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+          <ComboBox Width="102" FontSize="{DynamicResource FontSizeSm}" ItemsSource="{Binding Settings.UsageDetail.SortModeOptions}" SelectedValue="{Binding Settings.UsageDetail.SortMode, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
         </WrapPanel>
@@ -66,42 +66,42 @@
       </Grid>
 
       <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
-        <Border Grid.Column="0" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiTokensCaption}" FontSize="11" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiTokensValue}" FontSize="20" FontWeight="Bold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextPrimary}"/></StackPanel></Border>
-        <Border Grid.Column="1" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiRequestsCaption}" FontSize="11" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiRequestsValue}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextPrimary}"/></StackPanel></Border>
-        <Border Grid.Column="2" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiSpeedCaption}" FontSize="11" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiSpeedValue}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource AccentPrimary}"/></StackPanel></Border>
-        <Border Grid.Column="3" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiCostCaption}" FontSize="11" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiCostValue}" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource StatusWarning}"/></StackPanel></Border>
+        <Border Grid.Column="0" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiTokensCaption}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiTokensValue}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextPrimary}"/></StackPanel></Border>
+        <Border Grid.Column="1" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiRequestsCaption}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiRequestsValue}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextPrimary}"/></StackPanel></Border>
+        <Border Grid.Column="2" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiSpeedCaption}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiSpeedValue}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource AccentPrimary}"/></StackPanel></Border>
+        <Border Grid.Column="3" Classes="kpiCard"><StackPanel Spacing="3"><TextBlock Text="{Binding Settings.UsageDetail.KpiCostCaption}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="{Binding Settings.UsageDetail.KpiCostValue}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource StatusWarning}"/></StackPanel></Border>
       </Grid>
 
       <Border Classes="breakdownCard">
         <StackPanel Spacing="4">
-          <TextBlock Text="{Binding Settings.UsageDetail.TokensText}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding Settings.UsageDetail.CacheText}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding Settings.UsageDetail.RateText}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding Settings.UsageDetail.ToolText}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Settings.UsageDetail.TokensText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Settings.UsageDetail.CacheText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Settings.UsageDetail.RateText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Settings.UsageDetail.ToolText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
 
       <Grid ColumnDefinitions="*,12,*">
-        <Border Grid.Column="0" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="按模型" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.ModelLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"/></StackPanel></Border>
-        <Border Grid.Column="2" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="按会话" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.SessionLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"/></StackPanel></Border>
+        <Border Grid.Column="0" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="按模型" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.ModelLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="{DynamicResource FontSizeSm}"/></StackPanel></Border>
+        <Border Grid.Column="2" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="按会话" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.SessionLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="{DynamicResource FontSizeSm}"/></StackPanel></Border>
       </Grid>
       <Grid ColumnDefinitions="*,12,*">
-        <Border Grid.Column="0" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="按项目" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.ProjectLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"/></StackPanel></Border>
-        <Border Grid.Column="2" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="工具与错误" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.ToolLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"/></StackPanel></Border>
+        <Border Grid.Column="0" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="按项目" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.ProjectLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="{DynamicResource FontSizeSm}"/></StackPanel></Border>
+        <Border Grid.Column="2" Classes="breakdownCard"><StackPanel Spacing="6"><TextBlock Text="工具与错误" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/><ListBox ItemsSource="{Binding Settings.UsageDetail.ToolLines}" Background="Transparent" BorderThickness="0" MinHeight="160" MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="{DynamicResource FontSizeSm}"/></StackPanel></Border>
       </Grid>
 
       <Border Classes="breakdownCard">
         <StackPanel Spacing="4">
-          <TextBlock Text="按日趋势（最近 7 天）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-          <TextBlock Text="{Binding Settings.UsageDetail.DailyText}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+          <TextBlock Text="按日趋势（最近 7 天）" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{Binding Settings.UsageDetail.DailyText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
 
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
         <Button Grid.Column="0" Classes="subtleAction" Content="导出 CSV" Command="{Binding Settings.UsageDetail.ExportCommand}" CommandParameter="csv"/>
         <Button Grid.Column="1" Classes="subtleAction" Content="导出 JSON" Command="{Binding Settings.UsageDetail.ExportCommand}" CommandParameter="json"/>
-        <TextBlock Grid.Column="2" Text="{Binding Settings.UsageDetail.ExportStatusText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Grid.Column="3" Text="{Binding Settings.UsageDetail.LastExportPath}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="2" Text="{Binding Settings.UsageDetail.ExportStatusText}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="3" Text="{Binding Settings.UsageDetail.LastExportPath}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </Grid>
     </StackPanel>
   </ScrollViewer>

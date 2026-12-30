@@ -326,7 +326,7 @@ public sealed class ShellAndThemeGuiTests
         Assert.DoesNotContain("插件市场", btnText);
 
         var pluginsView = h.Window.GetVisualDescendants().OfType<PluginsWorkspaceView>().Single();
-        var heading = pluginsView.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.FontSize == 22);
+        var heading = pluginsView.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Text == "扩展中心" && t.FontSize >= 18);
         Assert.NotNull(heading);
         Assert.Equal("扩展中心", heading!.Text);
 

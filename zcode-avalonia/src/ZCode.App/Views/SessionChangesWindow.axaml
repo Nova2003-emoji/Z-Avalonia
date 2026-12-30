@@ -10,8 +10,8 @@
         Background="{DynamicResource BgSurface}">
   <Grid RowDefinitions="Auto,*,Auto" Margin="20">
     <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,12">
-      <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
-      <TextBlock x:Name="MessageText" FontSize="12" Opacity="0.75" TextWrapping="Wrap"/>
+      <TextBlock x:Name="TitleText" FontSize="{DynamicResource FontSizeLg}" FontWeight="Bold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="MessageText" FontSize="{DynamicResource FontSizeSm}" Opacity="0.75" TextWrapping="Wrap"/>
     </StackPanel>
 
     <Border Grid.Row="1" Background="{DynamicResource BgElevated}" CornerRadius="8" Padding="10">

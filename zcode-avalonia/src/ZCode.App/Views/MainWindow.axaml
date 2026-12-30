@@ -148,9 +148,9 @@
               BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1"
               CornerRadius="10" Padding="5">
         <StackPanel Spacing="1">
-          <TextBlock Text="会话操作" FontSize="11" FontWeight="SemiBold"
+          <TextBlock Text="会话操作" FontSize="{DynamicResource FontSizeXs}" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextMuted}" Margin="10,4,10,2"/>
-          <TextBlock Text="{Binding Session.Model}" FontSize="11"
+          <TextBlock Text="{Binding Session.Model}" FontSize="{DynamicResource FontSizeXs}"
                      Foreground="{DynamicResource TextSecondary}" Margin="10,0,10,6"
                      TextTrimming="CharacterEllipsis"/>
           <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="6,0,6,4"/>

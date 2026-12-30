@@ -74,7 +74,7 @@
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Padding" Value="12,0"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -107,7 +107,7 @@
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Padding" Value="0"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -178,7 +178,7 @@
                             <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="13" Height="13"
                                                  Foreground="{DynamicResource TextSecondary}"
                                                  IsVisible="{Binding IsTool}"/>
-                            <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"/>
                           </StackPanel>
                         </Button>
                         <Button Classes="tabClose" Tag="{Binding Key}" Click="OnTabCloseClick"
@@ -231,7 +231,7 @@
                 <TextBox Grid.Column="1" x:Name="DrawerHomeSearchBox"
                          AutomationProperties.AutomationId="DrawerHomeSearchBox"
                          Classes="flat"
-                         FontSize="13"
+                         FontSize="{DynamicResource FontSizeCaption}"
                          VerticalAlignment="Center"
                          Text="{Binding Files.SearchQuery, Mode=TwoWay}"
                          PlaceholderText="搜索工作区文件..."
@@ -247,7 +247,7 @@
 
             <!-- "打开" section: strictly real existing workbench tools -->
             <StackPanel Spacing="12">
-              <TextBlock Text="打开" FontSize="14" FontWeight="SemiBold"
+              <TextBlock Text="打开" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimary}" Margin="4,0,0,0"/>
               <UniformGrid x:Name="HomeLauncherGrid" Columns="1">
                 <!-- 文件 -->
@@ -261,9 +261,9 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="文件" FontSize="13.5" FontWeight="SemiBold"
+                      <TextBlock Text="文件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="从目录中选择或搜索文件" FontSize="12"
+                      <TextBlock Text="从目录中选择或搜索文件" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextMuted}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -284,9 +284,9 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="审查" FontSize="13.5" FontWeight="SemiBold"
+                      <TextBlock Text="审查" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看代码变更、差异与工作树" FontSize="12"
+                      <TextBlock Text="查看代码变更、差异与工作树" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextMuted}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -307,9 +307,9 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="终端" FontSize="13.5" FontWeight="SemiBold"
+                      <TextBlock Text="终端" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="运行命令和查看输出" FontSize="12"
+                      <TextBlock Text="运行命令和查看输出" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextMuted}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -330,9 +330,9 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="计划" FontSize="13.5" FontWeight="SemiBold"
+                      <TextBlock Text="计划" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看待办与执行计划提议" FontSize="12"
+                      <TextBlock Text="查看待办与执行计划提议" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextMuted}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -353,9 +353,9 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="工作流" FontSize="13.5" FontWeight="SemiBold"
+                      <TextBlock Text="工作流" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看项目工作流与执行记录" FontSize="12"
+                      <TextBlock Text="查看项目工作流与执行记录" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextMuted}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -376,9 +376,9 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="后台任务" FontSize="13.5" FontWeight="SemiBold"
+                      <TextBlock Text="后台任务" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看后台进程与捕获输出" FontSize="12"
+                      <TextBlock Text="查看后台进程与捕获输出" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextMuted}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -392,7 +392,7 @@
 
             <!-- "最近打开" section: only shown when real workspace files have been opened -->
             <StackPanel Spacing="12" IsVisible="{Binding Files.HasRecentFiles}">
-              <TextBlock Text="最近打开" FontSize="14" FontWeight="SemiBold"
+              <TextBlock Text="最近打开" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimary}" Margin="4,0,0,0"/>
               <ItemsControl ItemsSource="{Binding Files.RecentFiles}">
                 <ItemsControl.ItemsPanel>
@@ -421,10 +421,10 @@
                         </Button>
                       </Grid>
                       <StackPanel Spacing="1" HorizontalAlignment="Stretch">
-                        <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="Medium"
+                        <TextBlock Text="{Binding FileName}" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
                                    Foreground="{DynamicResource TextPrimary}"
                                    HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding DirectoryHint}" FontSize="11"
+                        <TextBlock Text="{Binding DirectoryHint}" FontSize="{DynamicResource FontSizeXs}"
                                    Foreground="{DynamicResource TextMuted}"
                                    HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
@@ -460,14 +460,14 @@
                   <StackPanel Orientation="Horizontal" Spacing="5">
                     <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="12" Height="12"
                                          Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding Git.BranchLabel}" FontSize="12.5" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding Git.BranchLabel}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}"/>
                   </StackPanel>
-                  <TextBlock Text="{Binding Git.StatusLabel}" FontSize="11"
+                  <TextBlock Text="{Binding Git.StatusLabel}" FontSize="{DynamicResource FontSizeXs}"
                              Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Git.CountLabel}" FontSize="11"
+                  <TextBlock Text="{Binding Git.CountLabel}" FontSize="{DynamicResource FontSizeXs}"
                              Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                   <Button Classes="ghost-icon" Width="24" Height="24"
                           Command="{Binding Git.RefreshCommand}" ToolTip.Tip="刷新 Git 状态">
@@ -485,15 +485,15 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="git:GitFileViewModel">
                     <StackPanel Spacing="1" Margin="2,1">
-                      <TextBlock Text="{Binding RepoRelativePath}" FontSize="12"
+                      <TextBlock Text="{Binding RepoRelativePath}" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
                                  MaxLines="1"/>
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding SectionLabel}" FontSize="10.5"
+                        <TextBlock Text="{Binding SectionLabel}" FontSize="{DynamicResource FontSizeXs}"
                                    Foreground="{DynamicResource TextSecondary}"/>
-                        <TextBlock Text="{Binding KindLabel}" FontSize="10.5"
+                        <TextBlock Text="{Binding KindLabel}" FontSize="{DynamicResource FontSizeXs}"
                                    Foreground="{DynamicResource TextMuted}"/>
-                        <TextBlock Text="{Binding DiffStat}" FontSize="10.5"
+                        <TextBlock Text="{Binding DiffStat}" FontSize="{DynamicResource FontSizeXs}"
                                    FontFamily="{DynamicResource MonoFontFamily}"
                                    Foreground="{DynamicResource TextMuted}"/>
                       </StackPanel>
@@ -503,19 +503,19 @@
               </ListBox>
 
               <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
-                <Button Classes="ghost" Content="暂存" FontSize="11.5" Padding="7,3" Margin="0,0,2,0"
+                <Button Classes="ghost" Content="暂存" FontSize="{DynamicResource FontSizeSm}" Padding="7,3" Margin="0,0,2,0"
                         Command="{Binding Git.StageCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
-                <Button Classes="ghost" Content="取消暂存" FontSize="11.5" Padding="7,3" Margin="0,0,2,0"
+                <Button Classes="ghost" Content="取消暂存" FontSize="{DynamicResource FontSizeSm}" Padding="7,3" Margin="0,0,2,0"
                         Command="{Binding Git.UnstageCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
-                <Button Classes="danger-ghost" Content="丢弃" FontSize="11.5" Padding="7,3" Margin="0,0,2,0"
+                <Button Classes="danger-ghost" Content="丢弃" FontSize="{DynamicResource FontSizeSm}" Padding="7,3" Margin="0,0,2,0"
                         Command="{Binding Git.DiscardCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
-                <Button Classes="pill" Content="全部暂存" FontSize="11" Padding="7,2"
+                <Button Classes="pill" Content="全部暂存" FontSize="{DynamicResource FontSizeXs}" Padding="7,2"
                         Command="{Binding Git.StageAllCommand}"/>
               </WrapPanel>
 
               <!-- Flexible Diff Viewer -->
               <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="4" Margin="0,0,0,8">
-                <TextBlock Grid.Row="0" Text="{Binding Git.DiffLabel}" FontSize="11"
+                <TextBlock Grid.Row="0" Text="{Binding Git.DiffLabel}" FontSize="{DynamicResource FontSizeXs}"
                            Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                 <Border Grid.Row="1" IsVisible="{Binding !Git.HasDiff}"
                         Background="{DynamicResource BgElevated}"
@@ -524,7 +524,7 @@
                   <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="18" Height="18"
                                          Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="选择一个变更文件查看差异" FontSize="11.5"
+                    <TextBlock Text="选择一个变更文件查看差异" FontSize="{DynamicResource FontSizeSm}"
                                Foreground="{DynamicResource TextMuted}"/>
                   </StackPanel>
                 </Border>
@@ -540,10 +540,10 @@
               <StackPanel Grid.Row="4" Spacing="6">
                 <TextBox Text="{Binding Git.CommitMessage, Mode=TwoWay}" MinHeight="56" MaxHeight="110"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         AcceptsReturn="True" TextWrapping="Wrap" FontSize="12"
+                         AcceptsReturn="True" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeSm}"
                          PlaceholderText="提交信息（可先让 AI 生成）"/>
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                  <Button Grid.Column="1" Classes="pill" FontSize="11.5" Padding="9,3"
+                  <Button Grid.Column="1" Classes="pill" FontSize="{DynamicResource FontSizeSm}" Padding="9,3"
                           Command="{Binding Git.GenerateCommitMessageCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="11" Height="11"
@@ -551,7 +551,7 @@
                       <TextBlock Text="AI 生成"/>
                     </StackPanel>
                   </Button>
-                  <Button Grid.Column="2" Classes="primary" Content="提交" FontSize="11.5"
+                  <Button Grid.Column="2" Classes="primary" Content="提交" FontSize="{DynamicResource FontSizeSm}"
                           Padding="12,3" Command="{Binding Git.CommitCommand}"/>
                 </Grid>
               </StackPanel>
@@ -562,8 +562,8 @@
                   RowSpacing="8" IsVisible="False">
               <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <TextBox Grid.Column="0" Text="{Binding Git.NewWorktreeRef, Mode=TwoWay}"
-                         FontSize="12" PlaceholderText="起始 ref（默认 HEAD）"/>
-                <Button Grid.Column="1" Classes="primary" Content="新建工作树" FontSize="11.5"
+                         FontSize="{DynamicResource FontSizeSm}" PlaceholderText="起始 ref（默认 HEAD）"/>
+                <Button Grid.Column="1" Classes="primary" Content="新建工作树" FontSize="{DynamicResource FontSizeSm}"
                         Padding="10,4" Command="{Binding Git.CreateWorktreeCommand}"/>
               </Grid>
               <ListBox Grid.Row="1" ItemsSource="{Binding Git.Worktrees}"
@@ -574,13 +574,13 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="git:WorktreeViewModel">
                     <StackPanel Spacing="2" Margin="2,2">
-                      <TextBlock Text="{Binding Path}" FontSize="12"
+                      <TextBlock Text="{Binding Path}" FontSize="{DynamicResource FontSizeSm}"
                                  Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding HeadLabel}" FontSize="11"
+                        <TextBlock Text="{Binding HeadLabel}" FontSize="{DynamicResource FontSizeXs}"
                                    FontFamily="{DynamicResource MonoFontFamily}"
                                    Foreground="{DynamicResource TextMuted}"/>
-                        <TextBlock Text="{Binding StateLabel}" FontSize="11"
+                        <TextBlock Text="{Binding StateLabel}" FontSize="{DynamicResource FontSizeXs}"
                                    Foreground="{DynamicResource TextSecondary}"/>
                       </StackPanel>
                     </StackPanel>
@@ -589,9 +589,9 @@
               </ListBox>
               <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <TextBlock Grid.Column="0" Text="{Binding Git.WorktreeCountLabel}"
-                           FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <Button Grid.Column="1" Classes="danger-ghost" Content="删除所选" FontSize="11.5"
+                <Button Grid.Column="1" Classes="danger-ghost" Content="删除所选" FontSize="{DynamicResource FontSizeSm}"
                         Padding="8,3" Command="{Binding Git.RemoveWorktreeCommand}"
                         CommandParameter="{Binding Git.SelectedWorktree}"/>
               </Grid>

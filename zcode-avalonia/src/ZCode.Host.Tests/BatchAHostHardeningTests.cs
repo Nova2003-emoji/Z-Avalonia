@@ -159,6 +159,28 @@ public sealed class BatchAHostHardeningTests : IDisposable
     }
 
     [Fact]
+    public void OAuthClient_SetDesktopRedirect_replaces_existing_redirect_param_without_duplicating()
+    {
+        var creds = CredentialStore.Resolve(_paths);
+        using var client = new OAuthClient(creds);
+
+        var rawBigModel = "https://bigmodel.cn/login?appId=zcode&redirect=https%3A%2F%2Fzcode.z.ai%2Fapi%2Fv1%2Foauth%2Fcli%2Fcallback%2Fbigmodel&state=st123";
+        var updated = client.SetDesktopRedirect(rawBigModel, "bigmodel");
+        Assert.DoesNotContain("oauth%2Fcli%2Fcallback", updated, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("redirect=https%3A%2F%2Fzcode.z.ai%2Fapp%2Foauth%2Flogin", updated, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("state=st123", updated, StringComparison.Ordinal);
+        // Must have strictly one redirect= parameter
+        Assert.Equal(1, updated.Split("redirect=").Length - 1);
+
+        var rawZai = "https://chat.z.ai/api/oauth/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fzcode.z.ai%2Fapi%2Fv1%2Foauth%2Fcli%2Fcallback%2Fzai&state=st456";
+        var updatedZai = client.SetDesktopRedirect(rawZai, "zai");
+        Assert.DoesNotContain("oauth%2Fcli%2Fcallback", updatedZai, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("redirect_uri=https%3A%2F%2Fzcode.z.ai%2Fapp%2Foauth%2Flogin", updatedZai, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("state=st456", updatedZai, StringComparison.Ordinal);
+        Assert.Equal(1, updatedZai.Split("redirect_uri=").Length - 1);
+    }
+
+    [Fact]
     public async Task OAuthClient_dispose_does_not_dispose_injected_http_client()
     {
         var creds = CredentialStore.Resolve(_paths);

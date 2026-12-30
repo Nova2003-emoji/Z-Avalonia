@@ -10,8 +10,8 @@
         Background="{DynamicResource BgSurface}">
   <Grid RowDefinitions="*,Auto" Margin="20">
     <StackPanel Grid.Row="0" Spacing="10">
-      <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
-      <TextBlock x:Name="MessageText" FontSize="13" Opacity="0.78" TextWrapping="Wrap"/>
+      <TextBlock x:Name="TitleText" FontSize="{DynamicResource FontSizeLg}" FontWeight="Bold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="MessageText" FontSize="{DynamicResource FontSizeCaption}" Opacity="0.78" TextWrapping="Wrap"/>
     </StackPanel>
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
       <Button Content="取消" Click="OnCancel" MinWidth="88"/>

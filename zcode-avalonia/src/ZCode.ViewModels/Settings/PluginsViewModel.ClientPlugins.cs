@@ -18,6 +18,20 @@ public sealed partial class PluginsViewModel
 
     public ObservableCollection<string> RecentDecisionAudits { get; } = [];
 
+    /// <summary>
+    /// All first-party native Avalonia client extensions (both uninstalled and installed) so the
+    /// user can discover, install, toggle, or configure them directly on the Plugins page without
+    /// hunting inside the marketplace view.
+    /// </summary>
+    public ObservableCollection<PluginStoreRowViewModel> NativeClientExtensions { get; } = [];
+
+    public bool HasNativeClientExtensions => NativeClientExtensions.Count > 0;
+
+    public int InstalledNativeCount => NativeClientExtensions.Count(p => p.IsInstalled);
+
+    public string NativeExtensionsSummary =>
+        $"{InstalledNativeCount} / {NativeClientExtensions.Count} 已安装（默认未安装 · 零后台开销）";
+
     [ObservableProperty]
     public partial bool IsDecisionConfigOpen { get; set; }
 
@@ -112,12 +126,17 @@ public sealed partial class PluginsViewModel
 
         if (_clientPlugins is not null)
         {
+            NativeClientExtensions.Clear();
             foreach (var desc in _clientPlugins.Catalog)
             {
                 var state = _clientPlugins.GetState(desc.Id);
+                NativeClientExtensions.Add(PluginStoreRowViewModel.FromClientPlugin(desc, state.Installed, state.Enabled));
                 if (!state.Installed) continue;
                 Plugins.Add(PluginRowViewModel.FromClientPlugin(desc, state.Enabled));
             }
+            OnPropertyChanged(nameof(HasNativeClientExtensions));
+            OnPropertyChanged(nameof(InstalledNativeCount));
+            OnPropertyChanged(nameof(NativeExtensionsSummary));
         }
 
         foreach (var cli in _cliPlugins)
@@ -181,6 +200,43 @@ public sealed partial class PluginsViewModel
             RefreshDecisionAudits();
             IsDecisionConfigOpen = !IsDecisionConfigOpen;
         }
+    }
+
+    [RelayCommand]
+    public void OpenConfigureNativeExtension(PluginStoreRowViewModel? entry)
+    {
+        if (entry is null || !entry.IsClientPlugin || !entry.HasConfiguration) return;
+        if (string.Equals(entry.ClientPluginId ?? entry.Id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
+        {
+            LoadDecisionConfigFields();
+            RefreshDecisionAudits();
+            IsDecisionConfigOpen = !IsDecisionConfigOpen;
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleNativeExtensionEnabled(PluginStoreRowViewModel? entry)
+    {
+        if (_clientPlugins is null || entry is null || !entry.IsClientPlugin) return;
+        var id = entry.ClientPluginId ?? entry.Id;
+        var next = !_clientPlugins.IsEnabled(id);
+        _clientPlugins.SetEnabled(id, next);
+        StatusText = next ? $"已启用原生扩展 {entry.Label}" : $"已停用原生扩展 {entry.Label}";
+        RebuildAllPluginLists();
+    }
+
+    [RelayCommand]
+    public void UninstallNativeExtension(PluginStoreRowViewModel? entry)
+    {
+        if (_clientPlugins is null || entry is null || !entry.IsClientPlugin) return;
+        var id = entry.ClientPluginId ?? entry.Id;
+        _clientPlugins.Uninstall(id);
+        if (string.Equals(id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
+        {
+            IsDecisionConfigOpen = false;
+        }
+        StatusText = $"已卸载原生扩展 {entry.Label}（已恢复原版逻辑）";
+        RebuildAllPluginLists();
     }
 
     [RelayCommand]

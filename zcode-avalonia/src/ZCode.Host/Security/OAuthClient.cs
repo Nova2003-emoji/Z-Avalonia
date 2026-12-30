@@ -171,7 +171,7 @@ public sealed class OAuthClient : IDisposable
         if (!rawAuthUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("oauth authorize_url must be https");
 
-        var authorizeUrl = AppendDesktopRedirect(rawAuthUrl, normalized);
+        var authorizeUrl = SetDesktopRedirect(rawAuthUrl, normalized);
         var state = ExtractQueryParam(authorizeUrl, "state")
             ?? throw new InvalidOperationException("oauth authorize_url missing state");
 
@@ -473,15 +473,48 @@ public sealed class OAuthClient : IDisposable
         throw new InvalidOperationException("zai_oauth_required");
     }
 
-    private string AppendDesktopRedirect(string rawAuthUrl, string provider)
+    internal string SetDesktopRedirect(string rawAuthUrl, string provider)
     {
-        var desktopRedirect = $"{WebsiteOrigin.TrimEnd('/')}/app/oauth/login?redirect=zcode://oauth/callback&app_version={Uri.EscapeDataString(AppVersion)}";
+        var desktopRedirect = $"{WebsiteOrigin.TrimEnd('/')}/app/oauth/login?redirect={Uri.EscapeDataString("zcode://oauth/callback")}&app_version={Uri.EscapeDataString(AppVersion)}";
         if (provider == "zai_cn")
             desktopRedirect += "&provider=zai_cn";
 
         var paramName = provider == "bigmodel" ? "redirect" : "redirect_uri";
-        var sep = rawAuthUrl.Contains('?') ? "&" : "?";
-        return $"{rawAuthUrl}{sep}{paramName}={Uri.EscapeDataString(desktopRedirect)}";
+        var encodedValue = Uri.EscapeDataString(desktopRedirect);
+
+        var qIdx = rawAuthUrl.IndexOf('?');
+        if (qIdx < 0)
+            return $"{rawAuthUrl}?{paramName}={encodedValue}";
+
+        var basePart = rawAuthUrl[..qIdx];
+        var hashIdx = rawAuthUrl.IndexOf('#', qIdx + 1);
+        var queryPart = hashIdx >= 0 ? rawAuthUrl[(qIdx + 1)..hashIdx] : rawAuthUrl[(qIdx + 1)..];
+        var fragmentPart = hashIdx >= 0 ? rawAuthUrl[hashIdx..] : string.Empty;
+
+        var pairs = queryPart.Split('&', StringSplitOptions.RemoveEmptyEntries);
+        var rebuilt = new List<string>(pairs.Length + 1);
+        var replaced = false;
+        foreach (var pair in pairs)
+        {
+            var eq = pair.IndexOf('=');
+            var rawKey = eq >= 0 ? pair[..eq] : pair;
+            var decodedKey = Uri.UnescapeDataString(rawKey);
+            if (string.Equals(decodedKey, paramName, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!replaced)
+                {
+                    rebuilt.Add($"{paramName}={encodedValue}");
+                    replaced = true;
+                }
+                continue;
+            }
+            rebuilt.Add(pair);
+        }
+
+        if (!replaced)
+            rebuilt.Add($"{paramName}={encodedValue}");
+
+        return $"{basePart}?{string.Join('&', rebuilt)}{fragmentPart}";
     }
 
     private void ClearPending(string flowId)

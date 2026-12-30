@@ -329,7 +329,7 @@
     <Setter Property="Padding" Value="6,2"/>
     <Setter Property="MinHeight" Value="0"/>
     <Setter Property="MinWidth" Value="0"/>
-    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeXs}"/>
     <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
     <Setter Property="CornerRadius" Value="5"/>
   </Style>
