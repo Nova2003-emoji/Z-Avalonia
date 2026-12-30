@@ -24,6 +24,18 @@
     <Style Selector="Button.menuItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BgHover}"/>
     </Style>
+    <Style Selector="Border.resizeHandle">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.resizeHandle:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BorderStrong}"/>
+    </Style>
+    <Style Selector="Border.resizeHandle.dragging">
+      <Setter Property="Background" Value="{DynamicResource AccentPrimary}"/>
+    </Style>
+    <Style Selector="Border.panelHost.dragging">
+      <Setter Property="Transitions" Value="{x:Null}"/>
+    </Style>
   </Window.Styles>
 
   <Grid x:Name="ShellRoot" Background="{DynamicResource BgCanvas}">
@@ -31,7 +43,8 @@
       <shell:TitleBarView Grid.Row="0" x:Name="TitleBar" />
 
       <Grid Grid.Row="1" x:Name="WorkspaceGrid" ColumnDefinitions="Auto,Auto,*">
-        <Border Grid.Column="0" x:Name="SidebarHost"
+        <Border Grid.Column="0" x:Name="SidebarHost" Classes="panelHost"
+                HorizontalAlignment="Left"
                 Width="{Binding EffectiveSidebarWidth}"
                 Opacity="{Binding EffectiveSidebarOpacity}"
                 IsHitTestVisible="{Binding IsSidebarShown}"
@@ -42,12 +55,12 @@
               <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
             </Transitions>
           </Border.Transitions>
-          <shell:SidebarView x:Name="Sidebar" Width="{Binding Layout.SidebarWidth}" />
+          <shell:SidebarView x:Name="Sidebar" Width="{Binding Layout.SidebarWidth}" HorizontalAlignment="Left" />
         </Border>
-        <GridSplitter Grid.Column="1" x:Name="SidebarSplitter" Width="3"
-                      ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
-                      Background="Transparent"
-                      IsVisible="{Binding IsSidebarShown}" />
+        <Border Grid.Column="1" x:Name="SidebarSplitter" Classes="resizeHandle"
+                Width="5" Cursor="SizeWestEast"
+                ToolTip.Tip="拖动调整侧栏宽度（双击恢复默认）"
+                IsVisible="{Binding IsSidebarShown}" />
 
         <Grid Grid.Column="2" x:Name="ChatGrid" ColumnDefinitions="*,Auto,Auto"
               IsVisible="{Binding IsChatVisible}">
@@ -56,11 +69,12 @@
               DragDrop.AllowDrop="True">
           <shell:TranscriptView Grid.Row="0" x:Name="Transcript" />
           <shell:ComposerView Grid.Row="1" x:Name="Composer" Margin="16,4,16,12" />
-          <GridSplitter Grid.Row="2" x:Name="TerminalSplitter" Height="3" Margin="16,0"
-                        ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
-                        Background="Transparent"
-                        IsVisible="{Binding Layout.TerminalVisible}" />
-          <Border Grid.Row="3" x:Name="TerminalHost"
+          <Border Grid.Row="2" x:Name="TerminalSplitter" Classes="resizeHandle"
+                  Height="5" Margin="16,0" Cursor="SizeNorthSouth"
+                  ToolTip.Tip="拖动调整终端高度（双击恢复默认）"
+                  IsVisible="{Binding Layout.TerminalVisible}" />
+          <Border Grid.Row="3" x:Name="TerminalHost" Classes="panelHost"
+                  VerticalAlignment="Bottom"
                   Height="{Binding Layout.TerminalAnimatedHeight}"
                   Opacity="{Binding Layout.TerminalOpacity}"
                   IsHitTestVisible="{Binding Layout.TerminalVisible}"
@@ -75,11 +89,12 @@
           </Border>
         </Grid>
 
-        <GridSplitter Grid.Column="1" x:Name="DrawerSplitter" Width="3"
-                      ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
-                      Background="Transparent"
-                      IsVisible="{Binding Layout.RightDrawerOpen}" />
-        <Border Grid.Column="2" x:Name="RightDrawerHost"
+        <Border Grid.Column="1" x:Name="DrawerSplitter" Classes="resizeHandle"
+                Width="5" Cursor="SizeWestEast"
+                ToolTip.Tip="拖动调整右侧栏宽度（双击恢复默认）"
+                IsVisible="{Binding Layout.RightDrawerOpen}" />
+        <Border Grid.Column="2" x:Name="RightDrawerHost" Classes="panelHost"
+                HorizontalAlignment="Right"
                 Width="{Binding Layout.RightDrawerAnimatedWidth}"
                 Opacity="{Binding Layout.RightDrawerOpacity}"
                 IsHitTestVisible="{Binding Layout.RightDrawerOpen}"
@@ -90,7 +105,7 @@
               <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
             </Transitions>
           </Border.Transitions>
-          <shell:RightDrawerView x:Name="RightDrawer" Width="{Binding Layout.RightDrawerWidth}" />
+          <shell:RightDrawerView x:Name="RightDrawer" Width="{Binding Layout.RightDrawerWidth}" HorizontalAlignment="Right" />
         </Border>
         </Grid>
 

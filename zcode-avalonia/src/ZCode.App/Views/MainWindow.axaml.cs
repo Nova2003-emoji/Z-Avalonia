@@ -21,7 +21,6 @@ namespace ZCode.App.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private const int DrawerColumnIndex = 2;
     private readonly MainViewModel _viewModel = null!;
     // Only the perf bench harness reads the composition after startup; drop the field entirely
     // from production builds so it cannot trip an unused-field analyzer.
@@ -29,7 +28,6 @@ public partial class MainWindow : Window
     private readonly AppComposition? _composition;
 #endif
     private bool _initialized;
-    private bool _syncingDrawerWidth;
     private bool _closing;
     private bool _allowClose;
     private int _confirmInFlight;
@@ -64,7 +62,6 @@ public partial class MainWindow : Window
         viewModel.OpenWorkspaceRequested += OnOpenWorkspaceRequested;
         viewModel.ExportMarkdownRequested += OnExportMarkdownRequested;
         viewModel.CommandPalette.PropertyChanged += OnPalettePropertyChanged;
-        viewModel.Layout.PropertyChanged += OnLayoutPropertyChanged;
         viewModel.ClipboardTextRequested += OnClipboardTextRequested;
         viewModel.RewindRequested += OnRewindTargetRequested;
         viewModel.ForkRequested += OnForkTargetRequested;
@@ -73,13 +70,60 @@ public partial class MainWindow : Window
         CenterGrid.AddHandler(DragDrop.DragOverEvent, OnCenterDragOver);
         CenterGrid.AddHandler(DragDrop.DropEvent, OnCenterDrop);
 
+        AttachResizeHandle(
+            SidebarSplitter,
+            SidebarHost,
+            vertical: false,
+            invertDelta: false,
+            minSize: WorkbenchLayoutViewModel.MinSidebarWidth,
+            defaultSize: WorkbenchLayoutViewModel.DefaultSidebarWidth,
+            getSize: () => _viewModel.Layout.SidebarWidth,
+            setSize: w => _viewModel.Layout.SidebarWidth = w,
+            getMaxSize: () =>
+            {
+                var windowWidth = ClientSize.Width > 0 ? ClientSize.Width : Bounds.Width;
+                var viewportCap = windowWidth > 0 ? Math.Max(WorkbenchLayoutViewModel.MinSidebarWidth, windowWidth - 480) : WorkbenchLayoutViewModel.MaxSidebarWidth;
+                return Math.Min(WorkbenchLayoutViewModel.MaxSidebarWidth, viewportCap);
+            });
+
+        AttachResizeHandle(
+            DrawerSplitter,
+            RightDrawerHost,
+            vertical: false,
+            invertDelta: true,
+            minSize: WorkbenchLayoutViewModel.MinRightDrawerWidth,
+            defaultSize: WorkbenchLayoutViewModel.DefaultRightDrawerWidth,
+            getSize: () => _viewModel.Layout.RightDrawerWidth,
+            setSize: w => _viewModel.Layout.RightDrawerWidth = w,
+            getMaxSize: () =>
+            {
+                var windowWidth = ClientSize.Width > 0 ? ClientSize.Width : Bounds.Width;
+                var sidebarWidth = _viewModel.IsSidebarShown ? _viewModel.Layout.SidebarWidth : 0;
+                var viewportCap = windowWidth > 0 ? Math.Max(WorkbenchLayoutViewModel.MinRightDrawerWidth, windowWidth - sidebarWidth - 420) : WorkbenchLayoutViewModel.MaxRightDrawerWidth;
+                return Math.Min(WorkbenchLayoutViewModel.MaxRightDrawerWidth, viewportCap);
+            });
+
+        AttachResizeHandle(
+            TerminalSplitter,
+            TerminalHost,
+            vertical: true,
+            invertDelta: true,
+            minSize: WorkbenchLayoutViewModel.MinTerminalHeight,
+            defaultSize: WorkbenchLayoutViewModel.DefaultTerminalHeight,
+            getSize: () => _viewModel.Layout.TerminalHeight,
+            setSize: h => _viewModel.Layout.TerminalHeight = h,
+            getMaxSize: () =>
+            {
+                var windowHeight = ClientSize.Height > 0 ? ClientSize.Height : Bounds.Height;
+                var viewportCap = windowHeight > 0 ? Math.Max(WorkbenchLayoutViewModel.MinTerminalHeight, windowHeight - 240) : WorkbenchLayoutViewModel.MaxTerminalHeight;
+                return Math.Min(WorkbenchLayoutViewModel.MaxTerminalHeight, viewportCap);
+            });
+
         Opened += OnOpened;
         Closing += OnClosing;
         Closed += OnClosed;
         KeyDown += OnWindowKeyDown;
         SizeChanged += OnWindowSizeChanged;
-        AddHandler(PointerReleasedEvent, OnWindowPointerReleased,
-            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     private async void OnOpened(object? sender, EventArgs e)
@@ -87,7 +131,6 @@ public partial class MainWindow : Window
         StartupProbe.Log("first-frame");
         if (_initialized) return;
         _initialized = true;
-        SyncDrawerWidthFromLayout();
         UpdateNarrowFlag();
 
         try
@@ -167,7 +210,6 @@ public partial class MainWindow : Window
         CenterGrid.RemoveHandler(DragDrop.DragOverEvent, OnCenterDragOver);
         CenterGrid.RemoveHandler(DragDrop.DropEvent, OnCenterDrop);
         _viewModel.CommandPalette.PropertyChanged -= OnPalettePropertyChanged;
-        _viewModel.Layout.PropertyChanged -= OnLayoutPropertyChanged;
         _viewModel.ClipboardTextRequested -= OnClipboardTextRequested;
         _viewModel.RewindRequested -= OnRewindTargetRequested;
         _viewModel.ForkRequested -= OnForkTargetRequested;
@@ -281,81 +323,82 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    /// <summary>
+    /// Attaches a 1:1 window-coordinate pointer-capture resize drag to a panel divider.
+    /// Updating the ViewModel size directly while keeping the Grid column/row <c>Auto</c>
+    /// avoids Avalonia <c>GridSplitter</c> desyncing the Grid track from the animated host Border.
+    /// </summary>
+    private void AttachResizeHandle(
+        Border handle,
+        Border host,
+        bool vertical,
+        bool invertDelta,
+        double minSize,
+        double defaultSize,
+        Func<double> getSize,
+        Action<double> setSize,
+        Func<double> getMaxSize)
     {
-        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.RightDrawerOpen))
-        {
-            if (_viewModel.Layout.RightDrawerOpen) ApplyDrawerWidth(_viewModel.Layout.RightDrawerWidth);
-            else if (ChatGrid.ColumnDefinitions.Count > DrawerColumnIndex)
-                ChatGrid.ColumnDefinitions[DrawerColumnIndex].Width = new GridLength(0);
-            return;
-        }
+        var dragging = false;
+        Point startPos = default;
+        double startSize = 0;
 
-        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.RightDrawerWidth) &&
-            !_syncingDrawerWidth)
+        void EndDrag(IPointer? pointer)
         {
-            ApplyDrawerWidth(_viewModel.Layout.RightDrawerWidth);
-        }
-        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.SidebarWidth))
-        {
-            Sidebar.Width = Math.Clamp(_viewModel.Layout.SidebarWidth, 200, 480);
-        }
-        if (e.PropertyName == nameof(WorkbenchLayoutViewModel.TerminalHeight))
-        {
-            TerminalDock.Height = Math.Clamp(_viewModel.Layout.TerminalHeight, 120, 500);
-        }
-    }
-
-    private void SyncDrawerWidthFromLayout() =>
-        ApplyDrawerWidth(_viewModel.Layout.RightDrawerOpen ? _viewModel.Layout.RightDrawerWidth : 0);
-
-    private void ApplyDrawerWidth(double width)
-    {
-        if (ChatGrid.ColumnDefinitions.Count <= DrawerColumnIndex) return;
-        _syncingDrawerWidth = true;
-        try
-        {
-            ChatGrid.ColumnDefinitions[DrawerColumnIndex].Width = new GridLength(width);
-        }
-        finally
-        {
-            _syncingDrawerWidth = false;
-        }
-    }
-
-    private void OnWindowPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (_viewModel.Layout.SidebarVisible && WorkspaceGrid.ColumnDefinitions.Count > 0)
-        {
-            var sidebarWidth = WorkspaceGrid.ColumnDefinitions[0].ActualWidth;
-            if (sidebarWidth >= 180 && sidebarWidth <= 520)
+            if (!dragging) return;
+            dragging = false;
+            handle.Classes.Remove("dragging");
+            host.Classes.Remove("dragging");
+            if (pointer is not null && Equals(pointer.Captured, handle))
             {
-                var clamped = Math.Clamp(sidebarWidth, 200, 480);
-                if (Math.Abs(clamped - _viewModel.Layout.SidebarWidth) > 2)
-                {
-                    _viewModel.Layout.SidebarWidth = clamped;
-                }
+                pointer.Capture(null);
             }
+            _viewModel.Layout.SaveNow();
         }
 
-        if (_viewModel.Layout.TerminalVisible && CenterGrid.RowDefinitions.Count > 3)
+        handle.PointerPressed += (_, e) =>
         {
-            var termHeight = CenterGrid.RowDefinitions[3].ActualHeight;
-            if (termHeight >= 100 && termHeight <= 540)
+            if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount >= 2)
             {
-                var clamped = Math.Clamp(termHeight, 120, 500);
-                if (Math.Abs(clamped - _viewModel.Layout.TerminalHeight) > 2)
-                {
-                    _viewModel.Layout.TerminalHeight = clamped;
-                }
+                setSize(defaultSize);
+                _viewModel.Layout.SaveNow();
+                e.Handled = true;
+                return;
             }
-        }
 
-        if (!_viewModel.Layout.RightDrawerOpen) return;
-        if (ChatGrid.ColumnDefinitions.Count <= DrawerColumnIndex) return;
-        var width = ChatGrid.ColumnDefinitions[DrawerColumnIndex].Width;
-        if (!width.IsAbsolute || double.IsNaN(width.Value) || width.Value <= 0) return;
-        _viewModel.Layout.RightDrawerWidth = width.Value;
+            dragging = true;
+            startPos = e.GetPosition(this);
+            startSize = getSize();
+            handle.Classes.Add("dragging");
+            host.Classes.Add("dragging");
+            e.Pointer.Capture(handle);
+            e.Handled = true;
+        };
+
+        handle.PointerMoved += (_, e) =>
+        {
+            if (!dragging) return;
+            var pos = e.GetPosition(this);
+            var delta = vertical ? (pos.Y - startPos.Y) : (pos.X - startPos.X);
+            if (invertDelta) delta = -delta;
+            var maxSize = Math.Max(minSize, getMaxSize());
+            var next = Math.Round(Math.Clamp(startSize + delta, minSize, maxSize));
+            if (Math.Abs(next - getSize()) >= 1)
+            {
+                setSize(next);
+            }
+            e.Handled = true;
+        };
+
+        handle.PointerReleased += (_, e) =>
+        {
+            if (!dragging) return;
+            EndDrag(e.Pointer);
+            e.Handled = true;
+        };
+
+        handle.PointerCaptureLost += (_, _) => EndDrag(null);
     }
 
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateNarrowFlag();

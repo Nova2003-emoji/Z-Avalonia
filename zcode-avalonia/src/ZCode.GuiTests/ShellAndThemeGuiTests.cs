@@ -184,6 +184,37 @@ public sealed class ShellAndThemeGuiTests
     }
 
     [AvaloniaFact]
+    public async Task T43_Resizing_sidebar_drawer_and_terminal_keeps_grid_tracks_auto_and_bindings_in_sync()
+    {
+        await using var h = await GuiTestHarness.CreateAsync();
+
+        var workspaceGrid = h.Window.FindControl<Grid>("WorkspaceGrid")!;
+        var sidebarHost = h.Window.FindControl<Border>("SidebarHost")!;
+        var sidebar = h.Window.FindControl<SidebarView>("Sidebar")!;
+        var chatGrid = h.Window.FindControl<Grid>("ChatGrid")!;
+        var drawerHost = h.Window.FindControl<Border>("RightDrawerHost")!;
+        var drawer = h.Window.FindControl<RightDrawerView>("RightDrawer")!;
+
+        h.ViewModel.Layout.SidebarVisible = true;
+        h.ViewModel.Layout.SidebarWidth = 360;
+        GuiTestHarness.PumpUi();
+
+        Assert.True(workspaceGrid.ColumnDefinitions[0].Width.IsAuto);
+        Assert.Equal(360, h.ViewModel.EffectiveSidebarWidth);
+        Assert.Equal(360, sidebar.Width);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Left, sidebarHost.HorizontalAlignment);
+
+        h.ViewModel.Layout.RightDrawerOpen = true;
+        h.ViewModel.Layout.RightDrawerWidth = 480;
+        GuiTestHarness.PumpUi();
+
+        Assert.True(chatGrid.ColumnDefinitions[2].Width.IsAuto);
+        Assert.Equal(480, h.ViewModel.Layout.RightDrawerAnimatedWidth);
+        Assert.Equal(480, drawer.Width);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Right, drawerHost.HorizontalAlignment);
+    }
+
+    [AvaloniaFact]
     public async Task T43_Input_theme_tokens_and_scrollable_sizes_are_configured()
     {
         await using var h = await GuiTestHarness.CreateAsync();
