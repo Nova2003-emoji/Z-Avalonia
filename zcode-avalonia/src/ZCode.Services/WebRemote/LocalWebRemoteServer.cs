@@ -397,6 +397,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             {
                 client.NoDelay = true;
                 await HandleClientAsync(client, remoteIp, ReleaseShortSlot, serverCt).ConfigureAwait(false);
+                try { client.Client.Shutdown(SocketShutdown.Send); } catch { /* ignore */ }
             }
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException)

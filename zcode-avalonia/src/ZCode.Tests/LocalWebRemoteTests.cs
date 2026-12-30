@@ -709,7 +709,7 @@ public sealed class LocalWebRemoteTests
 
             vm.Enabled = false;
             var stopDeadline = DateTimeOffset.UtcNow.AddSeconds(3);
-            while (vm.IsRunning && DateTimeOffset.UtcNow < stopDeadline)
+            while ((vm.IsRunning || vm.IsBusy) && DateTimeOffset.UtcNow < stopDeadline)
             {
                 await Task.Delay(20);
             }
@@ -717,7 +717,7 @@ public sealed class LocalWebRemoteTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         }
     }
 
@@ -746,6 +746,11 @@ public sealed class LocalWebRemoteTests
         catch (OperationCanceledException)
         {
             // Return whatever response headers were written.
+        }
+        catch (IOException) when (ms.Length > 0)
+        {
+            // On Windows, closing a socket with unread oversized request bytes emits TCP RST
+            // immediately after the 413/431 response headers have already been delivered.
         }
         return Encoding.UTF8.GetString(ms.ToArray());
     }
