@@ -124,6 +124,7 @@ public sealed class RpcSessionService : ISessionService, IDisposable
     private readonly Dictionary<string, string> _logEpochs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _subscribed = new(StringComparer.Ordinal);
     private readonly Dictionary<(string SessionId, long RowId), string> _rowParts = new();
+    private readonly Dictionary<string, string> _lastTurnHeaderState = new(StringComparer.Ordinal);
 
     public RpcSessionService(RpcClient rpc, IRpcLogger? logger = null)
     {
@@ -581,6 +582,15 @@ public sealed class RpcSessionService : ISessionService, IDisposable
             case "row.appended":
             case "row.upserted":
                 if (delta.Row is not { } row) return;
+                if (string.Equals(row.Kind, "turnHeader", StringComparison.Ordinal))
+                {
+                    var turnState = !string.IsNullOrWhiteSpace(row.State) ? row.State : row.Status;
+                    if (!string.IsNullOrWhiteSpace(turnState))
+                    {
+                        lock (_gate) _lastTurnHeaderState[sessionId] = turnState;
+                    }
+                    return;
+                }
                 var adaptedRow = DtoMapping.ToRow(sessionId, row);
                 if (adaptedRow is null)
                 {
@@ -614,6 +624,23 @@ public sealed class RpcSessionService : ISessionService, IDisposable
 
             case "state.updated":
                 var control = delta.Patch?.Control;
+                var errorText = ExtractControlError(control?.LastError);
+                if (!string.IsNullOrWhiteSpace(errorText))
+                {
+                    RowReceived?.Invoke(new TranscriptRow(
+                        sessionId,
+                        RowId: -1,
+                        PartId: $"error-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+                        Role: TranscriptRole.System,
+                        Kind: "error",
+                        Text: errorText,
+                        ToolName: null,
+                        Status: "error",
+                        CreatedAt: DateTimeOffset.UtcNow,
+                        IsFinal: true,
+                        TurnId: null));
+                }
+
                 bool? running = null;
                 if (control?.Phase is { Length: > 0 } phase)
                 {
@@ -635,6 +662,22 @@ public sealed class RpcSessionService : ISessionService, IDisposable
                 }
                 if (running is { } isRunning)
                 {
+                    string? turnOutcome = null;
+                    if (isRunning)
+                    {
+                        lock (_gate) _lastTurnHeaderState.Remove(sessionId);
+                    }
+                    else
+                    {
+                        string? headerState;
+                        lock (_gate)
+                        {
+                            _lastTurnHeaderState.TryGetValue(sessionId, out headerState);
+                            _lastTurnHeaderState.Remove(sessionId);
+                        }
+                        turnOutcome = ResolveTurnOutcome(errorText, control?.Phase, headerState);
+                    }
+
                     DeltaReceived?.Invoke(new TranscriptDelta(
                         sessionId,
                         string.Empty,
@@ -642,24 +685,8 @@ public sealed class RpcSessionService : ISessionService, IDisposable
                         null,
                         null,
                         TranscriptRole.Assistant,
-                        IsFinal: !isRunning));
-                }
-
-                var errorText = ExtractControlError(control?.LastError);
-                if (!string.IsNullOrWhiteSpace(errorText))
-                {
-                    RowReceived?.Invoke(new TranscriptRow(
-                        sessionId,
-                        RowId: -1,
-                        PartId: $"error-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-                        Role: TranscriptRole.System,
-                        Kind: "error",
-                        Text: errorText,
-                        ToolName: null,
-                        Status: "error",
-                        CreatedAt: DateTimeOffset.UtcNow,
-                        IsFinal: true,
-                        TurnId: null));
+                        IsFinal: !isRunning,
+                        TurnOutcome: turnOutcome));
                 }
 
                 var title = delta.Patch?.Meta?.Title;
@@ -730,6 +757,20 @@ public sealed class RpcSessionService : ISessionService, IDisposable
             dto.Attempt,
             Math.Max(dto.MaxRetries, dto.Attempt),
             dto.Message));
+    }
+
+    private static string? ResolveTurnOutcome(string? errorText, string? phase, string? headerState)
+    {
+        if (!string.IsNullOrWhiteSpace(errorText)) return "error";
+
+        static string? Classify(string? state) => state?.Trim() switch
+        {
+            "completedError" or "failed" or "error" => "error",
+            "stopped" or "cancelled" or "canceled" or "interrupted" or "aborted" => "cancelled",
+            _ => null,
+        };
+
+        return Classify(phase) ?? Classify(headerState);
     }
 
     private static string? ExtractControlError(JsonElement? element)

@@ -96,7 +96,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly System.ComponentModel.PropertyChangedEventHandler _onSessionPropertyChanged;
 
+    private readonly System.ComponentModel.PropertyChangedEventHandler _onComposerPropertyChanged;
+
     private readonly System.ComponentModel.PropertyChangedEventHandler _onContextPropertyChanged;
+
+    private bool _isSending;
+
+    private bool _isDispatchingQueue;
+
+    private string? _pendingAutoDispatchSessionId;
 
     private string? _lastSearch;
 
@@ -428,6 +436,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 string.Equals(row.SessionId, Session.SessionId, StringComparison.Ordinal))
             {
                 LastError = row.Text;
+                if (!Session.IsStreaming && Composer.GetQueuedCount(row.SessionId) > 0)
+                {
+                    Composer.PauseQueue(row.SessionId, "已暂停（发生错误）");
+                }
             }
         });
         _onSnapshot = snapshot => _dispatcher.Post(() =>
@@ -455,6 +467,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
         _onSessionIndex = change => _dispatcher.Post(() =>
         {
+            foreach (var removedId in change.Removed)
+            {
+                Composer.RemoveSessionQueue(removedId);
+            }
+
             if (Session.SessionId is { Length: > 0 } active &&
                 change.Removed.Any(id => string.Equals(id, active, StringComparison.Ordinal)))
             {
@@ -468,8 +485,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _onConnectionClosed = info => _dispatcher.Post(() =>
         {
             IsConnected = false;
+            if (Session.SessionId is { Length: > 0 } closedSessionId &&
+                Composer.GetQueuedCount(closedSessionId) > 0)
+            {
+                Composer.PauseQueue(closedSessionId, "已暂停（连接已断开）");
+            }
             // The transport is gone: no turn can keep streaming and no prompt can be answered.
-            Session.FinishStreaming();
+            Session.FinishStreaming(TurnEndReason.Error);
             PendingApproval = null;
             _coordinator.CancelAll("connection-closed");
             StatusText = "连接已断开：" + info.Reason;
@@ -508,6 +530,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _sessions.IndexChanged += _onSessionIndex;
         _onRecoveryStatus = message => _dispatcher.Post(() => StatusText = message);
         Session.RecoveryStatus += _onRecoveryStatus;
+        Session.TurnEnded += OnSessionTurnEnded;
+        Session.SessionCleared += OnSessionCleared;
         _tasks.IndexChanged += _onTaskIndex;
         _host.AgentStatusChanged += _onAgentStatus;
         _host.ConnectionClosed += _onConnectionClosed;
@@ -531,9 +555,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     string.Equals(metrics.SessionId, Session.SessionId, StringComparison.Ordinal))
                 {
                     Session.Cards.ApplyTurnMetrics(metrics);
-                    if (metrics.Status is "completed" or "interrupted" or "error" or "failed" or "cancelled")
+                    TurnEndReason? endReason = metrics.Status switch
                     {
-                        Session.FinishStreaming();
+                        "completed" => TurnEndReason.Completed,
+                        "interrupted" or "cancelled" or "canceled" => TurnEndReason.Cancelled,
+                        "error" or "failed" => TurnEndReason.Error,
+                        _ => null,
+                    };
+                    if (endReason is { } reason)
+                    {
+                        var matchesActiveTurn =
+                            string.IsNullOrEmpty(Session.ActiveTurnId) ||
+                            string.IsNullOrEmpty(metrics.TurnId) ||
+                            string.Equals(Session.ActiveTurnId, metrics.TurnId, StringComparison.Ordinal);
+                        if (matchesActiveTurn)
+                        {
+                            Session.FinishStreaming(reason);
+                        }
                     }
                 }
             });
@@ -551,6 +589,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (args.PropertyName == nameof(SessionViewModel.SessionId))
             {
+                Composer.SyncActiveSession(Session.SessionId);
+                OnPropertyChanged(nameof(CanQueueCurrentInput));
+                OnPropertyChanged(nameof(CanResumeInputQueue));
                 RecordSessionVisit(Session.SessionId);
                 StatusBar.Reset();
                 _ = StatusBar.LoadAsync();
@@ -558,16 +599,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ = ReportNotificationFocusAsync(IsSessionForeground);
                 _ = RefreshContextPanelsAsync("session");
             }
-            else if (args.PropertyName == nameof(SessionViewModel.IsStreaming) &&
-                     !Session.IsStreaming)
+            else if (args.PropertyName == nameof(SessionViewModel.HasSession))
             {
-                // A turn ended: the agent may have written plan items, background works or a new
-                // context measurement. One coalesced re-read covers all three.
-                _ = RefreshContextPanelsAsync("turn");
-                _ = StatusBar.RefreshUsageAsync();
+                OnPropertyChanged(nameof(CanQueueCurrentInput));
+                OnPropertyChanged(nameof(CanResumeInputQueue));
+            }
+            else if (args.PropertyName == nameof(SessionViewModel.IsStreaming))
+            {
+                OnPropertyChanged(nameof(CanResumeInputQueue));
+                OnPropertyChanged(nameof(ComposerPlaceholder));
+                if (!Session.IsStreaming)
+                {
+                    // A turn ended: the agent may have written plan items, background works or a new
+                    // context measurement. One coalesced re-read covers all three.
+                    _ = RefreshContextPanelsAsync("turn");
+                    _ = StatusBar.RefreshUsageAsync();
+                }
             }
         };
         Session.PropertyChanged += _onSessionPropertyChanged;
+
+        _onComposerPropertyChanged = (_, args) =>
+        {
+            if (args.PropertyName == nameof(ComposerViewModel.CanSend))
+            {
+                OnPropertyChanged(nameof(CanQueueCurrentInput));
+            }
+            else if (args.PropertyName is nameof(ComposerViewModel.HasQueuedMessages)
+                     or nameof(ComposerViewModel.IsQueuePaused))
+            {
+                OnPropertyChanged(nameof(CanResumeInputQueue));
+            }
+        };
+        Composer.PropertyChanged += _onComposerPropertyChanged;
 
         _onContextPropertyChanged = (_, args) =>
         {
@@ -861,7 +925,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Projects.PropertyChanged -= OnHeaderProjectsChanged;
         Session.PropertyChanged -= OnHeaderSessionChanged;
         Session.RecoveryStatus -= _onRecoveryStatus;
+        Session.TurnEnded -= OnSessionTurnEnded;
+        Session.SessionCleared -= OnSessionCleared;
         Session.PropertyChanged -= _onSessionPropertyChanged;
+        Composer.PropertyChanged -= _onComposerPropertyChanged;
         Context.PropertyChanged -= _onContextPropertyChanged;
         Composer.SendRequested -= OnComposerSend;
         Composer.ModelSelected -= OnComposerModelSelected;
