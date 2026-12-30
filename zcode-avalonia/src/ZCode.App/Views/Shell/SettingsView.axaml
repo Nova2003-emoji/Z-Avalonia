@@ -324,19 +324,13 @@
           <StackPanel Spacing="18" IsVisible="{Binding IsAppearancePage}">
             <!-- 界面设置 -->
             <StackPanel Spacing="8">
-              <StackPanel Spacing="2">
-                <TextBlock Text="界面设置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Classes="hint" Text="设置应用主题和界面文字大小。"/>
-              </StackPanel>
+              <TextBlock Text="界面" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
               <Border Classes="rowCard">
                 <StackPanel>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="界面主题"/>
-                        <TextBlock Classes="hint" Text="选择浅色、深色或跟随系统主题。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="主题" VerticalAlignment="Center"/>
                       <Border Grid.Column="1" VerticalAlignment="Center"
                               Background="{DynamicResource BgElevated}"
                               BorderBrush="{DynamicResource BorderSubtle}"
@@ -373,10 +367,7 @@
                   </Border>
                   <Border Classes="settingRowLast">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="界面字号"/>
-                        <TextBlock Classes="hint" Text="调整应用界面的文字大小，图标和布局尺寸不受影响。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="界面字号" VerticalAlignment="Center"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Button Classes="subtleAction" Content="−" Padding="8,4" MinWidth="28"
                                 Command="{Binding Layout.DecrementUiFontSizeCommand}"
@@ -406,19 +397,13 @@
 
             <!-- 代码设置 -->
             <StackPanel Spacing="8">
-              <StackPanel Spacing="2">
-                <TextBlock Text="代码设置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Classes="hint" Text="设置代码内容的主题、字号和显示方式，不受界面字号影响。"/>
-              </StackPanel>
+              <TextBlock Text="代码" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
               <Border Classes="rowCard">
                 <StackPanel>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="浅色代码主题"/>
-                        <TextBlock Classes="hint" Text="浅色界面下代码内容使用的高亮主题。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="浅色代码主题" VerticalAlignment="Center"/>
                       <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                                 ItemsSource="{Binding LightCodeThemeOptions}"
                                 SelectedValue="{Binding Layout.LightCodeTheme, Mode=TwoWay}"
@@ -432,10 +417,7 @@
                   </Border>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="深色代码主题"/>
-                        <TextBlock Classes="hint" Text="深色界面下代码内容使用的高亮主题。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="深色代码主题" VerticalAlignment="Center"/>
                       <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                                 ItemsSource="{Binding DarkCodeThemeOptions}"
                                 SelectedValue="{Binding Layout.DarkCodeTheme, Mode=TwoWay}"
@@ -449,10 +431,7 @@
                   </Border>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="显示行号"/>
-                        <TextBlock Classes="hint" Text="在代码内容和差异视图中显示行号。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="显示行号" VerticalAlignment="Center"/>
                       <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                     IsChecked="{Binding Layout.CodeShowLineNumbers, Mode=TwoWay}"
                                     OnContent="" OffContent=""
@@ -461,10 +440,7 @@
                   </Border>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="长行自动换行"/>
-                        <TextBlock Classes="hint" Text="代码内容过长时自动换行。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="长行自动换行" VerticalAlignment="Center"/>
                       <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                     IsChecked="{Binding Layout.CodeWordWrap, Mode=TwoWay}"
                                     OnContent="" OffContent=""
@@ -473,10 +449,7 @@
                   </Border>
                   <Border Classes="settingRowLast">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="代码字号"/>
-                        <TextBlock Classes="hint" Text="调整代码块、文件预览和差异视图的默认字号。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="代码字号" VerticalAlignment="Center"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Button Classes="subtleAction" Content="−" Padding="8,4" MinWidth="28"
                                 Command="{Binding Layout.DecrementCodeFontSizeCommand}"
@@ -506,11 +479,8 @@
 
             <!-- 代码预览（浅色 / 深色并排实时预览） -->
             <StackPanel Spacing="8">
-              <StackPanel Spacing="2">
-                <TextBlock Text="代码预览" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Classes="hint" Text="同时预览浅色与深色代码主题，当前界面使用的主题会标记为“当前生效”。"/>
-              </StackPanel>
+              <TextBlock Text="代码预览" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
               <Grid ColumnDefinitions="*,14,*">
                 <!-- 浅色预览卡片 -->
                 <Border Grid.Column="0" Classes="card" Padding="14">
@@ -576,19 +546,13 @@
 
             <!-- 工作台状态条 -->
             <StackPanel Spacing="8">
-              <StackPanel Spacing="2">
-                <TextBlock Text="工作台" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Classes="hint" Text="配置底部状态条的显示与视觉密度。"/>
-              </StackPanel>
+              <TextBlock Text="工作台" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimary}"/>
               <Border Classes="rowCard">
                 <StackPanel>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="状态条样式"/>
-                        <TextBlock Classes="hint" Text="在默认、胶囊与紧凑三种底部状态条视觉密度间切换。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="状态条样式" VerticalAlignment="Center"/>
                       <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                                 ItemsSource="{Binding StatusBarStyleOptions}"
                                 SelectedValue="{Binding Layout.StatusBarStyle, Mode=TwoWay}"
@@ -601,10 +565,7 @@
                   </Border>
                   <Border Classes="settingRowLast">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="rowLabel" Text="显示底部状态条"/>
-                        <TextBlock Classes="hint" Text="在主窗口底部展示 Git 分支、上下文占用、Token 速率与费用。"/>
-                      </StackPanel>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="显示底部状态条" VerticalAlignment="Center"/>
                       <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                     IsChecked="{Binding Layout.StatusBarVisible, Mode=TwoWay}" OnContent="" OffContent=""/>
                     </Grid>
@@ -620,15 +581,12 @@
               <StackPanel>
                 <Border Classes="settingRow">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Classes="rowLabel" Text="{Binding Account}"/>
-                        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
-                                BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding LoginPhaseLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
-                        </Border>
-                      </StackPanel>
-                      <TextBlock Classes="hint" Text="管理当前 OAuth 登录状态与认证会话。"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Classes="rowLabel" Text="{Binding Account}"/>
+                      <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                              BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding LoginPhaseLabel}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"/>
+                      </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                       <Button Classes="primaryAction" Content="登录" Command="{Binding LoginCommand}"
@@ -642,10 +600,7 @@
                 </Border>
                 <Border Classes="settingRowLast">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Classes="rowLabel" Text="认证 Provider"/>
-                      <TextBlock Classes="hint" Text="登录时使用的官方或第三方认证源。"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="0" Classes="rowLabel" Text="认证 Provider" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="1" MinWidth="188" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                               ItemsSource="{Binding Providers}" SelectedValue="{Binding SelectedProvider, Mode=TwoWay}"
                               SelectedValueBinding="{Binding Id}" IsEnabled="{Binding !IsBusy}">
@@ -712,10 +667,7 @@
             </Border>
             <Border Classes="card">
               <StackPanel Spacing="12">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="cardTitle" Text="模型目录"/>
-                  <TextBlock Classes="hint" Text="当前会话可用的模型。选择后会立即应用到当前会话，无需重启。"/>
-                </StackPanel>
+                <TextBlock Classes="cardTitle" Text="模型目录"/>
                 <ItemsControl ItemsSource="{Binding Models}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="models:ModelDescriptor">
@@ -745,30 +697,26 @@
           <!-- ═══ 3. 自定义 Provider (M93 Master-Detail) ═══ -->
           <StackPanel Spacing="14" IsVisible="{Binding IsProvidersPage}">
             <!-- Top header action bar -->
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-              <TextBlock Grid.Column="0" Text="管理自定义模型供应商，配置后可在聊天时选择使用。"
-                         FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="ghost-icon" Command="{Binding LoadManagedProvidersCommand}" ToolTip.Tip="刷新供应商列表">
-                  <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
-                </Button>
-                <Button Classes="subtleAction"
-                        AutomationProperties.AutomationId="ProviderSyncModelsCatalogButton"
-                        Command="{Binding RefreshModelsCatalogCommand}"
-                        ToolTip.Tip="从 models.dev 同步最新模型上下文与能力配置">
-                  <StackPanel Orientation="Horizontal" Spacing="5">
-                    <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="12" Height="12"/>
-                    <TextBlock Text="同步模型库" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </Button>
-                <Button Classes="primaryAction" Command="{Binding NewManagedProviderCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
-                    <TextBlock Text="添加供应商" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" VerticalAlignment="Center">
+              <Button Classes="ghost-icon" Command="{Binding LoadManagedProvidersCommand}" ToolTip.Tip="刷新供应商列表">
+                <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+              </Button>
+              <Button Classes="subtleAction"
+                      AutomationProperties.AutomationId="ProviderSyncModelsCatalogButton"
+                      Command="{Binding RefreshModelsCatalogCommand}"
+                      ToolTip.Tip="从 models.dev 同步最新模型上下文与能力配置">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="12" Height="12"/>
+                  <TextBlock Text="同步模型库" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <Button Classes="primaryAction" Command="{Binding NewManagedProviderCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
+                  <TextBlock Text="添加供应商" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
 
             <!-- Master-Detail Card -->
             <Border Classes="resourceCard" MinHeight="560">
@@ -1198,7 +1146,7 @@
 
                       <!-- Empty state when no models configured -->
                       <Border Padding="20,18" IsVisible="{Binding !HasSelectedProviderModelRows}">
-                        <TextBlock Text="暂未添加模型，可点击右上角「拉取模型」或「+ 添加模型」。"
+                        <TextBlock Text="暂无模型"
                                    FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                                    HorizontalAlignment="Center"/>
                       </Border>
@@ -1244,8 +1192,6 @@
                                    Foreground="{DynamicResource TextMuted}"/>
                       </Border>
                     </StackPanel>
-                    <TextBlock Classes="hint"
-                               Text="纯本地 .NET 零依赖 HTTP/SSE 控制台，默认关闭。仅在本机局域网或 Tailscale 内直连，零云端中转、零外网请求。"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <ToggleSwitch IsChecked="{Binding WebRemote.Enabled, Mode=TwoWay}"
@@ -1495,16 +1441,12 @@
                 </Border>
                 <Border Classes="settingRow">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Classes="rowLabel" Text="模型 IO 全量保留"/>
-                      <TextBlock Classes="hint" Text="本地调试时保留完整的请求与响应载荷。"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="0" Classes="rowLabel" Text="模型 IO 全量保留" VerticalAlignment="Center"/>
                     <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding FullRetentionEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
                   </Grid>
                 </Border>
                 <Border Classes="settingRowLast">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <TextBlock Grid.Column="0" Classes="hint" VerticalAlignment="Center" Text="保存上述工作区偏好到本地配置。"/>
                     <Button Grid.Column="1" Classes="primaryAction" Content="保存偏好" Command="{Binding SaveWorkspacePreferencesCommand}"/>
                   </Grid>
                 </Border>
@@ -1538,13 +1480,9 @@
               <StackPanel>
                 <Border Classes="settingRow" BorderThickness="0,0,0,1">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                    <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                      <TextBlock Classes="hint"
-                                 Text="点击快捷键按钮后按下组合键即可修改（Esc 取消，Backspace 恢复默认）"/>
-                      <TextBlock Text="{Binding Shortcuts.StatusText}" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
-                                 AutomationProperties.AutomationId="ShortcutStatusText"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="0" Text="{Binding Shortcuts.StatusText}" FontSize="{DynamicResource FontSizeSm}"
+                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="ShortcutStatusText"/>
                     <Button Grid.Column="1" Classes="subtleAction" Content="恢复全部默认"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="ShortcutResetAllButton"
@@ -1556,10 +1494,7 @@
                     <DataTemplate x:DataType="vm:ShortcutRowViewModel">
                       <Border Classes="settingRow">
                         <Grid ColumnDefinitions="*,Auto,Auto,28" ColumnSpacing="10">
-                          <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock Classes="rowLabel" Text="{Binding Description}"/>
-                            <TextBlock Classes="hint" Text="{Binding Label}"/>
-                          </StackPanel>
+                          <TextBlock Grid.Column="0" Classes="rowLabel" Text="{Binding Label}" VerticalAlignment="Center"/>
                           <Button Grid.Column="1" Classes="subtleAction" MinWidth="150"
                                   Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).Shortcuts.StartRecordingCommand}"
                                   CommandParameter="{Binding}"

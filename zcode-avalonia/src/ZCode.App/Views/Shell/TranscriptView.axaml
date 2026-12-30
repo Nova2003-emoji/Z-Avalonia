@@ -98,13 +98,8 @@
                                Foreground="{DynamicResource TextPrimary}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
-        <StackPanel Spacing="4" HorizontalAlignment="Center">
-          <TextBlock Text="有什么可以帮你？" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
-                     Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
-          <TextBlock Text="输入问题、贴上代码，或选择一个快速开始提示。"
-                     FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}"
-                     HorizontalAlignment="Center"/>
-        </StackPanel>
+        <TextBlock Text="有什么可以帮你？" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
         <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
           <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
                   Background="{DynamicResource BgSurface}"
@@ -167,9 +162,6 @@
         </Grid>
         <TextBlock Text="{Binding PendingApproval.Question}" FontSize="{DynamicResource FontSizeSm}"
                    Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-        <TextBlock Text="请在独立窗口中补充回答（输入法安全）。"
-                   FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
-                   IsVisible="{Binding !PendingApproval.HasOptions}"/>
         <ItemsControl ItemsSource="{Binding PendingApproval.Options}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>

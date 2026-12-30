@@ -531,7 +531,7 @@
             <ItemsControl ItemsSource="{Binding Tasks.PinnedItems}"
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasPinnedItems}"/>
-            <TextBlock Text="还没有固定的会话。点击会话右侧的置顶图标即可固定。"
+            <TextBlock Text="暂无置顶会话"
                        FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsPinnedEmpty}"/>
           </StackPanel>
@@ -540,7 +540,7 @@
             <ItemsControl ItemsSource="{Binding Tasks.TimelineItems}"
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasTimelineItems}"/>
-            <TextBlock Text="当前没有会话记录。"
+            <TextBlock Text="暂无会话"
                        FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsTimelineEmpty}"/>
           </StackPanel>

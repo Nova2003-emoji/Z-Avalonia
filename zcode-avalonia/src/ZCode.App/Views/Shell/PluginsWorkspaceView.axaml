@@ -345,7 +345,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Border Padding="24,22" IsVisible="{Binding !Settings.Plugins.InstalledUserCount}">
-              <TextBlock Text="尚未安装用户插件，点击「浏览插件市场」发现并安装。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+              <TextBlock Text="暂无已安装插件" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
             </Border>
           </StackPanel>
         </Border>
@@ -356,11 +356,7 @@
                 IsVisible="{Binding Settings.Plugins.IsDecisionConfigOpen}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <StackPanel Grid.Column="0" Spacing="2">
-                <TextBlock Text="自主模式决策门控配置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Text="对接标准 POST /v1/decisions 接口（兼容 Jev / System One / OpenAI Decisions 网关），异常或低置信度时默认 fail-closed 回退人工审批。"
-                           FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
-              </StackPanel>
+              <TextBlock Grid.Column="0" Text="自主模式决策门控配置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
               <Button Grid.Column="1" Classes="ghostIcon" Command="{Binding Settings.Plugins.CloseDecisionConfigCommand}" ToolTip.Tip="收起配置">
                 <controls:LucideIcon Data="{StaticResource IconClose}" Width="14" Height="14"/>
               </Button>
@@ -368,24 +364,24 @@
 
             <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto" RowSpacing="8">
               <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                <TextBlock Text="接口基础地址（Base URL）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="Base URL" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionBaseUrl, Mode=TwoWay}"
-                         PlaceholderText="例如 https://api.openai.com/v1 或 http://localhost:8080/v1" FontSize="{DynamicResource FontSizeSm}"/>
+                         PlaceholderText="https://api.openai.com/v1" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
                 <TextBlock Text="决策模型 ID" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionModel, Mode=TwoWay}"
-                         PlaceholderText="例如 group/decision 或 jev-1.13-free" FontSize="{DynamicResource FontSizeSm}"/>
+                         PlaceholderText="jev-1.13-free" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                <TextBlock Text="API Key（本机用户保护存储，留空不覆盖）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="API Key" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyInput, Mode=TwoWay}"
-                         PasswordChar="•" PlaceholderText="输入 Bearer Key（可选）" FontSize="{DynamicResource FontSizeSm}"/>
+                         PasswordChar="•" PlaceholderText="留空保持不变" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
-                <TextBlock Text="备用环境变量名" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="环境变量名" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                 <TextBox Text="{Binding Settings.Plugins.DecisionApiKeyEnvVar, Mode=TwoWay}"
-                         PlaceholderText="例如 ZCODE_DECISION_API_KEY" FontSize="{DynamicResource FontSizeSm}"/>
+                         PlaceholderText="ZCODE_DECISION_API_KEY" FontSize="{DynamicResource FontSizeSm}"/>
               </StackPanel>
             </Grid>
             <TextBlock Text="{Binding Settings.Plugins.DecisionApiKeyHint}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
@@ -428,7 +424,7 @@
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <CheckBox Grid.Column="0" IsChecked="{Binding Settings.Plugins.DecisionOnlyInAutonomousMode, Mode=TwoWay}"
-                        Content="仅在自主模式 (build) 生效（计划/确认/完全访问模式保持原版行为）"
+                        Content="仅在自主模式生效"
                         FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"/>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button Classes="dangerAction" Content="清除本地 Key" Command="{Binding Settings.Plugins.ClearDecisionApiKeyCommand}"/>
@@ -662,7 +658,7 @@
           </ItemsControl>
 
           <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Settings.Plugins.HasFilteredMarketplaceItems}">
-            <TextBlock Text="没有匹配的插件。可尝试切换分组、清空搜索词或在下方添加市场来源。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+            <TextBlock Text="暂无匹配插件" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
           </Border>
         </StackPanel>
 
@@ -759,7 +755,7 @@
           <!-- Components Section -->
           <StackPanel Spacing="8">
             <TextBlock Text="包含组件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-            <TextBlock Text="正在通过 plugins/describe 加载组件清单..." FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
+            <TextBlock Text="加载中…" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                        IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.IsDetailLoading}"/>
             <TextBlock Text="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.DetailError}" FontSize="{DynamicResource FontSizeSm}"
                        Foreground="{DynamicResource StatusWarning}" TextWrapping="Wrap"
@@ -789,7 +785,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Text="暂无已声明的 Skills / MCP / Subagents / Hooks / Commands 组件明细。" FontSize="{DynamicResource FontSizeSm}"
+            <TextBlock Text="暂无组件明细" FontSize="{DynamicResource FontSizeSm}"
                        Foreground="{DynamicResource TextMuted}"
                        IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ShowDetailEmptyComponents}"/>
           </StackPanel>

@@ -11,8 +11,6 @@
   <Grid RowDefinitions="Auto,*,Auto" Margin="20">
     <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
       <TextBlock Text="动态工作流 (DWF)" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold"/>
-      <TextBlock Text="查看已保存工作流、运行历史、节点/产物与动态工作流策略。脚本与产物由 agent 原样返回。"
-                 FontSize="{DynamicResource FontSizeSm}" Opacity="0.65" TextWrapping="Wrap"/>
       <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeSm}" Opacity="0.75" TextWrapping="Wrap"/>
       <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}"/>
     </StackPanel>

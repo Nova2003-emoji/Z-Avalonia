@@ -17,15 +17,15 @@ public static class PluginDisplayCatalog
         [ClientPluginIds.SystemMonitor] = new(
             "IconActivity",
             "系统资源监控",
-            "在顶栏实时显示整机 / ZCode 应用的 CPU、内存、存储、网络与温度胶囊；停用或卸载后自动停止采样并恢复原版极简顶栏。"),
+            "顶栏实时 CPU、内存、存储、网络与温度监控"),
         [ClientPluginIds.ContextInsights] = new(
             "IconBarChart",
             "上下文洞察",
-            "在左侧栏与命令面板提供 Token 用量、模型分布、会话成本与按日趋势洞察页；停用或卸载后隐藏入口恢复原版侧栏。"),
+            "Token 用量、模型分布与按日趋势洞察"),
         [ClientPluginIds.AutonomousDecision] = new(
             "IconShieldCheck",
             "自主模式决策门控",
-            "在自主模式下通过「硬规则 + 标准 /v1/decisions 决策模型 + 熔断兜底」自动放行安全本地操作、拦截高危越权并回退灰区人工确认。"),
+            "基于 /v1/decisions 模型的自主模式自动审批与高危拦截"),
 
         // Official ZCode plugins
         ["visualize"] = new(

@@ -30,7 +30,7 @@ public sealed partial class PluginsViewModel
     public int InstalledNativeCount => NativeClientExtensions.Count(p => p.IsInstalled);
 
     public string NativeExtensionsSummary =>
-        $"{InstalledNativeCount} / {NativeClientExtensions.Count} 已安装（默认未安装 · 零后台开销）";
+        $"{InstalledNativeCount} / {NativeClientExtensions.Count}";
 
     [ObservableProperty]
     public partial bool IsDecisionConfigOpen { get; set; }

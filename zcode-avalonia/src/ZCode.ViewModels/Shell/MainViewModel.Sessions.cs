@@ -234,8 +234,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Context-aware input placeholder reminding the user they can queue while streaming.</summary>
     public string ComposerPlaceholder => Session.IsStreaming
-        ? "回复生成中，可直接输入下一条消息按 Enter 排队…（Shift+Enter 换行）"
-        : "向 ZCode 提问，或输入 / 命令、@ 文件…（Shift+Enter 换行）";
+        ? "输入下一条消息按 Enter 排队…"
+        : "提问、/ 命令或 @ 文件…";
 
     private void SetSessionSending(string sessionId, bool value)
     {

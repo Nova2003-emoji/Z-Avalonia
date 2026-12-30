@@ -260,13 +260,8 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="文件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="从目录中选择或搜索文件" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="文件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
                             AutomationProperties.AutomationId="DrawerHomeOpenFiles"
                             Command="{Binding OpenFilesCommand}"/>
@@ -283,13 +278,8 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="审查" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看代码变更、差异与工作树" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="审查" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
                             AutomationProperties.AutomationId="DrawerHomeOpenGit"
                             Command="{Binding RefreshGitCommand}"/>
@@ -306,13 +296,8 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="终端" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="运行命令和查看输出" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="终端" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
                             AutomationProperties.AutomationId="DrawerHomeOpenTerminal"
                             Command="{Binding OpenTerminalCommand}"/>
@@ -329,13 +314,8 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="计划" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看待办与执行计划提议" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="计划" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
                             AutomationProperties.AutomationId="DrawerHomeOpenPlans"
                             Command="{Binding OpenPlansCommand}"/>
@@ -352,13 +332,8 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="工作流" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看项目工作流与执行记录" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="工作流" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
                             AutomationProperties.AutomationId="DrawerHomeOpenWorkflows"
                             Command="{Binding OpenWorkflowsDrawerCommand}"/>
@@ -375,13 +350,8 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="后台任务" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimary}"/>
-                      <TextBlock Text="查看后台进程与捕获输出" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="后台任务" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
                             AutomationProperties.AutomationId="DrawerHomeOpenBackground"
                             Command="{Binding OpenBackgroundTasksCommand}"/>
@@ -738,10 +708,6 @@
                 </ItemsControl>
               </StackPanel>
             </ScrollViewer>
-
-            <TextBlock Grid.Row="2" Text="计划随会话切换与回合结束自动刷新。"
-                       FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
-                       TextWrapping="Wrap" Margin="0,6,0,0"/>
           </Grid>
 
           <!-- Background tasks -->
@@ -796,10 +762,6 @@
                       Command="{Binding BackgroundTasks.CancelSelectedCommand}"
                       IsEnabled="{Binding BackgroundTasks.CanCancel}"/>
             </StackPanel>
-
-            <TextBlock Grid.Row="4" Text="输出最多 8 KiB；超长内容会标记为截断并保留文件路径。"
-                       FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
-                       TextWrapping="Wrap" Margin="0,6,0,0"/>
           </Grid>
 
           <!-- Tool detail panel -->

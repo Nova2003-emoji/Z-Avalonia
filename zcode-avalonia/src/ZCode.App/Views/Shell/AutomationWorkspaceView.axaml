@@ -150,7 +150,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Border Classes="resourceCard" Padding="24,24" IsVisible="{Binding !Automation.AutomationCount}">
-          <TextBlock Text="暂无定时任务，点击右上角「新建任务」创建。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          <TextBlock Text="暂无定时任务" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
         </Border>
         <Border Classes="resourceCard" IsVisible="{Binding Automation.IsRunsPanelOpen}">
           <StackPanel Spacing="8">

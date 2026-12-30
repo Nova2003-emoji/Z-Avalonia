@@ -258,7 +258,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Border Padding="24,28" IsVisible="{Binding !FilteredCount}">
-          <TextBlock Text="暂无匹配的 MCP 服务器，点击右上角「新建」添加。" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+          <TextBlock Text="暂无 MCP 服务器" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
         </Border>
       </StackPanel>
     </Border>
