@@ -27,12 +27,8 @@ public sealed class ShellSessionNavigationTests
 
         var notes = Assert.Single(main.Projects.Projects, project => project.Id == "proj-notes");
         var zcode = Assert.Single(main.Projects.Projects, project => project.Id == "proj-zcode");
-        main.StatusText = string.Empty;
         main.Projects.Select(zcode);
         Assert.Equal(zcode.Id, main.Projects.SelectedProject?.Id);
-        // Wait for OnProjectSelected -> LoadProjectAsync(zcode) to settle so it cannot race with
-        // adding the task or overwrite StatusText after SelectedTask triggers OpenTaskAsync.
-        await WaitUntilAsync(() => main.StatusText.StartsWith($"项目：{zcode.Name}", StringComparison.Ordinal));
 
         // A real session in the (non-selected) notes project — exactly what a sidebar task row opens.
         var info = await stack.Sessions.CreateAsync(notes.Id, notes.PrimaryRoot, title: "跨项目会话");
@@ -40,10 +36,22 @@ public sealed class ShellSessionNavigationTests
             info.SessionId, notes.Id, "跨项目会话", "idle", null, DateTimeOffset.UtcNow, false, false));
         main.Tasks.Items.Add(task);
 
+        // Observe the switch completion via PropertyChanged so a coalesced background
+        // ScheduleSidebarRefresh (150ms after CreateAsync) overwriting StatusText cannot race the poll.
+        var sawSwitchedStatus = false;
+        main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.StatusText) &&
+                main.StatusText == "已切换会话：跨项目会话")
+            {
+                Volatile.Write(ref sawSwitchedStatus, true);
+            }
+        };
+
         // The sidebar ListBox selects the row (Tasks.SelectedTask), which must open it exactly once.
         main.StatusText = string.Empty;
         main.Tasks.SelectedTask = task;
-        await WaitUntilAsync(() => main.StatusText == "已切换会话：跨项目会话");
+        await WaitUntilAsync(() => Volatile.Read(ref sawSwitchedStatus) && main.Session.SessionId == info.SessionId);
 
         Assert.Equal(info.SessionId, main.Session.SessionId);
         // The workspace follows the task's project, not the sidebar's selected project.
