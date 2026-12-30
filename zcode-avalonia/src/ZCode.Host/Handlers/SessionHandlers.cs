@@ -1172,10 +1172,14 @@ public sealed class SessionHandlers
 
     private static JsonObject? PickLatestTargetRow(JsonArray rows, bool preferAssistant)
     {
+        // Prefer rows explicitly authorized by the agent's projection (`actions.canFork` for fork,
+        // `actions.canRewindFiles` / `fileChanges` for rewind/fileChanges) so interrupted turns or
+        // intermediate tool-call segments are never selected ahead of an eligible target row.
         string primaryKind = preferAssistant ? "assistantText" : "turnHeader";
         string secondaryKind = preferAssistant ? "turnHeader" : "assistantText";
 
-        JsonObject? secondary = null;
+        JsonObject? fallbackPrimary = null;
+        JsonObject? fallbackSecondary = null;
         for (int i = rows.Count - 1; i >= 0; i--)
         {
             if (rows[i] is not JsonObject r) continue;
@@ -1184,16 +1188,28 @@ public sealed class SessionHandlers
             if (!CasCommandRunner.TryGetInt64(r["rowId"], out var rowId) || string.IsNullOrWhiteSpace(entityId))
                 continue;
 
-            if (string.Equals(kind, primaryKind, StringComparison.Ordinal))
+            if (preferAssistant)
+            {
+                if (r["actions"]?["canFork"] is JsonValue cf && cf.TryGetValue<bool>(out var canFork) && canFork)
+                    return new JsonObject { ["rowId"] = rowId, ["entityId"] = entityId };
+            }
+            else if (string.Equals(kind, "turnHeader", StringComparison.Ordinal)
+                && ((r["actions"]?["canRewindFiles"] is JsonValue cr && cr.TryGetValue<bool>(out var canRewind) && canRewind)
+                    || r["fileChanges"] is not null))
             {
                 return new JsonObject { ["rowId"] = rowId, ["entityId"] = entityId };
             }
-            if (secondary is null && string.Equals(kind, secondaryKind, StringComparison.Ordinal))
+
+            if (fallbackPrimary is null && string.Equals(kind, primaryKind, StringComparison.Ordinal))
             {
-                secondary = new JsonObject { ["rowId"] = rowId, ["entityId"] = entityId };
+                fallbackPrimary = new JsonObject { ["rowId"] = rowId, ["entityId"] = entityId };
+            }
+            else if (fallbackSecondary is null && string.Equals(kind, secondaryKind, StringComparison.Ordinal))
+            {
+                fallbackSecondary = new JsonObject { ["rowId"] = rowId, ["entityId"] = entityId };
             }
         }
-        return secondary;
+        return fallbackPrimary ?? fallbackSecondary;
     }
 
     private static JsonObject? ParseObjectProperty(JsonElement? p, string key)

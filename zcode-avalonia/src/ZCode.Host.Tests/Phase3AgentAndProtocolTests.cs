@@ -1188,4 +1188,79 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         Assert.Equal(2, switchAttempts);
         Assert.Contains("switch-model-config-retry", refreshReasons);
     }
+
+    [Fact]
+    public async Task Session_fork_prefers_latest_row_with_canFork_true_over_non_forkable_trailing_row()
+    {
+        long? forkedRowId = null;
+        var factory = new FakeAgentFactory(ws => new FakeAgentClient
+        {
+            WorkspacePath = ws,
+            OnRequest = (method, _) =>
+            {
+                if (method == "v4/conversation/rowsRange")
+                {
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["atRevision"] = 5,
+                        ["atLogEpoch"] = "epoch-1",
+                        ["rows"] = new JsonArray
+                        {
+                            new JsonObject
+                            {
+                                ["rowId"] = 10,
+                                ["entityId"] = "asst-complete",
+                                ["kind"] = "assistantText",
+                                ["actions"] = new JsonObject { ["canFork"] = true },
+                            },
+                            new JsonObject
+                            {
+                                ["rowId"] = 11,
+                                ["entityId"] = "asst-interrupted",
+                                ["kind"] = "assistantText",
+                                ["actions"] = new JsonObject { ["canFork"] = false },
+                            },
+                        },
+                    });
+                }
+                return Task.FromResult<JsonNode?>(new JsonObject { ["ok"] = true });
+            },
+            OnCommand = env =>
+            {
+                var type = env["type"]!.GetValue<string>();
+                if (type == "createSession")
+                {
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["status"] = "accepted",
+                        ["result"] = new JsonObject { ["sessionId"] = "sess-fork-parent" },
+                    });
+                }
+                if (type == "forkAssistant")
+                {
+                    forkedRowId = env["payload"]!["target"]!["rowId"]!.GetValue<long>();
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["status"] = "accepted",
+                        ["result"] = new JsonObject { ["sessionId"] = "sess-fork-child" },
+                    });
+                }
+                return Task.FromResult<JsonNode?>(new JsonObject { ["status"] = "accepted" });
+            },
+        });
+
+        await using var rt = InProcessHostFactory.CreateRuntime(
+            paths: _paths,
+            launchWorkspace: _tempWorkspace,
+            agentFactory: factory,
+            supervisorOptions: new AgentSupervisorOptions { EnableReaper = false });
+
+        using (await CallRpcAsync(rt, "session.create", new JsonObject { ["workspacePath"] = _tempWorkspace })) { }
+        using (var forkDoc = await CallRpcAsync(rt, "session.fork", new JsonObject { ["sessionId"] = "sess-fork-parent" }))
+        {
+            Assert.False(forkDoc.RootElement.TryGetProperty("error", out _));
+            Assert.Equal("sess-fork-child", forkDoc.RootElement.GetProperty("result").GetProperty("sessionId").GetString());
+        }
+        Assert.Equal(10, forkedRowId);
+    }
 }
