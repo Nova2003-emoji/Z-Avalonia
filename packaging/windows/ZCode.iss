@@ -2,7 +2,7 @@
 ; Supports both Full (with bundled SEA agent) and Slim (pure .NET app only) via /DVariant=full|slim.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.5"
+  #define AppVersion "0.1.6"
 #endif
 
 #ifndef Variant

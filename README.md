@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="#windows-安装">Windows 安装</a> ·
+  <a href="#linux-安装">Linux 安装</a> ·
   <a href="#体验演示">体验演示</a> ·
   <a href="#连接-agent">连接 Agent</a> ·
   <a href="#性能基线">性能基线</a> ·
@@ -39,6 +40,19 @@ ZCode Avalonia 是面向 [ZCode](https://github.com/zai-org/ZCode) 的第三方�
 便携版在程序目录存在 `portable.flag`（或启动参数 `--portable` / 环境变量 `ZCODE_PORTABLE=1`）时自动将数据库、配置、插件与单实例锁全部保存在当前目录的 `data/` 下，不读写 `%USERPROFILE%\.zcode` 与 `%APPDATA%`；删除 `portable.flag` 即可恢复使用默认用户目录。
 
 也可以[从源码运行](#体验演示)或[自行打包](#生成-windows-安装包与便携版)。Full 版仍需配置可用的模型服务才能进行真实对话。
+
+## Linux 安装
+
+直接从 [GitHub Releases](https://github.com/Nova2003-emoji/Z-Avalonia/releases/latest) 下载 `ZCode-Avalonia-<version>-linux-x64-slim.tar.gz` 与 `SHA256SUMS.txt`（NativeAOT 单体产物，无需预装 .NET 运行时）：
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS.txt
+tar -xzf ZCode-Avalonia-*-linux-x64-slim.tar.gz
+cd ZCode-Avalonia-*-linux-x64-slim
+./ZCode.App
+```
+
+Linux Slim 压缩包不包含内置 Agent，会优先复用本机已安装的 ZCode 或通过 `ZCODE_AGENT_ENTRY` 指定的入口；在可执行文件同目录创建 `portable.flag`（或传入 `--portable` / 设置 `ZCODE_PORTABLE=1`）即可启用便携模式，将所有数据隔离保存在 `./data/` 下。
 
 > [!IMPORTANT]
 > 客户端默认会读写用户目录下的 `.zcode`，包括项目索引、设置和模型配置。如果你也在使用官方客户端，首次试用前建议备份该目录。只想看看界面，可以先使用下面的演示模式。
@@ -171,6 +185,20 @@ dotnet publish src/ZCode.App -c Release -r linux-x64 -p:PublishAot=true -p:Strip
 ```
 
 [打包脚本](scripts/package-windows.ps1) 会按 [agent-lock.json](packaging/windows/agent-lock.json) 下载并校验 Full 版所需的 Agent。安装包、便携版压缩包与 `SHA256SUMS.txt` 位于 `dist/installers/`。只打包 Slim 版可将参数改为 `-Variants slim`。
+
+### 生成 Linux x64 发布包
+
+在**仓库根目录**（Linux x64 环境，NativeAOT 需安装 `clang` 与 `zlib1g-dev`）执行：
+
+```bash
+# 生成 NativeAOT Slim .tar.gz 与 SHA256SUMS-linux.txt（默认输出至 dist/installers/）
+./scripts/package-linux.sh
+
+# 可选：指定版本号、便携标记或 self-contained 模式
+./scripts/package-linux.sh --version 0.1.6 --publish-mode aot --portable
+```
+
+详见 [Linux 打包脚本](scripts/package-linux.sh)。
 
 ## 源码导航
 

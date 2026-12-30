@@ -25,7 +25,7 @@
 ```jsonc
 → host.hello {
     "protocol": "zcode.domain/1",
-    "client": { "name": "ZCode.Avalonia", "version": "0.1.5" },
+    "client": { "name": "ZCode.Avalonia", "version": "0.1.6" },
     "capabilities": ["session.frames.v3", "interaction.resolve.v1"]
   }
 ← { "protocol": "zcode.domain/1", "hostd": "4.0.0-dotnet", "pid": 1234,
