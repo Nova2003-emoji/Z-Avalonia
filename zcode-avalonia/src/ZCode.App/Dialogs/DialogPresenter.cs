@@ -17,6 +17,7 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
     private readonly Func<Window?> _ownerProvider;
     private readonly IRpcLogger _log;
     private Window? _pending;
+    private TaskCompletionSource? _pendingInlineWait;
 
     public DialogPresenter(Func<Window?> ownerProvider, IRpcLogger? logger = null)
     {
@@ -54,6 +55,24 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
         }
 
 #endif
+        var owner = _ownerProvider();
+        var inlineVisible = owner is { IsVisible: true } &&
+            owner.DataContext is ZCode.ViewModels.Shell.MainViewModel mainVm &&
+            mainVm.IsChatVisible &&
+            (string.IsNullOrEmpty(viewModel.Request.SessionId) ||
+             string.Equals(viewModel.Request.SessionId, mainVm.Session.SessionId, StringComparison.Ordinal));
+        if (inlineVisible)
+        {
+            // The active chat transcript already renders the non-blocking inline approval card
+            // with full command preview; avoid popping a second overlapping OS window on top.
+            var wait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingInlineWait = wait;
+            using var reg = ct.Register(() => wait.TrySetResult());
+            await wait.Task.ConfigureAwait(true);
+            if (ReferenceEquals(_pendingInlineWait, wait)) _pendingInlineWait = null;
+            return viewModel.Decision;
+        }
+
         var window = new PermissionWindow(viewModel);
         await ShowAsync(window, ct, modal: false).ConfigureAwait(true);
         return viewModel.Decision;
@@ -130,6 +149,9 @@ public sealed class DialogPresenter : IInteractionPresenter, IClosableInteractio
     /// </summary>
     public void ClosePending()
     {
+        var wait = Interlocked.Exchange(ref _pendingInlineWait, null);
+        wait?.TrySetResult();
+
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             var window = _pending;

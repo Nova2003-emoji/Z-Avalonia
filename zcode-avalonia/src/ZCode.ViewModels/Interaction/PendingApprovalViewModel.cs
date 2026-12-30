@@ -18,16 +18,20 @@ public sealed partial class PendingApprovalViewModel : ObservableObject
         ToolLabel = string.IsNullOrWhiteSpace(request.ToolName)
             ? (IsAskUser ? "提问" : "权限请求")
             : request.ToolName;
-        Question = request.Question ??
-                   (IsAskUser ? "Agent 需要你的补充信息。" : "工具请求执行，是否允许？");
+
+        var extracted = PermissionDisplayFormatter.ExtractDetail(request);
+        DetailText = extracted.CommandOrArgs ?? string.Empty;
+        Question = !string.IsNullOrWhiteSpace(request.Question)
+            ? request.Question!
+            : !string.IsNullOrWhiteSpace(extracted.Summary)
+                ? extracted.Summary!
+                : IsAskUser
+                    ? "Agent 需要你的补充信息。"
+                    : HasDetail
+                        ? "即将执行以下操作，是否允许？"
+                        : "工具请求执行，是否允许？";
         Title = IsAskUser ? "需要你的输入" : "等待确认";
-        RiskLabel = request.RiskLevel switch
-        {
-            "high" => "高风险",
-            "medium" => "中等风险",
-            "low" => "低风险",
-            _ => string.Empty,
-        };
+        RiskLabel = PermissionDisplayFormatter.LocalizeRiskLevel(request.RiskLevel);
         IsHighRisk = string.Equals(request.RiskLevel, "high", StringComparison.OrdinalIgnoreCase);
         HasOptions = options.Count > 0;
     }
@@ -41,6 +45,10 @@ public sealed partial class PendingApprovalViewModel : ObservableObject
     public string ToolLabel { get; }
 
     public string Question { get; }
+
+    public string DetailText { get; }
+
+    public bool HasDetail => DetailText.Length > 0;
 
     public string RiskLabel { get; }
 
@@ -60,21 +68,13 @@ public sealed partial class PendingApprovalViewModel : ObservableObject
         var options = request.Options
             .Take(4)
             .Select(option => new PendingApprovalOption(
-                LabelFor(option),
+                PermissionDisplayFormatter.LocalizeOptionLabel(option),
                 option.OptionId,
                 IsPrimary: option.Kind is "allow_once" or "allow_always",
                 IsDanger: option.Kind == "deny"))
             .ToArray();
         return new PendingApprovalViewModel(request, options);
     }
-
-    private static string LabelFor(PermissionOption option) => option.Kind switch
-    {
-        "allow_once" => "允许一次",
-        "allow_always" => "始终允许",
-        "deny" => "拒绝",
-        _ => string.IsNullOrWhiteSpace(option.Label) ? option.OptionId : option.Label,
-    };
 }
 
 /// <summary>One button on the inline approval card.</summary>

@@ -572,8 +572,17 @@ public sealed class DesktopWebRemoteBridge : ILocalWebRemoteBridge, IDisposable
         await tcs.Task;
     }
 
-    private static WebRemotePendingPermissionDto ToPendingPermissionDto(PermissionRequest request) =>
-        new()
+    private static WebRemotePendingPermissionDto ToPendingPermissionDto(PermissionRequest request)
+    {
+        var extracted = PermissionDisplayFormatter.ExtractDetail(request);
+        var question = !string.IsNullOrWhiteSpace(request.Question)
+            ? request.Question
+            : !string.IsNullOrWhiteSpace(extracted.Summary)
+                ? extracted.Summary
+                : !string.IsNullOrWhiteSpace(extracted.CommandOrArgs)
+                    ? "即将执行以下操作，是否允许？"
+                    : "工具请求执行，是否允许？";
+        return new()
         {
             RequestId = request.Id,
             SessionId = request.SessionId,
@@ -584,19 +593,21 @@ public sealed class DesktopWebRemoteBridge : ILocalWebRemoteBridge, IDisposable
                 _ => "permission",
             },
             ToolName = request.ToolName,
-            RiskLevel = request.RiskLevel,
-            Question = request.Question,
+            RiskLevel = PermissionDisplayFormatter.LocalizeRiskLevel(request.RiskLevel),
+            Question = question,
+            Detail = extracted.CommandOrArgs,
             Options = request.Options
                 .Select(o => new WebRemotePermissionOptionDto
                 {
                     OptionId = o.OptionId,
-                    Label = string.IsNullOrWhiteSpace(o.Label) ? o.OptionId : o.Label,
+                    Label = PermissionDisplayFormatter.LocalizeOptionLabel(o),
                     Kind = o.Kind,
-                    Description = o.Description,
+                    Description = PermissionDisplayFormatter.LocalizeOptionDescription(o.Description),
                 })
                 .ToArray(),
             ExpiresAt = request.ExpiresAt,
         };
+    }
 
     private static WebRemoteMessageDto ToMessageDto(TranscriptMessage message) =>
         new()

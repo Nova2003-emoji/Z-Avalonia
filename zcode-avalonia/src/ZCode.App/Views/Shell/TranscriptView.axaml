@@ -185,6 +185,18 @@
         </Grid>
         <TextBlock Text="{Binding PendingApproval.Question}" FontSize="{DynamicResource FontSizeSm}"
                    Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+        <Border IsVisible="{Binding PendingApproval.HasDetail}"
+                Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="6" Padding="10,8">
+          <ScrollViewer MaxHeight="140" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock Text="{Binding PendingApproval.DetailText}"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 FontSize="{DynamicResource FontSizeSm}"
+                                 Foreground="{DynamicResource TextPrimary}"
+                                 TextWrapping="Wrap"/>
+          </ScrollViewer>
+        </Border>
         <ItemsControl ItemsSource="{Binding PendingApproval.Options}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>

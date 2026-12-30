@@ -13,8 +13,24 @@ public sealed partial class PermissionDialogViewModel : ObservableObject
     public PermissionDialogViewModel(PermissionRequest request)
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
-        Options = request.Options;
+        Options = request.Options
+            .Select(o => new PermissionOption(
+                o.OptionId,
+                PermissionDisplayFormatter.LocalizeOptionLabel(o),
+                o.Kind,
+                PermissionDisplayFormatter.LocalizeOptionDescription(o.Description)))
+            .ToArray();
         SelectedOption = Options.FirstOrDefault(o => o.Kind == "allow_once") ?? Options.FirstOrDefault();
+
+        var extracted = PermissionDisplayFormatter.ExtractDetail(request);
+        DetailText = extracted.CommandOrArgs ?? string.Empty;
+        Question = !string.IsNullOrWhiteSpace(request.Question)
+            ? request.Question!
+            : !string.IsNullOrWhiteSpace(extracted.Summary)
+                ? extracted.Summary!
+                : HasDetail
+                    ? "即将执行以下操作，是否允许？"
+                    : "工具请求执行，是否允许？";
     }
 
     public PermissionRequest Request { get; }
@@ -28,18 +44,15 @@ public sealed partial class PermissionDialogViewModel : ObservableObject
         _ => "权限确认",
     };
 
-    public string ToolLabel => string.IsNullOrEmpty(Request.ToolName) ? "(unknown tool)" : Request.ToolName;
+    public string ToolLabel => string.IsNullOrEmpty(Request.ToolName) ? "工具" : Request.ToolName;
 
-    public string RiskLabel => Request.RiskLevel switch
-    {
-        "high" => "高风险",
-        "medium" => "中等风险",
-        "low" => "低风险",
-        null or "" => "",
-        var other => other,
-    };
+    public string RiskLabel => PermissionDisplayFormatter.LocalizeRiskLevel(Request.RiskLevel);
 
-    public string Question => Request.Question ?? "工具请求执行，是否允许？";
+    public string Question { get; }
+
+    public string DetailText { get; }
+
+    public bool HasDetail => DetailText.Length > 0;
 
     public string RequestId => Request.Id;
 

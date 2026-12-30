@@ -130,6 +130,7 @@ public sealed record WebRemotePendingPermissionDto
     public string? ToolName { get; init; }
     public string? RiskLevel { get; init; }
     public string? Question { get; init; }
+    public string? Detail { get; init; }
     public WebRemotePermissionOptionDto[] Options { get; init; } = [];
     public DateTimeOffset? ExpiresAt { get; init; }
 }

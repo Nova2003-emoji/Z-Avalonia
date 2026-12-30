@@ -6,6 +6,7 @@ using ZCode.Services.ClientPlugins;
 using ZCode.Services.Mock;
 using ZCode.Tests.Support;
 using ZCode.ViewModels.Git;
+using ZCode.ViewModels.Interaction;
 using ZCode.ViewModels.Session;
 using ZCode.ViewModels.Settings;
 using ZCode.ViewModels.Shell;
@@ -496,5 +497,33 @@ public sealed class UxPolishRegressionTests : IDisposable
         {
             Assert.Contains("DataType=", match.Groups[1].Value, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void PermissionDisplayFormatter_extracts_command_and_localizes_english_options()
+    {
+        var req = new PermissionRequest(
+            "int_bash", "req_bash", PermissionKind.Permission, "s1", "Bash", "high", null,
+            [
+                new PermissionOption("allow_once", "Allow once", "allow_once"),
+                new PermissionOption("allow_project", "Always allow in this project", "allow_always",
+                    "Do not ask again for matching requests in this project"),
+                new PermissionOption("deny", "Deny", "deny"),
+            ],
+            null,
+            RawPayloadJson: """{"toolName":"Bash","input":{"command":"git status -sb","description":"检查当前仓库改动"}}""");
+
+        var inline = PendingApprovalViewModel.From(req);
+        Assert.True(inline.HasDetail);
+        Assert.Equal("git status -sb", inline.DetailText);
+        Assert.Equal("检查当前仓库改动", inline.Question);
+        Assert.Equal("高风险", inline.RiskLabel);
+        Assert.Equal(["允许一次", "此项目始终允许", "拒绝"], inline.Options.Select(o => o.Label));
+
+        var dialog = new PermissionDialogViewModel(req);
+        Assert.True(dialog.HasDetail);
+        Assert.Equal("git status -sb", dialog.DetailText);
+        Assert.Equal("此项目中同类请求不再询问", dialog.Options[1].Description);
+        Assert.Equal(["允许一次", "此项目始终允许", "拒绝"], dialog.Options.Select(o => o.Label));
     }
 }

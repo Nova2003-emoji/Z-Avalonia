@@ -105,6 +105,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 .perm-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .perm-q { font-size: 13.5px; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+.perm-detail {
+  margin: 0; padding: 8px 10px; border-radius: 6px;
+  background: var(--elevated); border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; color: var(--text); white-space: pre-wrap; word-break: break-all;
+  max-height: 160px; overflow-y: auto;
+}
 .perm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .messages {
   flex: 1; overflow-y: auto; padding: 14px;
@@ -285,6 +292,31 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
     }
   }
 
+  function localizeRisk(level) {
+    if (!level) return '';
+    const v = String(level).toLowerCase();
+    if (v === 'high' || v === 'critical') return '高风险';
+    if (v === 'medium' || v === 'moderate') return '中等风险';
+    if (v === 'low') return '低风险';
+    return String(level);
+  }
+
+  function localizePermLabel(opt) {
+    const raw = (opt.label || '').trim();
+    const low = raw.toLowerCase();
+    if (low === 'allow once') return '允许一次';
+    if (low === 'always allow in this project') return '此项目始终允许';
+    if (low === 'always allow') return '始终允许';
+    if (low === 'allow for session' || low === 'allow in this session') return '本会话允许';
+    if (low === 'deny' || low === 'reject') return '拒绝';
+    if (raw) return raw;
+    if (opt.kind === 'allow_once') return '允许一次';
+    if (opt.kind === 'allow_always') return '始终允许';
+    if (opt.kind === 'allow_session') return '本会话允许';
+    if (opt.kind === 'deny') return '拒绝';
+    return opt.optionId || '';
+  }
+
   function renderPermissions() {
     permContainer.textContent = '';
     for (const p of pendingPermissions) {
@@ -293,13 +325,21 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
       const head = document.createElement('div');
       head.className = 'perm-head';
-      head.textContent = '待审批权限：' + (p.toolName || p.kind || '工具') + (p.riskLevel ? ' (' + p.riskLevel + ')' : '');
+      const riskText = localizeRisk(p.riskLevel);
+      head.textContent = '待确认：' + (p.toolName || p.kind || '工具') + (riskText ? ' · ' + riskText : '');
       card.appendChild(head);
 
       const q = document.createElement('div');
       q.className = 'perm-q';
-      q.textContent = p.question || '工具请求执行，是否允许？';
+      q.textContent = p.question || (p.detail ? '即将执行以下操作，是否允许？' : '工具请求执行，是否允许？');
       card.appendChild(q);
+
+      if (p.detail) {
+        const pre = document.createElement('pre');
+        pre.className = 'perm-detail';
+        pre.textContent = p.detail;
+        card.appendChild(pre);
+      }
 
       const actions = document.createElement('div');
       actions.className = 'perm-actions';
@@ -312,7 +352,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = opt.kind === 'deny' ? 'danger sm' : (opt.kind === 'allow_once' ? 'primary sm' : 'sm');
-        btn.textContent = opt.label || opt.optionId;
+        btn.textContent = localizePermLabel(opt);
         btn.addEventListener('click', () => respondPermission(p.requestId, opt.optionId || opt.kind));
         actions.appendChild(btn);
       }
