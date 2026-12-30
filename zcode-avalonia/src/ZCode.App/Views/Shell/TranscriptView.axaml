@@ -135,13 +135,36 @@
       </StackPanel>
     </Grid>
 
-    <!-- Inline, non-blocking approval card (the independent window is still presented). -->
-    <Border Grid.Row="2" IsVisible="{Binding HasPendingApproval}"
-            MaxWidth="780" HorizontalAlignment="Stretch"
-            Margin="16,0,16,8"
-            Background="{DynamicResource BgElevated}"
-            BorderBrush="{DynamicResource AccentPrimary}" BorderThickness="1"
-            CornerRadius="10" Padding="12,10">
+    <!-- Live turn activity feedback + inline non-blocking approval card -->
+    <StackPanel Grid.Row="2" Spacing="8" Margin="16,0,16,8"
+                MaxWidth="780" HorizontalAlignment="Stretch">
+      <Border Classes="liveActivityBar"
+              IsVisible="{Binding Session.ShowLiveActivityIndicator}"
+              AutomationProperties.AutomationId="LiveActivityBanner">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+          <Border Grid.Column="0" Classes="pulseDot" Width="8" Height="8" CornerRadius="4"
+                  Background="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="1" Text="{Binding Session.LiveActivityText}"
+                     FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
+                     Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Text="{Binding Session.LiveActivityDetail}"
+                     IsVisible="{Binding Session.HasLiveActivityDetail}"
+                     FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" MaxLines="1"/>
+          <TextBlock Grid.Column="3" Text="{Binding Session.LiveActivityElapsed}"
+                     IsVisible="{Binding Session.HasLiveActivityElapsed}"
+                     FontFamily="{DynamicResource MonoFontFamily}"
+                     FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+        </Grid>
+      </Border>
+
+      <!-- Inline, non-blocking approval card (the independent window is still presented). -->
+      <Border IsVisible="{Binding HasPendingApproval}"
+              Background="{DynamicResource BgElevated}"
+              BorderBrush="{DynamicResource AccentPrimary}" BorderThickness="1"
+              CornerRadius="10" Padding="12,10">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <Border Grid.Column="0" Background="{DynamicResource StatusWarningBg}"
@@ -188,6 +211,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
-    </Border>
+      </Border>
+    </StackPanel>
   </Grid>
 </UserControl>

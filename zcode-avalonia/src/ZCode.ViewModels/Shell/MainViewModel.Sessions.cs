@@ -551,6 +551,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         SetSessionSending(sessionId, true);
+        Session.BeginSendingFeedback(sessionId);
         _pendingAutoDispatchSessions.Remove(sessionId);
         try
         {
@@ -580,6 +581,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 Composer.PauseQueue(sessionId, "已暂停（发送失败）");
             }
+            else if (string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal) &&
+                     string.IsNullOrEmpty(Composer.Text) && !string.IsNullOrEmpty(text))
+            {
+                Composer.Text = text;
+            }
             LastError = ex.Message;
             StatusText = ex.DomainCode switch
             {
@@ -595,11 +601,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 Composer.PauseQueue(sessionId, "已暂停（发送失败）");
             }
+            else if (string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal) &&
+                     string.IsNullOrEmpty(Composer.Text) && !string.IsNullOrEmpty(text))
+            {
+                Composer.Text = text;
+            }
             LastError = ex.Message;
             StatusText = "发送失败：" + ex.Message;
         }
         finally
         {
+            Session.EndSendingFeedback(sessionId);
             SetSessionSending(sessionId, false);
         }
 

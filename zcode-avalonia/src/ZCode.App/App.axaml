@@ -27,12 +27,13 @@
   -->
   <Application.DataTemplates>
     <DataTemplate DataType="session:TranscriptCardViewModel" x:DataType="session:TranscriptCardViewModel">
-      <Grid>
+      <Grid Classes="transcriptCard" Classes.liveEnter="{Binding IsLiveInserted}">
         <!-- ── User bubble: asymmetric right-aligned neutral pill ───────────────────── -->
         <StackPanel Classes="userRow" Background="Transparent"
                     IsVisible="{Binding IsUser}"
                     HorizontalAlignment="Right"
                     MaxWidth="576"
+                    Margin="0,4,0,4"
                     Spacing="4">
           <Border Classes="msgCard"
                   HorizontalAlignment="Right"
@@ -68,18 +69,18 @@
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding Meta}"
                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                       FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                       FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"/>
           </Grid>
         </StackPanel>
 
         <!-- ── Assistant answer: borderless prose directly on BgCanvas ──────────────── -->
         <StackPanel Classes="assistantRow" Background="Transparent"
-                    IsVisible="{Binding IsAssistant}" Spacing="8" Margin="2,4,2,6">
+                    IsVisible="{Binding IsAssistant}" Spacing="8" Margin="2,6,2,6">
           <controls:MarkdownHost Markdown="{Binding Markdown}" IsVisible="{Binding HasText}"/>
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsStreaming}">
-            <Border Width="6" Height="6" CornerRadius="3"
+            <Border Classes="pulseDot" Width="7" Height="7" CornerRadius="4"
                     Background="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
-            <TextBlock Text="生成中…" FontSize="11"
+            <TextBlock Text="正在生成…" FontSize="{DynamicResource FontSizeXs}"
                        Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
           </StackPanel>
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding ShowFooter}"
@@ -87,7 +88,7 @@
             <TextBlock Grid.Column="0" Text="{Binding RateSummary}"
                        ToolTip.Tip="{Binding RateSummary}"
                        FontFamily="{DynamicResource MonoFontFamily}"
-                       FontSize="11"
+                       FontSize="{DynamicResource FontSizeXs}"
                        Foreground="{DynamicResource TextMuted}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"/>
             <StackPanel Grid.Column="1" Classes="cardActions" Orientation="Horizontal" Spacing="2">
@@ -108,21 +109,28 @@
         </StackPanel>
 
         <!-- ── Thinking capsule: de-boxed whisper-quiet 1-line ghost row ───────────── -->
-        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}"
+        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}" Classes.running="{Binding IsStreaming}"
                 IsVisible="{Binding IsThinking}">
           <StackPanel Spacing="6">
             <Button Classes="cardHeader" Command="{Binding ToggleExpandedCommand}"
                     ToolTip.Tip="展开 / 收起推理过程">
               <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="7">
-                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSparkles}"
-                                     Width="13" Height="13"
-                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <Grid Grid.Column="0" Width="13" Height="13" VerticalAlignment="Center">
+                  <Border Classes="pulseDot" Width="7" Height="7" CornerRadius="4"
+                          Background="{DynamicResource AccentPrimary}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          IsVisible="{Binding IsStreaming}"/>
+                  <controls:LucideIcon Data="{StaticResource IconSparkles}"
+                                       Width="13" Height="13"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                       IsVisible="{Binding !IsStreaming}"/>
+                </Grid>
                 <TextBlock Grid.Column="1" Text="{Binding Title}"
                            FontSize="{DynamicResource FontSizeSm}"
                            Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="2" Text="{Binding Meta, StringFormat='· {0}'}"
                            IsVisible="{Binding HasMeta}"
-                           FontSize="11"
+                           FontSize="{DynamicResource FontSizeXs}"
                            Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                 <controls:LucideIcon Grid.Column="4" Data="{StaticResource IconChevronDown}"
                                      Width="13" Height="13"
@@ -145,14 +153,21 @@
         </Border>
 
         <!-- ── Single tool call: de-boxed 1-line summary row, expands in place ──────── -->
-        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}"
+        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}" Classes.running="{Binding IsStreaming}"
                 IsVisible="{Binding IsTool}">
           <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
             <Button Grid.Row="0" Classes="cardHeader" Command="{Binding ToggleExpandedCommand}">
               <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="7">
-                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconWrench}"
-                                     Width="13" Height="13"
-                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <Grid Grid.Column="0" Width="13" Height="13" VerticalAlignment="Center">
+                  <Border Classes="pulseDot" Width="7" Height="7" CornerRadius="4"
+                          Background="{DynamicResource AccentPrimary}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          IsVisible="{Binding IsStreaming}"/>
+                  <controls:LucideIcon Data="{StaticResource IconWrench}"
+                                       Width="13" Height="13"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                       IsVisible="{Binding !IsStreaming}"/>
+                </Grid>
                 <TextBlock Grid.Column="1" Text="{Binding ToolName}"
                            FontFamily="{DynamicResource MonoFontFamily}"
                            FontSize="{DynamicResource FontSizeSm}"
@@ -163,7 +178,7 @@
                            TextTrimming="CharacterEllipsis" MaxLines="1"/>
                 <TextBlock Grid.Column="3" Text="{Binding Meta}" IsVisible="{Binding HasMeta}"
                            FontFamily="{DynamicResource MonoFontFamily}"
-                           FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
                            VerticalAlignment="Center"/>
                 <controls:LucideIcon Grid.Column="4" Data="{StaticResource IconChevronDown}"
                                      Width="13" Height="13"
@@ -229,20 +244,28 @@
           </Grid>
         </Border>
 
-        <!-- ── Consecutive read-only tools: de-boxed 1-line cluster ─────────────────── -->
-        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}"
+        <!-- ── Consecutive thinking & tool trace group: calm 1-line collapsible cluster ─ -->
+        <Border Classes="traceRow" Classes.expanded="{Binding IsExpanded}" Classes.running="{Binding IsStreaming}"
                 IsVisible="{Binding IsToolGroup}">
           <StackPanel Spacing="6">
             <Button Classes="cardHeader" Command="{Binding ToggleExpandedCommand}">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
-                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}"
-                                     Width="13" Height="13"
-                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <Grid Grid.Column="0" Width="13" Height="13" VerticalAlignment="Center">
+                  <Border Classes="pulseDot" Width="7" Height="7" CornerRadius="4"
+                          Background="{DynamicResource AccentPrimary}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          IsVisible="{Binding IsStreaming}"/>
+                  <controls:LucideIcon Data="{StaticResource IconListChecks}"
+                                       Width="13" Height="13"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                                       IsVisible="{Binding !IsStreaming}"/>
+                </Grid>
                 <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="{DynamicResource FontSizeSm}"
                            Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" MaxLines="1"/>
                 <TextBlock Grid.Column="2" Text="{Binding Meta}"
-                           FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
                            VerticalAlignment="Center"/>
                 <controls:LucideIcon Grid.Column="3" Data="{StaticResource IconChevronDown}"
                                      Width="13" Height="13"
@@ -255,23 +278,45 @@
               </Grid>
             </Button>
             <Border IsVisible="{Binding IsExpanded}" BorderBrush="{DynamicResource BorderSubtle}"
-                    BorderThickness="0,1,0,0" Padding="0,5,0,0">
-              <ItemsControl ItemsSource="{Binding GroupRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="session:TranscriptToolRow">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,1.5">
-                      <TextBlock Grid.Column="0" Text="{Binding Name}"
-                                 FontFamily="{DynamicResource MonoFontFamily}"
-                                 FontSize="11"
-                                 Foreground="{DynamicResource TextSecondary}"/>
-                      <TextBlock Grid.Column="1" Text="{Binding Detail}"
-                                 FontSize="11"
-                                 Foreground="{DynamicResource TextMuted}"
-                                 TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+                    BorderThickness="0,1,0,0" Padding="0,6,0,0">
+              <StackPanel Spacing="6">
+                <ItemsControl ItemsSource="{Binding GroupRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="session:TranscriptToolRow">
+                      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="7" Margin="0,2">
+                        <Grid Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center">
+                          <Border Classes="pulseDot" Width="6" Height="6" CornerRadius="3"
+                                  Background="{DynamicResource AccentPrimary}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  IsVisible="{Binding IsStreaming}"/>
+                          <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="11" Height="11"
+                                               Foreground="{DynamicResource TextMuted}"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding ShowThinkingIcon}"/>
+                          <controls:LucideIcon Data="{StaticResource IconWrench}" Width="11" Height="11"
+                                               Foreground="{DynamicResource TextMuted}"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding ShowToolIcon}"/>
+                        </Grid>
+                        <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="{DynamicResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextSecondary}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Detail}"
+                                   FontSize="{DynamicResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMuted}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Classes="cardAction" Content="在右侧抽屉查看"
+                        HorizontalAlignment="Left"
+                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenCardDetailCommand}"
+                        CommandParameter="{Binding}"/>
+              </StackPanel>
             </Border>
           </StackPanel>
         </Border>

@@ -74,6 +74,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ITimer? _flushTimer;
     private volatile bool _flushTimerDisposed;
+    private readonly Lock _activityTimerGate = new();
+    private ITimer? _activityTimer;
+    private long _activityStartedTicks;
     private int _flushScheduled;
     private int _disposed;
     private bool _turnActive;
@@ -112,6 +115,46 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool IsStreaming { get; set; }
+
+    /// <summary>True while an outgoing send RPC (or pre-send reasoning sync) is in flight.</summary>
+    [ObservableProperty]
+    public partial bool IsSendingRequest { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowLiveActivityIndicator { get; set; }
+
+    [ObservableProperty]
+    public partial string LiveActivityText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string LiveActivityDetail { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string LiveActivityElapsed { get; set; } = string.Empty;
+
+    public bool HasLiveActivityDetail => !string.IsNullOrWhiteSpace(LiveActivityDetail);
+
+    public bool HasLiveActivityElapsed => !string.IsNullOrWhiteSpace(LiveActivityElapsed);
+
+    partial void OnIsStreamingChanged(bool value)
+    {
+        if (value) EnsureActivityTimerStarted();
+        else if (!IsSendingRequest) StopActivityTimer();
+        RefreshLiveActivity();
+    }
+
+    partial void OnIsSendingRequestChanged(bool value)
+    {
+        if (value) EnsureActivityTimerStarted();
+        else if (!IsStreaming) StopActivityTimer();
+        RefreshLiveActivity();
+    }
+
+    partial void OnLiveActivityDetailChanged(string value) =>
+        OnPropertyChanged(nameof(HasLiveActivityDetail));
+
+    partial void OnLiveActivityElapsedChanged(string value) =>
+        OnPropertyChanged(nameof(HasLiveActivityElapsed));
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
@@ -284,6 +327,21 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasSession));
         OnPropertyChanged(nameof(DisplayTitle));
+        RefreshLiveActivity();
+    }
+
+    /// <summary>Show immediate sending feedback before any pre-send async work (e.g. reasoning sync).</summary>
+    public void BeginSendingFeedback(string sessionId)
+    {
+        if (!string.Equals(SessionId, sessionId, StringComparison.Ordinal)) return;
+        IsSendingRequest = true;
+    }
+
+    /// <summary>Clear sending feedback if a pre-send step failed before <see cref="SendAsync"/> ran.</summary>
+    public void EndSendingFeedback(string sessionId)
+    {
+        if (!string.Equals(SessionId, sessionId, StringComparison.Ordinal)) return;
+        IsSendingRequest = false;
     }
 
     public event Action<TranscriptUpdate>? TranscriptUpdated;
@@ -315,7 +373,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         WorkspacePath = info.WorkspacePath;
         Model = info.Model;
         Mode = info.Mode;
+        IsSendingRequest = false;
         IsStreaming = false;
+        StopActivityTimer();
         _turnActive = false;
         _turnEnded = false;
         _activeTurnId = null;
@@ -396,33 +456,99 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             throw new ArgumentException("text or an attachment is required", nameof(text));
         }
 
-        var receipt = await _sessions.SendAsync(sessionId, text, attachments, ct);
-        if (receipt.Accepted)
+        var note = AttachmentNote(attachments);
+        var display = string.IsNullOrWhiteSpace(text) ? note.Trim() : text + note;
+        var optimisticPartId = $"pending-user-{Guid.NewGuid():N}";
+        var pendingEntry = new PendingUserRow(optimisticPartId, null, text);
+
+        // Append the user bubble and show live sending feedback immediately on the same frame
+        // so pressing Enter never feels unresponsive while the RPC round-trips.
+        if (note.Length > 0) _attachmentNotes[optimisticPartId] = note;
+        _document.AppendUser(optimisticPartId, display);
+        _pendingUserRows.Add(pendingEntry);
+        IsSendingRequest = true;
+        RaiseWindowChanged(
+            newDocument: false,
+            forceAppend: TranscriptDocument.FormatMessage(TranscriptRole.User, display),
+            animateNewCards: true);
+
+        SessionSendReceipt receipt;
+        try
         {
-            // Prefer the agent's user-row id so the optimistic row dedupes against the transcript
-            // page; fall back to the turn id until the row lands.
-            var partId = string.IsNullOrEmpty(receipt.UserPartId) ? receipt.TurnId : receipt.UserPartId;
-            if (!string.IsNullOrEmpty(partId))
-            {
-                var note = AttachmentNote(attachments);
-                var display = string.IsNullOrWhiteSpace(text) ? note.Trim() : text + note;
-                if (note.Length > 0) _attachmentNotes[partId] = note;
-                _document.AppendUser(partId, display);
-                // Remember the optimistic identity so the server's user row can adopt it instead
-                // of appending a second copy when the ids differ (turn id vs row entity id).
-                _pendingUserRows.Add(new PendingUserRow(partId, receipt.TurnId, text));
-            }
-            _turnActive = true;
-            _turnEnded = false;
-            _activeTurnId = string.IsNullOrEmpty(receipt.TurnId) ? null : receipt.TurnId;
-            _currentTurnHadError = false;
-            _currentTurnWasCancelled = false;
-            _lastFlushTicks = 0;
-            IsStreaming = true;
-            RaiseWindowChanged(newDocument: false, forceAppend: TranscriptDocument.FormatMessage(TranscriptRole.User, text + AttachmentNote(attachments)));
+            receipt = await _sessions.SendAsync(sessionId, text, attachments, ct);
+        }
+        catch
+        {
+            RollbackOptimisticSend(sessionId, optimisticPartId, pendingEntry);
+            throw;
         }
 
+        if (!string.Equals(SessionId, sessionId, StringComparison.Ordinal))
+        {
+            return receipt;
+        }
+
+        if (!receipt.Accepted)
+        {
+            RollbackOptimisticSend(sessionId, optimisticPartId, pendingEntry);
+            return receipt;
+        }
+
+        // Prefer the agent's user-row id so the optimistic row dedupes against the transcript
+        // page; fall back to the turn id until the row lands.
+        var serverPartId = string.IsNullOrEmpty(receipt.UserPartId) ? receipt.TurnId : receipt.UserPartId;
+        if (!string.IsNullOrEmpty(serverPartId) &&
+            !string.Equals(serverPartId, optimisticPartId, StringComparison.Ordinal))
+        {
+            if (note.Length > 0)
+            {
+                _attachmentNotes.Remove(optimisticPartId);
+                _attachmentNotes[serverPartId] = note;
+            }
+            _document.RekeyPart(optimisticPartId, serverPartId);
+            var idx = _pendingUserRows.IndexOf(pendingEntry);
+            if (idx >= 0)
+            {
+                _pendingUserRows[idx] = new PendingUserRow(serverPartId, receipt.TurnId, text);
+            }
+        }
+        else if (!string.IsNullOrEmpty(receipt.TurnId))
+        {
+            var idx = _pendingUserRows.IndexOf(pendingEntry);
+            if (idx >= 0)
+            {
+                _pendingUserRows[idx] = new PendingUserRow(optimisticPartId, receipt.TurnId, text);
+            }
+        }
+
+        _turnActive = true;
+        _turnEnded = false;
+        _activeTurnId = string.IsNullOrEmpty(receipt.TurnId) ? null : receipt.TurnId;
+        _currentTurnHadError = false;
+        _currentTurnWasCancelled = false;
+        _lastFlushTicks = 0;
+        IsSendingRequest = false;
+        IsStreaming = true;
+        SyncCards(animateNewCards: false);
+
         return receipt;
+    }
+
+    private void RollbackOptimisticSend(string sessionId, string optimisticPartId, PendingUserRow pendingEntry)
+    {
+        if (!string.Equals(SessionId, sessionId, StringComparison.Ordinal)) return;
+        _pendingUserRows.Remove(pendingEntry);
+        _attachmentNotes.Remove(optimisticPartId);
+        var removed = _document.RemovePart(optimisticPartId);
+        IsSendingRequest = false;
+        if (removed)
+        {
+            RaiseWindowChanged(newDocument: false, animateNewCards: false);
+        }
+        else
+        {
+            RefreshLiveActivity();
+        }
     }
 
     private static string AttachmentNote(IReadOnlyList<AttachmentRefDto>? attachments)
@@ -789,11 +915,12 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         {
             RaiseWindowChanged(
                 newDocument: false,
-                forceAppend: TranscriptDocument.FormatMessage(row.Role, row.Text, row.ToolName));
+                forceAppend: TranscriptDocument.FormatMessage(row.Role, row.Text, row.ToolName),
+                animateNewCards: true);
         }
         else
         {
-            RaiseWindowChanged(newDocument: false);
+            RaiseWindowChanged(newDocument: false, animateNewCards: true);
         }
     }
 
@@ -845,8 +972,11 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _currentTurnHadError = false;
         _currentTurnWasCancelled = false;
         _lastFlushTicks = 0;
+        IsSendingRequest = false;
         IsStreaming = false;
+        StopActivityTimer();
         if (_document.EndAllStreaming()) SyncCards();
+        RefreshLiveActivity();
 
         if (wasActive && !string.IsNullOrEmpty(sessionId))
         {
@@ -892,7 +1022,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         if (appended)
         {
             _lastFlushTicks = Environment.TickCount64;
-            RaiseWindowCounters();
+            RaiseWindowCounters(animateNewCards: true);
             _perfFlushCount++;
             if (drained.Count > _perfPeakFlushBatch) _perfPeakFlushBatch = drained.Count;
             if (batchChars > _perfPeakFlushChars) _perfPeakFlushChars = batchChars;
@@ -963,7 +1093,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         timer?.Dispose();
     }
 
-    private void RaiseWindowChanged(bool newDocument, string? forceAppend = null)
+    private void RaiseWindowChanged(bool newDocument, string? forceAppend = null, bool animateNewCards = false)
     {
         if (forceAppend is not null)
         {
@@ -990,10 +1120,10 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
                 newDocument));
         }
 
-        RaiseWindowCounters();
+        RaiseWindowCounters(animateNewCards);
     }
 
-    private void RaiseWindowCounters()
+    private void RaiseWindowCounters(bool animateNewCards = false)
     {
         OnPropertyChanged(nameof(ResidentCount));
         OnPropertyChanged(nameof(WindowStart));
@@ -1002,11 +1132,162 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasMoreBefore));
         OnPropertyChanged(nameof(WindowLabel));
         OnPropertyChanged(nameof(Messages));
-        SyncCards();
+        SyncCards(animateNewCards);
     }
 
     /// <summary>Rebuild the M7.2 card timeline from the resident window (cheap: drafts are cached).</summary>
-    public void SyncCards() => Cards.Sync(_document.Snapshot(), WindowStart);
+    public void SyncCards() => SyncCards(animateNewCards: false);
+
+    private void SyncCards(bool animateNewCards)
+    {
+        Cards.Sync(_document.Snapshot(), WindowStart, animateNewCards);
+        RefreshLiveActivity();
+    }
+
+    private void RefreshLiveActivity()
+    {
+        if (!HasSession || (!IsSendingRequest && !IsStreaming))
+        {
+            ShowLiveActivityIndicator = false;
+            LiveActivityText = string.Empty;
+            LiveActivityDetail = string.Empty;
+            return;
+        }
+
+        if (IsSendingRequest)
+        {
+            ShowLiveActivityIndicator = true;
+            LiveActivityText = "正在发送消息…";
+            LiveActivityDetail = string.Empty;
+            return;
+        }
+
+        var last = Cards.Cards.Count > 0 ? Cards.Cards[^1] : null;
+        if (last is not null && last.IsAssistant && last.IsStreaming && last.HasText)
+        {
+            // The assistant card already renders its own live streaming cursor/pulse below the text.
+            ShowLiveActivityIndicator = false;
+            LiveActivityText = string.Empty;
+            LiveActivityDetail = string.Empty;
+            return;
+        }
+
+        ShowLiveActivityIndicator = true;
+        if (last is null || last.IsUser)
+        {
+            LiveActivityText = "正在思考…";
+            LiveActivityDetail = string.Empty;
+        }
+        else if (last.IsThinking)
+        {
+            LiveActivityText = last.IsStreaming ? "正在思考…" : "正在继续处理…";
+            LiveActivityDetail = string.Empty;
+        }
+        else if (last.IsTool)
+        {
+            if (last.IsStreaming)
+            {
+                LiveActivityText = TranscriptCardsViewModel.FormatActiveToolLabel(last.ToolName, null);
+                LiveActivityDetail = last.Summary;
+            }
+            else
+            {
+                LiveActivityText = "正在分析执行结果…";
+                LiveActivityDetail = string.Empty;
+            }
+        }
+        else if (last.IsToolGroup)
+        {
+            if (last.IsStreaming)
+            {
+                var activeRow = last.GroupRows.LastOrDefault(r => r.IsStreaming)
+                    ?? (last.GroupRows.Count > 0 ? last.GroupRows[^1] : null);
+                if (activeRow is null || activeRow.IsThinking)
+                {
+                    LiveActivityText = "正在思考…";
+                    LiveActivityDetail = string.Empty;
+                }
+                else
+                {
+                    LiveActivityText = TranscriptCardsViewModel.FormatActiveToolLabel(activeRow.Name, null);
+                    LiveActivityDetail = activeRow.Detail;
+                }
+            }
+            else
+            {
+                LiveActivityText = "正在继续思考…";
+                LiveActivityDetail = string.Empty;
+            }
+        }
+        else
+        {
+            LiveActivityText = "正在思考…";
+            LiveActivityDetail = string.Empty;
+        }
+    }
+
+    private void EnsureActivityTimerStarted()
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        lock (_activityTimerGate)
+        {
+            if (_activityStartedTicks == 0)
+            {
+                _activityStartedTicks = _timeProvider.GetTimestamp();
+            }
+
+            if (_autoFlush && _activityTimer is null)
+            {
+                _activityTimer = _timeProvider.CreateTimer(
+                    static state => ((SessionViewModel)state!).OnActivityTimerTick(),
+                    this,
+                    TimeSpan.FromSeconds(1),
+                    TimeSpan.FromSeconds(1));
+            }
+        }
+    }
+
+    private void OnActivityTimerTick()
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        long started;
+        lock (_activityTimerGate)
+        {
+            started = _activityStartedTicks;
+        }
+        if (started == 0) return;
+
+        var elapsed = _timeProvider.GetElapsedTime(started);
+        var label = elapsed.TotalSeconds < 2
+            ? string.Empty
+            : elapsed.TotalMinutes >= 1
+                ? $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds:D2}s"
+                : $"{(int)elapsed.TotalSeconds}s";
+
+        _dispatcher.Post(() =>
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            if (!IsSendingRequest && !IsStreaming)
+            {
+                LiveActivityElapsed = string.Empty;
+                return;
+            }
+            LiveActivityElapsed = label;
+        });
+    }
+
+    private void StopActivityTimer()
+    {
+        ITimer? timer;
+        lock (_activityTimerGate)
+        {
+            _activityStartedTicks = 0;
+            timer = _activityTimer;
+            _activityTimer = null;
+        }
+        timer?.Dispose();
+        LiveActivityElapsed = string.Empty;
+    }
 
     /// <summary>Monotonic row indices are absolute; expose for tests that assert paging math.</summary>
     public RowsRange CurrentRange => new(WindowStart, ResidentCount);
@@ -1033,7 +1314,9 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         _currentTurnHadError = false;
         _currentTurnWasCancelled = false;
         _lastFlushTicks = 0;
+        IsSendingRequest = false;
         IsStreaming = false;
+        StopActivityTimer();
         DroppedLiveDeltas = 0;
         StreamRecoveryBanner = null;
         RaiseWindowCounters();
@@ -1048,6 +1331,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _sessions.RowsRemoved -= _onRowsRemoved;
         _sessions.StreamRecoveryUpdated -= _onStreamRecovery;
+        StopActivityTimer();
         DisposeFlushTimer();
         _coalescer.Clear();
     }

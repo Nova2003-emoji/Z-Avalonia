@@ -86,7 +86,7 @@ public sealed class ArcTranscriptRenderer : ITranscriptRenderer
         _view = new TranscriptView
         {
             MaxContentWidth = ReadingColumnWidth,
-            EntrySpacing = 12,
+            EntrySpacing = 8,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };

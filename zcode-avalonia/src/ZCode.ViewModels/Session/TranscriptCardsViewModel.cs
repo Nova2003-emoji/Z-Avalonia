@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -42,8 +43,20 @@ public sealed record TranscriptDiffLine(string Text, bool IsAdded, bool IsRemove
     public bool IsHeaderRow => IsHeader;
 }
 
-/// <summary>One source row inside an expanded read-only tool group.</summary>
-public sealed record TranscriptToolRow(string Name, string Detail);
+/// <summary>One source row inside an expanded tool/activity group.</summary>
+public sealed record TranscriptToolRow(
+    string Name,
+    string Detail,
+    bool IsThinking = false,
+    bool IsStreaming = false,
+    bool HasError = false)
+{
+    public bool IsTool => !IsThinking;
+
+    public bool ShowThinkingIcon => IsThinking && !IsStreaming;
+
+    public bool ShowToolIcon => !IsThinking && !IsStreaming;
+}
 
 /// <summary>
 /// One card in the conversation timeline. Reused across streaming flushes by <see cref="Key"/>, so
@@ -75,6 +88,12 @@ public sealed partial class TranscriptCardViewModel : ObservableObject
     public long RowId { get; private set; }
 
     public string? TurnId { get; private set; }
+
+    /// <summary>
+    /// True only when this card was created during a live incremental update (not on initial
+    /// session load or history paging), so entrance motion feels calm and never flashes history.
+    /// </summary>
+    public bool IsLiveInserted { get; internal set; }
 
     public bool IsUser => Kind == TranscriptCardKind.User;
 
@@ -336,7 +355,11 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
         Cards.LastOrDefault(card => card.IsAssistant);
 
     /// <summary>Replace the timeline from a resident transcript window.</summary>
-    public void Sync(IReadOnlyList<TranscriptMessage> rows, int windowStart)
+    public void Sync(IReadOnlyList<TranscriptMessage> rows, int windowStart) =>
+        Sync(rows, windowStart, animateNewCards: false);
+
+    /// <summary>Replace the timeline from a resident transcript window, optionally flagging newly added cards for live entrance motion.</summary>
+    public void Sync(IReadOnlyList<TranscriptMessage> rows, int windowStart, bool animateNewCards)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
@@ -363,15 +386,18 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
 
             TotalChars = totalChars;
 
-            // Aggregate consecutive read-only tool drafts into one compact line.
-            var normalized = AggregateReadOnlyTools(drafts, _scratchAggregated);
+            // Aggregate consecutive thinking / tool trace runs into one calm collapsible step group.
+            var normalized = AggregateTraceRuns(drafts, _scratchAggregated);
 
             foreach (var draft in normalized)
             {
                 if (!_byKey.TryGetValue(draft.Key, out var card))
                 {
                     card = new TranscriptCardViewModel(draft.Key, draft.Kind, draft.PartId, draft.RowId,
-                        draft.TurnId);
+                        draft.TurnId)
+                    {
+                        IsLiveInserted = animateNewCards,
+                    };
                     _byKey[draft.Key] = card;
                 }
 
@@ -627,23 +653,24 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
             row.Text, "上下文已压缩", "上下文已压缩", meta, string.Empty, "⇣", false, row.IsStreaming);
     }
 
-    private static List<TranscriptCardDraft> AggregateReadOnlyTools(List<TranscriptCardDraft> drafts,
+    private static bool IsTraceDraft(TranscriptCardDraft draft) =>
+        draft.Kind is TranscriptCardKind.Thinking or TranscriptCardKind.Tool;
+
+    private static List<TranscriptCardDraft> AggregateTraceRuns(List<TranscriptCardDraft> drafts,
         List<TranscriptCardDraft> result)
     {
         result.Clear();
         for (var i = 0; i < drafts.Count; i++)
         {
             var draft = drafts[i];
-            if (draft.Kind != TranscriptCardKind.Tool || !draft.ReadOnly)
+            if (!IsTraceDraft(draft))
             {
                 result.Add(draft);
                 continue;
             }
 
             var end = i;
-            while (end + 1 < drafts.Count &&
-                   drafts[end + 1].Kind == TranscriptCardKind.Tool &&
-                   drafts[end + 1].ReadOnly)
+            while (end + 1 < drafts.Count && IsTraceDraft(drafts[end + 1]))
             {
                 end++;
             }
@@ -657,34 +684,165 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
             }
 
             var run = drafts.GetRange(i, count);
-            var files = 0;
-            var searches = 0;
-            var rows = new List<TranscriptToolRow>(count);
-            foreach (var tool in run)
+            var allReadOnlyTools = run.All(item => item.Kind == TranscriptCardKind.Tool && item.ReadOnly);
+            var anyStreaming = run.Any(item => item.IsStreaming);
+            var anyError = run.Any(item => item.HasError);
+
+            if (allReadOnlyTools)
             {
-                var name = tool.ToolName;
-                if (IsSearchTool(name)) searches++;
-                else files += CountPathLines(tool.Text);
-                rows.Add(new TranscriptToolRow(name, tool.Summary));
+                var files = 0;
+                var searches = 0;
+                var rows = new List<TranscriptToolRow>(count);
+                foreach (var tool in run)
+                {
+                    var name = tool.ToolName;
+                    if (IsSearchTool(name)) searches++;
+                    else files += CountPathLines(tool.Text);
+                    rows.Add(new TranscriptToolRow(name, tool.Summary, false, tool.IsStreaming, tool.HasError));
+                }
+
+                var parts = new List<string>(2);
+                if (files > 0) parts.Add($"探索了 {files} 个文件");
+                if (searches > 0) parts.Add($"{searches} 次搜索");
+                if (parts.Count == 0) parts.Add($"{count} 次只读调用");
+
+                var summary = anyStreaming
+                    ? ActiveStepSummary(run)
+                    : string.Join(" · ", parts);
+
+                var key = run[0].PartId + "#toolgroup";
+                result.Add(new TranscriptCardDraft(
+                    key, TranscriptCardKind.ToolGroup, run[0].PartId, run[0].RowId, run[0].TurnId,
+                    string.Join("\n", run.Select(tool => tool.Text)), summary,
+                    summary,
+                    $"{count} 次", string.Empty, "⌕", anyError, anyStreaming,
+                    string.Empty, false, null, rows));
+                i = end;
+                continue;
             }
 
-            var parts = new List<string>(2);
-            if (files > 0) parts.Add($"探索了 {files} 个文件");
-            if (searches > 0) parts.Add($"{searches} 次搜索");
-            if (parts.Count == 0) parts.Add($"{count} 次只读调用");
+            var thinkingCount = 0;
+            var toolCount = 0;
+            var shellCount = 0;
+            var editCount = 0;
+            var readOnlyCount = 0;
+            var totalAdded = 0;
+            var totalRemoved = 0;
+            var traceRows = new List<TranscriptToolRow>(count);
+            var combinedText = new StringBuilder();
 
-            var key = run[0].PartId + "#toolgroup";
+            foreach (var item in run)
+            {
+                if (combinedText.Length > 0) combinedText.AppendLine().AppendLine("---");
+                if (item.Kind == TranscriptCardKind.Thinking)
+                {
+                    thinkingCount++;
+                    var detail = SummarizeThinkingLine(item.Text);
+                    traceRows.Add(new TranscriptToolRow("思考", detail, IsThinking: true,
+                        IsStreaming: item.IsStreaming, HasError: false));
+                    combinedText.AppendLine("[思考过程]").AppendLine(item.Text);
+                }
+                else
+                {
+                    toolCount++;
+                    if (IsShellTool(item.ToolName)) shellCount++;
+                    else if (IsEditTool(item.ToolName)) editCount++;
+                    else if (item.ReadOnly) readOnlyCount++;
+
+                    if (item.HasDiff)
+                    {
+                        var (added, removed) = DiffStats(item.Text);
+                        totalAdded += added;
+                        totalRemoved += removed;
+                    }
+
+                    var detail = item.HasDiff && !string.IsNullOrEmpty(item.DiffBadge)
+                        ? string.IsNullOrEmpty(item.Summary)
+                            ? item.DiffBadge
+                            : $"{item.Summary} · {item.DiffBadge}"
+                        : item.Summary;
+                    traceRows.Add(new TranscriptToolRow(item.ToolName, detail, IsThinking: false,
+                        IsStreaming: item.IsStreaming, HasError: item.HasError));
+                    combinedText.Append('[').Append(item.ToolName).AppendLine("]").AppendLine(item.Text);
+                }
+            }
+
+            var groupSummary = anyStreaming
+                ? ActiveStepSummary(run)
+                : CompletedTraceSummary(thinkingCount, toolCount, shellCount, editCount, readOnlyCount);
+            var diffSummary = totalAdded > 0 || totalRemoved > 0
+                ? $"+{totalAdded} -{totalRemoved}"
+                : string.Empty;
+            var meta = string.IsNullOrEmpty(diffSummary)
+                ? $"{count} 步"
+                : $"{count} 步 · {diffSummary}";
+
+            var groupKey = run[0].PartId + "#toolgroup";
             result.Add(new TranscriptCardDraft(
-                key, TranscriptCardKind.ToolGroup, run[0].PartId, run[0].RowId, run[0].TurnId,
-                string.Join("\n", run.Select(tool => tool.Text)), string.Join(" · ", parts),
-                string.Join(" · ", parts),
-                $"{count} 次", string.Empty, "⌕", run.Any(tool => tool.HasError), run.Any(tool => tool.IsStreaming),
-                string.Empty, false, null, rows));
+                groupKey, TranscriptCardKind.ToolGroup, run[0].PartId, run[0].RowId, run[0].TurnId,
+                combinedText.ToString().TrimEnd(), groupSummary, groupSummary, meta,
+                string.Empty, "◈", anyError, anyStreaming,
+                diffSummary, totalAdded > 0 || totalRemoved > 0, null, traceRows));
             i = end;
         }
 
         return result;
     }
+
+    private static string ActiveStepSummary(IReadOnlyList<TranscriptCardDraft> run)
+    {
+        var active = run.LastOrDefault(item => item.IsStreaming) ?? run[^1];
+        if (active.Kind == TranscriptCardKind.Thinking) return "正在思考…";
+        return FormatActiveToolLabel(active.ToolName, active.Summary);
+    }
+
+    internal static string FormatActiveToolLabel(string toolName, string? summary)
+    {
+        var verb = toolName switch
+        {
+            "Bash" or "Shell" or "Execute" or "Terminal" => "正在运行命令",
+            "Read" or "View" or "Open" => "正在读取文件",
+            "Edit" or "Write" or "Patch" or "ApplyPatch" or "NotebookEdit" => "正在修改文件",
+            "Search" or "Grep" or "Find" or "Glob" or "List" or "LS" => "正在搜索代码",
+            "WebSearch" or "WebFetch" => "正在检索网页",
+            _ => string.IsNullOrWhiteSpace(toolName) ? "正在执行工具" : $"正在调用 {toolName}",
+        };
+
+        if (string.IsNullOrWhiteSpace(summary)) return verb + "…";
+        var compact = summary.Length <= 56 ? summary : summary[..56] + "…";
+        return $"{verb} · {compact}";
+    }
+
+    private static string CompletedTraceSummary(int thinkingCount, int toolCount, int shellCount,
+        int editCount, int readOnlyCount)
+    {
+        if (toolCount == 0) return $"思考过程 · {thinkingCount} 段";
+        if (thinkingCount == 0)
+        {
+            if (shellCount == toolCount) return $"执行了 {shellCount} 次命令";
+            if (editCount == toolCount) return $"修改了 {editCount} 处文件";
+            return $"执行了 {toolCount} 项操作";
+        }
+
+        if (shellCount == toolCount) return $"已思考并执行 {shellCount} 次命令";
+        if (editCount == toolCount) return $"已思考并修改 {editCount} 处文件";
+        if (readOnlyCount == toolCount) return $"已思考并探索 {readOnlyCount} 项";
+        return $"已思考并执行 {toolCount} 次操作";
+    }
+
+    private static string SummarizeThinkingLine(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "推理过程";
+        var line = FirstLine(text);
+        if (line.Length == 0) return "推理过程";
+        return line.Length <= 84 ? line : line[..84] + "…";
+    }
+
+    private static bool IsShellTool(string name) => name is
+        "Bash" or "Shell" or "Execute" or "Terminal";
+
+    private static bool IsEditTool(string name) => name is
+        "Edit" or "Write" or "Patch" or "ApplyPatch" or "NotebookEdit";
 
     private static bool IsCompaction(string text) =>
         text.Contains("compaction", StringComparison.OrdinalIgnoreCase) ||
@@ -722,6 +880,11 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
 
     private static string ToolSummary(string name, string text)
     {
+        if (TryExtractJsonToolSummary(name, text, out var jsonSummary))
+        {
+            return jsonSummary.Length <= 110 ? jsonSummary : jsonSummary[..110] + "…";
+        }
+
         var first = FirstLine(text);
         if (first.StartsWith("$ ", StringComparison.Ordinal)) first = first[2..];
         if (name is "Read" or "View" or "Open" or "Glob" or "List" or "LS")
@@ -731,6 +894,153 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
             else if (CountPathLines(text) > 1) first = $"{CountPathLines(text)} 个文件";
         }
         return first.Length <= 110 ? first : first[..110] + "…";
+    }
+
+    private static bool TryExtractJsonToolSummary(string name, string text, out string summary)
+    {
+        summary = string.Empty;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        var trimmed = text.TrimStart();
+        if (!trimmed.StartsWith('{')) return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            var root = doc.RootElement;
+
+            if (IsShellTool(name))
+            {
+                if (TryGetJsonString(root, "description", out var desc))
+                {
+                    summary = CollapseWhitespace(desc);
+                    return true;
+                }
+                if (TryGetJsonString(root, "command", out var cmd))
+                {
+                    summary = CollapseWhitespace(cmd);
+                    return true;
+                }
+            }
+
+            if (name is "Read" or "View" or "Open" or "Edit" or "Write" or "Patch" or "ApplyPatch" or "NotebookEdit")
+            {
+                if (TryGetFirstJsonString(root, out var filePath, "file_path", "path", "target_file", "notebook_path"))
+                {
+                    summary = ShortenPath(filePath);
+                    return true;
+                }
+            }
+
+            if (IsSearchTool(name))
+            {
+                if (TryGetFirstJsonString(root, out var query, "pattern", "query", "url"))
+                {
+                    if (TryGetFirstJsonString(root, out var scopePath, "path", "directory"))
+                    {
+                        summary = $"{CollapseWhitespace(query)} · {ShortenPath(scopePath)}";
+                    }
+                    else
+                    {
+                        summary = CollapseWhitespace(query);
+                    }
+                    return true;
+                }
+                if (TryGetFirstJsonString(root, out var dirPath, "path", "directory"))
+                {
+                    summary = ShortenPath(dirPath);
+                    return true;
+                }
+            }
+
+            if (TryGetFirstJsonString(root, out var fallback,
+                    "description", "summary", "prompt", "command", "file_path", "path", "query", "pattern", "url"))
+            {
+                summary = fallback.Contains('/') || fallback.Contains('\\')
+                    ? ShortenPath(fallback)
+                    : CollapseWhitespace(fallback);
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+            // Streaming tool arguments may be truncated mid-JSON; extract the first readable string key safely.
+            var match = PartialJsonSummaryPattern().Match(trimmed);
+            if (match.Success)
+            {
+                var raw = match.Groups["val"].Value
+                    .Replace("\\\"", "\"", StringComparison.Ordinal)
+                    .Replace("\\\\", "\\", StringComparison.Ordinal)
+                    .Replace("\\n", " ", StringComparison.Ordinal);
+                var cleaned = CollapseWhitespace(raw);
+                if (cleaned.Length > 0)
+                {
+                    summary = match.Groups["key"].Value is "file_path" or "path" or "target_file"
+                        ? ShortenPath(cleaned)
+                        : cleaned;
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryGetJsonString(JsonElement obj, string key, out string value)
+    {
+        if (obj.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String)
+        {
+            var s = prop.GetString()?.Trim();
+            if (!string.IsNullOrEmpty(s))
+            {
+                value = s;
+                return true;
+            }
+        }
+        value = string.Empty;
+        return false;
+    }
+
+    private static bool TryGetFirstJsonString(JsonElement obj, out string value, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            if (TryGetJsonString(obj, key, out value)) return true;
+        }
+        value = string.Empty;
+        return false;
+    }
+
+    private static string ShortenPath(string rawPath)
+    {
+        var normalized = rawPath.Trim().Replace('\\', '/');
+        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length <= 2) return normalized;
+        return $"{segments[^2]}/{segments[^1]}";
+    }
+
+    private static string CollapseWhitespace(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        var prevSpace = false;
+        foreach (var ch in text.Trim())
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                if (!prevSpace)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            else
+            {
+                sb.Append(ch);
+                prevSpace = false;
+            }
+        }
+        return sb.ToString();
     }
 
     private static string ContentLengthLabel(string text) =>
@@ -809,6 +1119,10 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
 
     [GeneratedRegex(@"(\d+)\s+files?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FileCountPattern();
+
+    [GeneratedRegex("""\"(?<key>description|command|file_path|path|target_file|pattern|query|url)\"\s*:\s*\"(?<val>(?:[^\"\\]|\\.){1,160})""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex PartialJsonSummaryPattern();
 }
 
 /// <summary>

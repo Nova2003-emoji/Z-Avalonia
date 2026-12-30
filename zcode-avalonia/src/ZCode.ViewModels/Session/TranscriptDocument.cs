@@ -227,6 +227,17 @@ public sealed class TranscriptDocument
         return true;
     }
 
+    /// <summary>Remove one resident row by part id (used to roll back an unaccepted optimistic send).</summary>
+    public bool RemovePart(string partId)
+    {
+        if (string.IsNullOrEmpty(partId)) return false;
+        var index = _rows.FindIndex(r => string.Equals(r.PartId, partId, StringComparison.Ordinal));
+        if (index < 0) return false;
+        _rows.RemoveAt(index);
+        TotalRows = Math.Max(WindowEnd, TotalRows - 1);
+        return true;
+    }
+
     public void StartPart(string partId, TranscriptRole role, string? initialText, DateTimeOffset createdAt,
         string? toolName = null, string? turnId = null, string? kind = null)
     {
