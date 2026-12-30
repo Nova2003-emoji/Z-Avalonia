@@ -20,6 +20,8 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     private readonly Func<string?> _root;
     private readonly IUiDispatcher _dispatcher;
     private readonly Action<FsChange> _onChanged;
+    private readonly Dictionary<string, List<FsEntryDto>> _childrenByDir = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _expandedDirs = new(StringComparer.Ordinal);
     private string? _watchId;
     private bool _loadingPreview;
     private int _disposed;
@@ -41,6 +43,12 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string? SelectedFilePath { get; set; }
+
+    [ObservableProperty]
+    public partial long SelectedFileBytes { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsViewingFile { get; set; }
 
     [ObservableProperty]
     public partial string PreviewText { get; set; } = string.Empty;
@@ -84,7 +92,67 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
 
     public bool HasWorkspace => !string.IsNullOrEmpty(_root());
 
+    public string WorkspaceName
+    {
+        get
+        {
+            var root = _root();
+            if (string.IsNullOrWhiteSpace(root)) return "工作区";
+            var trimmed = root.TrimEnd('/', '\\');
+            var slash = Math.Max(trimmed.LastIndexOf('/'), trimmed.LastIndexOf('\\'));
+            return slash >= 0 && slash + 1 < trimmed.Length ? trimmed[(slash + 1)..] : trimmed;
+        }
+    }
+
     public bool HasSelection => SelectedFilePath is { Length: > 0 };
+
+    public bool IsShowingDirectory => !IsViewingFile;
+
+    public bool HasSearchQuery => !string.IsNullOrWhiteSpace(SearchQuery);
+
+    public bool HasExpandedDirectories => _expandedDirs.Count > 0;
+
+    public string SelectedFileName
+    {
+        get
+        {
+            if (SelectedFilePath is not { Length: > 0 } path) return string.Empty;
+            var slash = path.LastIndexOf('/');
+            return slash >= 0 ? path[(slash + 1)..] : path;
+        }
+    }
+
+    public string SelectedFileDirectory
+    {
+        get
+        {
+            if (SelectedFilePath is not { Length: > 0 } path) return string.Empty;
+            var slash = path.LastIndexOf('/');
+            return slash > 0 ? path[..slash] : "/";
+        }
+    }
+
+    public string SelectedFileIconKey => SelectedFilePath is { Length: > 0 } path
+        ? FileTypeCatalog.Resolve(SelectedFileName, isDirectory: false, isExpanded: false).IconKey
+        : "IconFile";
+
+    public string SelectedFileTypeBadge => SelectedFilePath is { Length: > 0 }
+        ? FileTypeCatalog.Resolve(SelectedFileName, isDirectory: false, isExpanded: false).Badge
+        : string.Empty;
+
+    public bool HasSelectedFileTypeBadge => !string.IsNullOrEmpty(SelectedFileTypeBadge);
+
+    public string SelectedFileMetaLabel
+    {
+        get
+        {
+            if (SelectedFilePath is not { Length: > 0 }) return string.Empty;
+            var size = FileEntryViewModel.FormatSize(SelectedFileBytes);
+            if (IsBinary) return $"二进制 · {size}";
+            var lines = CountLines(PreviewText);
+            return $"{size} · {lines} 行" + (IsTruncated ? " · 前 256 KB" : string.Empty);
+        }
+    }
 
     /// <summary>Text save is only safe for a complete, non-binary preview that is not busy.</summary>
     public bool CanSave => !string.IsNullOrEmpty(SelectedFilePath) && !IsBinary && !IsTruncated && !IsBusy;
@@ -92,18 +160,49 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     /// <summary>Preview TextBox must stay read-only for binary or >256 KB truncated files.</summary>
     public bool IsPreviewReadOnly => IsBinary || IsTruncated;
 
-    partial void OnSelectedFilePathChanged(string? value) => OnPropertyChanged(nameof(CanSave));
+    partial void OnSelectedFilePathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(PreviewLabel));
+        OnPropertyChanged(nameof(SelectedFileName));
+        OnPropertyChanged(nameof(SelectedFileDirectory));
+        OnPropertyChanged(nameof(SelectedFileIconKey));
+        OnPropertyChanged(nameof(SelectedFileTypeBadge));
+        OnPropertyChanged(nameof(HasSelectedFileTypeBadge));
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
+    }
+
+    partial void OnSelectedFileBytesChanged(long value) =>
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
+
+    partial void OnIsViewingFileChanged(bool value) =>
+        OnPropertyChanged(nameof(IsShowingDirectory));
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSearchQuery));
+        if (string.IsNullOrWhiteSpace(value) && SearchResults.Count > 0)
+        {
+            SearchResults.Clear();
+            OnPropertyChanged(nameof(SearchLabel));
+            OnPropertyChanged(nameof(HasSearchResults));
+        }
+        RebuildVisibleEntries();
+    }
 
     partial void OnIsBinaryChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(IsPreviewReadOnly));
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
     }
 
     partial void OnIsTruncatedChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(IsPreviewReadOnly));
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
     }
 
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanSave));
@@ -149,6 +248,12 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             }
         }
         CurrentPath = string.Empty;
+        _childrenByDir.Clear();
+        _expandedDirs.Clear();
+        IsViewingFile = false;
+        OnPropertyChanged(nameof(HasWorkspace));
+        OnPropertyChanged(nameof(WorkspaceName));
+        OnPropertyChanged(nameof(HasExpandedDirectories));
         await RefreshAsync(ct);
         await StartWatchAsync(ct);
     }
@@ -161,17 +266,39 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
         Error = null;
         try
         {
-            var listed = await _fs.ListAsync(NormalizeRelative(CurrentPath), 1, _root(), ct);
-            Entries.Clear();
-            foreach (var entry in listed.Entries)
-            {
-                Entries.Add(new FileEntryViewModel(entry));
-            }
+            var baseDir = NormalizeRelative(CurrentPath);
+            var listed = await _fs.ListAsync(baseDir, 1, _root(), ct);
             CurrentPath = NormalizeRelative(listed.RelativePath);
+            _childrenByDir[CurrentPath] = SortEntries(listed.Entries);
+
+            // Keep previously expanded subdirectories fresh when refreshing the tree.
+            var staleExpanded = new List<string>();
+            foreach (var expandedDir in _expandedDirs.ToArray())
+            {
+                if (string.Equals(expandedDir, CurrentPath, StringComparison.Ordinal)) continue;
+                try
+                {
+                    var childList = await _fs.ListAsync(expandedDir, 1, _root(), ct);
+                    _childrenByDir[expandedDir] = SortEntries(childList.Entries);
+                }
+                catch
+                {
+                    staleExpanded.Add(expandedDir);
+                }
+            }
+            foreach (var stale in staleExpanded)
+            {
+                _expandedDirs.Remove(stale);
+                _childrenByDir.Remove(stale);
+            }
+
+            RebuildVisibleEntries();
             StatusText = $"{Entries.Count} 项"
                          + (listed.Truncated ? "（已截断）" : string.Empty)
                          + $" · {PathLabel}";
             OnPropertyChanged(nameof(PathLabel));
+            OnPropertyChanged(nameof(WorkspaceName));
+            OnPropertyChanged(nameof(HasExpandedDirectories));
         }
         catch (Exception ex)
         {
@@ -190,12 +317,77 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
         if (entry is null) return;
         if (entry.IsDirectory)
         {
-            CurrentPath = entry.RelativePath;
-            await RefreshAsync();
+            await ToggleDirectoryAsync(entry);
             return;
         }
 
         await OpenFileAsync(entry.RelativePath);
+    }
+
+    [RelayCommand]
+    public async Task ToggleDirectoryAsync(FileEntryViewModel? entry, CancellationToken ct = default)
+    {
+        if (entry is null || !entry.IsDirectory || _fs is null) return;
+        var key = NormalizeRelative(entry.RelativePath);
+        if (_expandedDirs.Remove(key))
+        {
+            RebuildVisibleEntries();
+            OnPropertyChanged(nameof(HasExpandedDirectories));
+            return;
+        }
+
+        _expandedDirs.Add(key);
+        if (!_childrenByDir.ContainsKey(key))
+        {
+            IsBusy = true;
+            Error = null;
+            try
+            {
+                var listed = await _fs.ListAsync(key, 1, _root(), ct);
+                _childrenByDir[key] = SortEntries(listed.Entries);
+            }
+            catch (Exception ex)
+            {
+                _expandedDirs.Remove(key);
+                Error = ex.Message;
+                StatusText = "展开目录失败：" + ex.Message;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        RebuildVisibleEntries();
+        OnPropertyChanged(nameof(HasExpandedDirectories));
+    }
+
+    [RelayCommand]
+    public void CollapseAllDirectories()
+    {
+        if (_expandedDirs.Count == 0) return;
+        _expandedDirs.Clear();
+        RebuildVisibleEntries();
+        OnPropertyChanged(nameof(HasExpandedDirectories));
+    }
+
+    [RelayCommand]
+    public void CloseFileViewer() => IsViewingFile = false;
+
+    [RelayCommand]
+    public void ReopenCurrentFile()
+    {
+        if (HasSelection) IsViewingFile = true;
+    }
+
+    [RelayCommand]
+    public void ClearSearch()
+    {
+        SearchQuery = string.Empty;
+        SearchResults.Clear();
+        OnPropertyChanged(nameof(SearchLabel));
+        OnPropertyChanged(nameof(HasSearchResults));
+        RebuildVisibleEntries();
     }
 
     public async Task OpenFileAsync(string path, CancellationToken ct = default)
@@ -208,6 +400,8 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             // must clear the preview instead of asking hostd to read a directory.
             SelectedEntry = null;
             SelectedFilePath = null;
+            SelectedFileBytes = 0;
+            IsViewingFile = false;
             _loadingPreview = true;
             PreviewText = string.Empty;
             _loadingPreview = false;
@@ -224,8 +418,7 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             string.Equals(NormalizeRelative(entry.RelativePath), relative, StringComparison.Ordinal));
         if (existing is { IsDirectory: true })
         {
-            CurrentPath = relative;
-            await RefreshAsync(ct);
+            await ToggleDirectoryAsync(existing, ct);
             return;
         }
 
@@ -237,19 +430,22 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             SelectedEntry = Entries.FirstOrDefault(entry =>
                 string.Equals(NormalizeRelative(entry.RelativePath),
                     NormalizeRelative(read.RelativePath), StringComparison.Ordinal));
-            SelectedFilePath = NormalizeRelative(read.RelativePath);
+            SelectedFileBytes = read.TotalBytes;
             _loadingPreview = true;
             PreviewText = read.Content;
             _loadingPreview = false;
             IsBinary = read.IsBinary;
             IsTruncated = read.Truncated;
             IsDirty = false;
+            SelectedFilePath = NormalizeRelative(read.RelativePath);
+            IsViewingFile = true;
             StatusText = read.IsBinary
                 ? $"{SelectedFilePath} · 二进制文件（{read.TotalBytes} 字节）"
                 : $"{SelectedFilePath} · {read.TotalBytes} 字节"
                   + (read.Truncated ? "（预览已截断）" : string.Empty);
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(PreviewLabel));
+            OnPropertyChanged(nameof(SelectedFileMetaLabel));
             RecordRecentFile(SelectedFilePath);
         }
         catch (Exception ex)
@@ -418,6 +614,101 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
         if (_loadingPreview) return;
         IsDirty = true;
         OnPropertyChanged(nameof(PreviewLabel));
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
+    }
+
+    private void RebuildVisibleEntries()
+    {
+        var filter = SearchQuery.Trim();
+        Entries.Clear();
+        if (!_childrenByDir.TryGetValue(CurrentPath, out var rootChildren)) return;
+
+        if (filter.Length == 0)
+        {
+            AppendTreeEntries(rootChildren, depth: 0);
+            return;
+        }
+
+        AppendFilteredTreeEntries(rootChildren, depth: 0, filter);
+    }
+
+    private void AppendTreeEntries(IReadOnlyList<FsEntryDto> items, int depth)
+    {
+        foreach (var dto in items)
+        {
+            var rel = NormalizeRelative(dto.RelativePath);
+            var isDir = string.Equals(dto.Kind, "directory", StringComparison.Ordinal);
+            var expanded = isDir && _expandedDirs.Contains(rel);
+            Entries.Add(new FileEntryViewModel(dto, depth, expanded));
+            if (expanded && _childrenByDir.TryGetValue(rel, out var children))
+            {
+                AppendTreeEntries(children, depth + 1);
+            }
+        }
+    }
+
+    private bool AppendFilteredTreeEntries(IReadOnlyList<FsEntryDto> items, int depth, string filter)
+    {
+        var anyAdded = false;
+        foreach (var dto in items)
+        {
+            var name = string.IsNullOrEmpty(dto.Name) ? dto.RelativePath : dto.Name;
+            var rel = NormalizeRelative(dto.RelativePath);
+            var isDir = string.Equals(dto.Kind, "directory", StringComparison.Ordinal);
+            var selfMatches = name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                              rel.Contains(filter, StringComparison.OrdinalIgnoreCase);
+
+            if (!isDir)
+            {
+                if (selfMatches)
+                {
+                    Entries.Add(new FileEntryViewModel(dto, depth, isExpanded: false));
+                    anyAdded = true;
+                }
+                continue;
+            }
+
+            var hasLoadedChildren = _childrenByDir.TryGetValue(rel, out var children);
+            var insertIndex = Entries.Count;
+            var vm = new FileEntryViewModel(dto, depth, isExpanded: hasLoadedChildren);
+            Entries.Add(vm);
+            var childMatched = hasLoadedChildren && AppendFilteredTreeEntries(children!, depth + 1, filter);
+            if (!selfMatches && !childMatched)
+            {
+                Entries.RemoveAt(insertIndex);
+            }
+            else
+            {
+                anyAdded = true;
+            }
+        }
+        return anyAdded;
+    }
+
+    private static List<FsEntryDto> SortEntries(IReadOnlyList<FsEntryDto> raw)
+    {
+        var list = new List<FsEntryDto>(raw);
+        list.Sort(static (a, b) =>
+        {
+            var aDir = string.Equals(a.Kind, "directory", StringComparison.Ordinal);
+            var bDir = string.Equals(b.Kind, "directory", StringComparison.Ordinal);
+            if (aDir != bDir) return aDir ? -1 : 1;
+            return StringComparer.OrdinalIgnoreCase.Compare(
+                string.IsNullOrEmpty(a.Name) ? a.RelativePath : a.Name,
+                string.IsNullOrEmpty(b.Name) ? b.RelativePath : b.Name);
+        });
+        return list;
+    }
+
+    private static int CountLines(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        var count = 1;
+        foreach (var ch in text)
+        {
+            if (ch == '\n') count++;
+        }
+        return count;
     }
 
     private async Task StartWatchAsync(CancellationToken ct)
@@ -484,7 +775,9 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
 
 public sealed class FileEntryViewModel
 {
-    public FileEntryViewModel(FsEntryDto entry)
+    private readonly FileTypeInfo _typeInfo;
+
+    public FileEntryViewModel(FsEntryDto entry, int depth = 0, bool isExpanded = false)
     {
         Name = string.IsNullOrEmpty(entry.Name) ? entry.RelativePath : entry.Name;
         Path = entry.Path;
@@ -492,6 +785,9 @@ public sealed class FileEntryViewModel
         Kind = entry.Kind;
         Size = entry.Size;
         IsSymlink = entry.IsSymlink;
+        Depth = depth;
+        IsExpanded = isExpanded;
+        _typeInfo = FileTypeCatalog.Resolve(Name, IsDirectory, isExpanded);
     }
 
     public string Name { get; }
@@ -500,12 +796,38 @@ public sealed class FileEntryViewModel
     public string Kind { get; }
     public long Size { get; }
     public bool IsSymlink { get; }
+    public int Depth { get; }
+    public bool IsExpanded { get; }
+
+    public double IndentWidth => Depth * 16.0;
 
     public bool IsDirectory => string.Equals(Kind, "directory", StringComparison.Ordinal);
 
-    public string Icon => IsDirectory ? "▸" : "·";
+    public bool ShowExpandedChevron => IsDirectory && IsExpanded;
+
+    public bool ShowCollapsedChevron => IsDirectory && !IsExpanded;
+
+    public string IconKey => _typeInfo.IconKey;
+
+    public string TypeBadge => _typeInfo.Badge;
+
+    public bool HasTypeBadge => !string.IsNullOrEmpty(TypeBadge);
+
+    public bool IsCodeAccent => _typeInfo.Tone == FileIconTone.Code;
+
+    public bool IsGitAccent => _typeInfo.Tone == FileIconTone.Git;
+
+    public bool IsConfigAccent => _typeInfo.Tone == FileIconTone.Config;
+
+    public bool IsBinaryMuted => _typeInfo.Tone == FileIconTone.Binary;
+
+    public bool IsDefaultIcon => _typeInfo.Tone == FileIconTone.Default;
+
+    public string Icon => IsDirectory ? (IsExpanded ? "▾" : "▸") : "·";
 
     public string SizeLabel => IsDirectory ? string.Empty : FormatSize(Size);
+
+    public bool HasSizeLabel => !IsDirectory && Size >= 0;
 
     public string DetailLabel => IsDirectory
         ? (IsSymlink ? "目录 · 链接" : "目录")
@@ -517,6 +839,72 @@ public sealed class FileEntryViewModel
         < 1024 * 1024 => (bytes / 1024.0).ToString("0.0") + " KB",
         _ => (bytes / (1024.0 * 1024.0)).ToString("0.0") + " MB",
     };
+}
+
+internal enum FileIconTone { Default, Code, Git, Config, Binary }
+
+internal readonly record struct FileTypeInfo(string IconKey, string Badge, FileIconTone Tone);
+
+internal static class FileTypeCatalog
+{
+    public static FileTypeInfo Resolve(string fileName, bool isDirectory, bool isExpanded)
+    {
+        if (isDirectory)
+        {
+            var dirLower = fileName.Trim().ToLowerInvariant();
+            if (dirLower is ".git" or ".github")
+                return new FileTypeInfo(isExpanded ? "IconFolderOpen" : "IconFolder", string.Empty, FileIconTone.Git);
+            if (dirLower is "scripts" or "src" or "source" or "packages" or "crates")
+                return new FileTypeInfo(isExpanded ? "IconFolderOpen" : "IconFolder", string.Empty, FileIconTone.Code);
+            return new FileTypeInfo(isExpanded ? "IconFolderOpen" : "IconFolder", string.Empty, FileIconTone.Default);
+        }
+
+        var lower = fileName.Trim().ToLowerInvariant();
+        if (lower is ".gitignore" or ".gitattributes" or ".gitmodules" or ".gitconfig")
+            return new FileTypeInfo("IconGitBranch", "GIT", FileIconTone.Git);
+        if (lower is "license" or "license.txt" or "license.md" or "copying")
+            return new FileTypeInfo("IconCopyright", "LIC", FileIconTone.Default);
+        if (lower is "notice" or "notice.txt" or "readme" or "changelog")
+            return new FileTypeInfo("IconFileText", "TXT", FileIconTone.Default);
+        if (lower is "dockerfile" or "makefile" or "justfile")
+            return new FileTypeInfo("IconTerminal", "BUILD", FileIconTone.Config);
+
+        var dot = lower.LastIndexOf('.');
+        var ext = dot >= 0 && dot + 1 < lower.Length ? lower[(dot + 1)..] : string.Empty;
+        return ext switch
+        {
+            "md" or "markdown" or "mdx" => new FileTypeInfo("IconFileText", "MD", FileIconTone.Code),
+            "cs" => new FileTypeInfo("IconFileCode", "C#", FileIconTone.Code),
+            "axaml" or "xaml" => new FileTypeInfo("IconFileCode", "XAML", FileIconTone.Code),
+            "ts" or "mts" or "cts" => new FileTypeInfo("IconFileCode", "TS", FileIconTone.Code),
+            "tsx" => new FileTypeInfo("IconFileCode", "TSX", FileIconTone.Code),
+            "js" or "mjs" or "cjs" => new FileTypeInfo("IconFileCode", "JS", FileIconTone.Code),
+            "jsx" => new FileTypeInfo("IconFileCode", "JSX", FileIconTone.Code),
+            "rs" => new FileTypeInfo("IconFileCode", "RS", FileIconTone.Code),
+            "py" => new FileTypeInfo("IconFileCode", "PY", FileIconTone.Code),
+            "go" => new FileTypeInfo("IconFileCode", "GO", FileIconTone.Code),
+            "java" or "kt" or "swift" or "cpp" or "cc" or "c" or "h" or "hpp" or "sql" or "html" or "css" or "scss" or "vue" or "svelte"
+                => new FileTypeInfo("IconFileCode", ext.ToUpperInvariant(), FileIconTone.Code),
+            "json" or "jsonc" => new FileTypeInfo("IconFileJson", "JSON", FileIconTone.Config),
+            "yml" or "yaml" => new FileTypeInfo("IconFileJson", "YAML", FileIconTone.Config),
+            "toml" => new FileTypeInfo("IconFileJson", "TOML", FileIconTone.Config),
+            "xml" or "csproj" or "props" or "targets" or "sln" or "slnx" or "config" or "ini" or "env" or "flag"
+                => new FileTypeInfo("IconFileJson", ext.ToUpperInvariant(), FileIconTone.Config),
+            "sh" or "bash" or "zsh" or "ps1" or "bat" or "cmd"
+                => new FileTypeInfo("IconTerminal", ext.ToUpperInvariant(), FileIconTone.Config),
+            "png" or "jpg" or "jpeg" or "webp" or "svg" or "ico" or "gif" or "bmp"
+                => new FileTypeInfo("IconImage", ext.ToUpperInvariant(), FileIconTone.Code),
+            "csv" or "tsv" or "xlsx" or "xls"
+                => new FileTypeInfo("IconTable", ext.ToUpperInvariant(), FileIconTone.Config),
+            "dll" or "exe" or "so" or "dylib" or "pdb" or "wasm" or "bin" or "lib" or "a" or "o"
+                => new FileTypeInfo("IconBox", ext.ToUpperInvariant(), FileIconTone.Binary),
+            "zip" or "tar" or "gz" or "tgz" or "7z" or "rar" or "nupkg"
+                => new FileTypeInfo("IconFileArchive", ext.ToUpperInvariant(), FileIconTone.Binary),
+            "txt" or "log" => new FileTypeInfo("IconFileText", ext.ToUpperInvariant(), FileIconTone.Default),
+            "" => new FileTypeInfo("IconFile", string.Empty, FileIconTone.Default),
+            _ => new FileTypeInfo("IconFile", ext.Length <= 5 ? ext.ToUpperInvariant() : string.Empty, FileIconTone.Default),
+        };
+    }
 }
 
 public sealed class FileSearchResultViewModel

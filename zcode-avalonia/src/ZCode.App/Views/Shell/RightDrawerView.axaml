@@ -33,6 +33,18 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
     </Style>
+    <Style Selector="ListBox.fileTreeList">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="ListBox.fileTreeList ListBoxItem">
+      <Setter Property="Padding" Value="6,4"/>
+      <Setter Property="Margin" Value="0,0.5"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
     <Style Selector="Border.tabPill.active Button.tabBody">
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
       <Setter Property="FontWeight" Value="Medium"/>
@@ -568,90 +580,277 @@
             </Grid>
           </Grid>
 
-          <!-- Files panel -->
-          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,1.1*" IsVisible="{Binding IsFilesPanelVisible}">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-              <StackPanel Spacing="1">
-                <TextBlock Text="文件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Text="{Binding Files.PathLabel}" FontSize="{DynamicResource FontSizeXs}"
-                           Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Content="刷新" Command="{Binding RefreshFilesCommand}"
-                        FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
-                <Button Content="上级" Command="{Binding Files.UpCommand}"
-                        FontSize="{DynamicResource FontSizeXs}" Padding="8,3"/>
-              </StackPanel>
-            </Grid>
+          <!-- Files panel: Antigravity-style workspace tree + dedicated full-height file viewer -->
+          <Grid IsVisible="{Binding IsFilesPanelVisible}">
+            <!-- View A: Workspace tree explorer (100% drawer height) -->
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto"
+                  IsVisible="{Binding Files.IsShowingDirectory}">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <TextBlock Grid.Column="0" Text="工作区"
+                           FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                  <Button Classes="ghost-icon" Width="26" Height="26"
+                          Command="{Binding Files.CollapseAllDirectoriesCommand}"
+                          IsVisible="{Binding Files.HasExpandedDirectories}"
+                          ToolTip.Tip="折叠所有目录">
+                    <controls:LucideIcon Data="{StaticResource IconListCollapse}" Width="14" Height="14"
+                                         Foreground="{DynamicResource TextSecondary}"/>
+                  </Button>
+                  <Button Classes="ghost-icon" Width="26" Height="26"
+                          Command="{Binding RefreshFilesCommand}"
+                          ToolTip.Tip="刷新目录">
+                    <controls:LucideIcon Data="{StaticResource IconRefresh}" Width="14" Height="14"
+                                         Foreground="{DynamicResource TextSecondary}"/>
+                  </Button>
+                </StackPanel>
+              </Grid>
 
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,4">
-              <TextBox Grid.Column="0" Text="{Binding Files.SearchQuery, Mode=TwoWay}"
-                       KeyDown="OnFilesSearchKeyDown"
-                       FontSize="{DynamicResource FontSizeSm}" PlaceholderText="搜索文件名或内容"/>
-              <Button Grid.Column="1" Content="搜索" FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
-                      Command="{Binding Files.SearchCommand}"/>
-            </Grid>
+              <Border Grid.Row="1" Background="{DynamicResource BgSurface}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                      CornerRadius="8" Padding="8,2" Margin="0,0,0,8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}"
+                                       Width="13" Height="13"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                  <TextBox Grid.Column="1" Classes="flat"
+                           Text="{Binding Files.SearchQuery, Mode=TwoWay}"
+                           KeyDown="OnFilesSearchKeyDown"
+                           FontSize="{DynamicResource FontSizeSm}"
+                           PlaceholderText="筛选文件…（回车全文搜索）"/>
+                  <Button Grid.Column="2" Classes="ghost-icon" Width="20" Height="20"
+                          Command="{Binding Files.ClearSearchCommand}"
+                          IsVisible="{Binding Files.HasSearchQuery}"
+                          ToolTip.Tip="清空筛选">
+                    <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
+                                         Foreground="{DynamicResource TextMuted}"/>
+                  </Button>
+                </Grid>
+              </Border>
 
-            <ListBox Grid.Row="2" MinHeight="120" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ItemsSource="{Binding Files.SearchResults}"
-                     SelectionChanged="OnSearchResultSelectionChanged" Background="Transparent"
-                     BorderThickness="1" IsVisible="{Binding Files.HasSearchResults}">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:FileSearchResultViewModel">
-                  <StackPanel Spacing="1" Margin="1,1">
-                    <TextBlock Text="{Binding LocationLabel}" FontSize="{DynamicResource FontSizeXs}"
-                               FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
-                               TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Preview}" FontSize="{DynamicResource FontSizeXs}"
-                               Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
-                  </StackPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-
-            <ListBox Grid.Row="3" ItemsSource="{Binding Files.Entries}"
-                     SelectionChanged="OnFileEntrySelectionChanged" Background="Transparent"
-                     BorderThickness="1">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:FileEntryViewModel">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="1,2">
-                    <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="{DynamicResource FontSizeSm}"
-                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
-                               MaxLines="1"/>
-                    <Border Grid.Column="1" Background="{DynamicResource BgElevated}"
-                            CornerRadius="{DynamicResource RadiusSm}" Padding="5,1"
-                            VerticalAlignment="Center">
-                      <TextBlock Text="{Binding DetailLabel}" FontSize="{DynamicResource FontSizeXs}"
-                                 Foreground="{DynamicResource TextMuted}"/>
-                    </Border>
+              <!-- Full-text search hits (when user pressed Enter) -->
+              <Border Grid.Row="2" IsVisible="{Binding Files.HasSearchResults}"
+                      Background="{DynamicResource BgSurface}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                      CornerRadius="8" Padding="6" Margin="0,0,0,8">
+                <Grid RowDefinitions="Auto,*">
+                  <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="2,0,2,4">
+                    <TextBlock Text="{Binding Files.SearchLabel}"
+                               FontSize="{DynamicResource FontSizeXs}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <Button Classes="ghost" Content="清除" FontSize="{DynamicResource FontSizeXs}"
+                            Padding="6,1" Command="{Binding Files.ClearSearchCommand}"/>
                   </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+                  <ListBox Grid.Row="1" Classes="fileTreeList" MaxHeight="200"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           ItemsSource="{Binding Files.SearchResults}"
+                           SelectionChanged="OnSearchResultSelectionChanged">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FileSearchResultViewModel">
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="{Binding LocationLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                     FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"
+                                     TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Preview}" FontSize="{DynamicResource FontSizeXs}"
+                                     Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Grid>
+              </Border>
 
-            <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,6,0,0">
-              <Border Grid.Column="0" Width="6" Height="6" CornerRadius="3"
-                      Background="{DynamicResource AccentPrimary}"
-                      VerticalAlignment="Center"
-                      IsVisible="{Binding Files.IsDirty}"
-                      ToolTip.Tip="有未保存的修改（Ctrl+S 保存）"/>
-              <TextBlock Grid.Column="1" Text="{Binding Files.PreviewLabel}"
-                         FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
-                         VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis"/>
-              <Button Grid.Column="2" Content="保存" FontSize="{DynamicResource FontSizeXs}"
-                      Padding="8,3" Command="{Binding Files.SaveCommand}"
-                      IsEnabled="{Binding Files.CanSave}"
-                      ToolTip.Tip="保存文件（Ctrl+S）"/>
+              <!-- Workspace root header row (matches Antigravity explorer) -->
+              <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="4,0,4,4">
+                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconFolderOpen}"
+                                     Width="14" Height="14"
+                                     Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Files.WorkspaceName}"
+                           FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}"
+                           TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"/>
+              </Grid>
+
+              <!-- Tree entries -->
+              <ListBox Grid.Row="4" Classes="fileTreeList"
+                       ItemsSource="{Binding Files.Entries}"
+                       SelectionChanged="OnFileEntrySelectionChanged"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FileEntryViewModel">
+                    <Grid ColumnDefinitions="Auto,14,18,*,Auto,Auto" ColumnSpacing="5">
+                      <Border Grid.Column="0" Width="{Binding IndentWidth}"/>
+                      <Grid Grid.Column="1" Width="12" Height="12" VerticalAlignment="Center">
+                        <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="11" Height="11"
+                                             Foreground="{DynamicResource TextMuted}"
+                                             IsVisible="{Binding ShowExpandedChevron}"/>
+                        <controls:LucideIcon Data="{StaticResource IconChevronRight}" Width="11" Height="11"
+                                             Foreground="{DynamicResource TextMuted}"
+                                             IsVisible="{Binding ShowCollapsedChevron}"/>
+                      </Grid>
+                      <Grid Grid.Column="2" Width="16" Height="16" VerticalAlignment="Center">
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="14" Height="14"
+                                             Foreground="{DynamicResource AccentPrimary}"
+                                             IsVisible="{Binding IsCodeAccent}"/>
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="14" Height="14"
+                                             Foreground="{DynamicResource StatusDanger}"
+                                             IsVisible="{Binding IsGitAccent}"/>
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="14" Height="14"
+                                             Foreground="{DynamicResource StatusWarning}"
+                                             IsVisible="{Binding IsConfigAccent}"/>
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="14" Height="14"
+                                             Foreground="{DynamicResource TextMuted}"
+                                             IsVisible="{Binding IsBinaryMuted}"/>
+                        <controls:LucideIcon IconKey="{Binding IconKey}" Width="14" Height="14"
+                                             Foreground="{DynamicResource TextSecondary}"
+                                             IsVisible="{Binding IsDefaultIcon}"/>
+                      </Grid>
+                      <TextBlock Grid.Column="3" Text="{Binding Name}"
+                                 FontSize="{DynamicResource FontSizeSm}"
+                                 Foreground="{DynamicResource TextPrimary}"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1"
+                                 VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="4" Text="{Binding TypeBadge}"
+                                 IsVisible="{Binding HasTypeBadge}"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 FontSize="{DynamicResource FontSizeXs}"
+                                 Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="5" Text="{Binding SizeLabel}"
+                                 IsVisible="{Binding HasSizeLabel}"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 FontSize="{DynamicResource FontSizeXs}"
+                                 Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+
+              <!-- Quick jump back to the currently open file -->
+              <Border Grid.Row="5" IsVisible="{Binding Files.HasSelection}"
+                      Margin="0,8,0,0" Padding="8,5" CornerRadius="8"
+                      Background="{DynamicResource BgSurface}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                <Button Classes="cardHeader" Command="{Binding Files.ReopenCurrentFileCommand}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                    <controls:LucideIcon Grid.Column="0" IconKey="{Binding Files.SelectedFileIconKey}"
+                                         Width="13" Height="13"
+                                         Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Files.SelectedFileName}"
+                               FontSize="{DynamicResource FontSizeXs}" FontWeight="Medium"
+                               Foreground="{DynamicResource TextPrimary}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconArrowRight}"
+                                         Width="12" Height="12"
+                                         Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Button>
+              </Border>
             </Grid>
 
-            <TextBox Grid.Row="5" Text="{Binding Files.PreviewText, Mode=TwoWay}" AcceptsReturn="True"
-                     KeyDown="OnFilePreviewKeyDown"
-                     IsReadOnly="{Binding Files.IsPreviewReadOnly}" FontFamily="{DynamicResource MonoFontFamily}"
-                     FontSize="{DynamicResource CodeFontSize}" MinHeight="140" TextWrapping="{DynamicResource CodeTextWrapping}"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            <!-- View B: Dedicated full-height file viewer/editor -->
+            <Grid RowDefinitions="Auto,Auto,Auto,*"
+                  IsVisible="{Binding Files.IsViewingFile}">
+              <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,4">
+                <Button Grid.Column="0" Classes="ghost" Padding="6,4"
+                        Command="{Binding Files.CloseFileViewerCommand}"
+                        ToolTip.Tip="返回文件目录">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="13" Height="13"
+                                         Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="目录" FontSize="{DynamicResource FontSizeXs}"
+                               Foreground="{DynamicResource TextSecondary}"/>
+                  </StackPanel>
+                </Button>
+                <Border Grid.Column="1" Width="6" Height="6" CornerRadius="3"
+                        Background="{DynamicResource AccentPrimary}" VerticalAlignment="Center"
+                        IsVisible="{Binding Files.IsDirty}"
+                        ToolTip.Tip="有未保存的修改（Ctrl+S 保存）"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <controls:LucideIcon IconKey="{Binding Files.SelectedFileIconKey}" Width="14" Height="14"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding Files.SelectedFileName}"
+                             FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimary}"
+                             TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"/>
+                  <Border Background="{DynamicResource BgElevated}" CornerRadius="4" Padding="5,1"
+                          IsVisible="{Binding Files.HasSelectedFileTypeBadge}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Files.SelectedFileTypeBadge}"
+                               FontFamily="{DynamicResource MonoFontFamily}"
+                               FontSize="{DynamicResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMuted}"/>
+                  </Border>
+                </StackPanel>
+                <Button Grid.Column="3" Classes="primary" Content="保存"
+                        FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
+                        Command="{Binding Files.SaveCommand}"
+                        IsVisible="{Binding !Files.IsBinary}"
+                        IsEnabled="{Binding Files.CanSave}"
+                        ToolTip.Tip="保存文件（Ctrl+S）"/>
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,8">
+                <TextBlock Grid.Column="0" Text="{Binding Files.SelectedFilePath}"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="{DynamicResource FontSizeXs}"
+                           Foreground="{DynamicResource TextMuted}"
+                           TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Files.SelectedFileMetaLabel}"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="{DynamicResource FontSizeXs}"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+              </Grid>
+
+              <!-- Truncation notice banner -->
+              <Border Grid.Row="2" IsVisible="{Binding Files.IsTruncated}"
+                      Background="{DynamicResource StatusWarningBg}"
+                      BorderBrush="{DynamicResource StatusWarning}" BorderThickness="1"
+                      CornerRadius="6" Padding="8,5" Margin="0,0,0,8">
+                <TextBlock Text="文件超过 256 KB，当前仅预览前 256 KB（只读）"
+                           FontSize="{DynamicResource FontSizeXs}"
+                           Foreground="{DynamicResource TextPrimary}"/>
+              </Border>
+
+              <!-- Binary file placeholder -->
+              <Border Grid.Row="3" IsVisible="{Binding Files.IsBinary}"
+                      Background="{DynamicResource BgSurface}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                      CornerRadius="10" Padding="24">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                  <Border Width="44" Height="44" CornerRadius="12"
+                          Background="{DynamicResource BgElevated}" HorizontalAlignment="Center">
+                    <controls:LucideIcon IconKey="{Binding Files.SelectedFileIconKey}" Width="20" Height="20"
+                                         Foreground="{DynamicResource TextMuted}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <TextBlock Text="{Binding Files.SelectedFileName}"
+                             FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="{Binding Files.SelectedFileMetaLabel}"
+                             FontFamily="{DynamicResource MonoFontFamily}"
+                             FontSize="{DynamicResource FontSizeXs}"
+                             Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="二进制文件暂不支持文本预览"
+                             FontSize="{DynamicResource FontSizeSm}"
+                             Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                </StackPanel>
+              </Border>
+
+              <!-- Full-height code / text viewer & editor -->
+              <TextBox Grid.Row="3" IsVisible="{Binding !Files.IsBinary}"
+                       Text="{Binding Files.PreviewText, Mode=TwoWay}"
+                       AcceptsReturn="True"
+                       KeyDown="OnFilePreviewKeyDown"
+                       IsReadOnly="{Binding Files.IsPreviewReadOnly}"
+                       FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="{DynamicResource CodeFontSize}"
+                       TextWrapping="{DynamicResource CodeTextWrapping}"
+                       Padding="10,8"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            </Grid>
           </Grid>
 
           <!-- Plans / todo panel -->

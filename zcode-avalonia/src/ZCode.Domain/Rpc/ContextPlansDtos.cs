@@ -49,7 +49,14 @@ public sealed record ContextCompositionDto
     [JsonPropertyName("providerInputTokens")] public long? ProviderInputTokens { get; init; }
     [JsonPropertyName("providerContextTokens")] public long? ProviderContextTokens { get; init; }
     [JsonPropertyName("freeTokens")] public long? FreeTokens { get; init; }
-    [JsonPropertyName("categories")] public ContextCompositionCategoryDto[] Categories { get; init; } = [];
+    [JsonPropertyName("categories")]
+    public ContextCompositionCategoryDto[] Categories
+    {
+        get => _categories;
+        init => _categories = value ?? [];
+    }
+
+    private readonly ContextCompositionCategoryDto[] _categories = [];
 }
 
 public sealed record SessionContextCompositionResult

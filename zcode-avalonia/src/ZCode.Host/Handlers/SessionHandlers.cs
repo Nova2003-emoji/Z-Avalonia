@@ -650,10 +650,13 @@ public sealed class SessionHandlers
         if (modelSel is not null) req["modelSelection"] = modelSel;
 
         var res = await agent.RequestAsync("v4/conversation/contextComposition", req, ct: ct).ConfigureAwait(false);
+        var compositionNode = res is JsonObject resObj && resObj.TryGetPropertyValue("composition", out var inner)
+            ? inner
+            : res;
         return ModelHandlers.SerializeNode(new JsonObject
         {
             ["sessionId"] = sessionId,
-            ["composition"] = res?.DeepClone(),
+            ["composition"] = compositionNode?.DeepClone(),
         });
     }
 

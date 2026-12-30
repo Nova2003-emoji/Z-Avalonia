@@ -56,6 +56,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     private readonly string _path;
     private bool _loading;
+    private bool _interactiveResizing;
 
     // Persisted state lives in the auto-property backing fields (C# 14 `field` keyword);
     // `_pinnedTaskIds` stays standalone because it is a mutable collection, not a scalar.
@@ -591,6 +592,17 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     }
 
     /// <summary>Force a write (used by tests and app shutdown).</summary>
+    /// <summary>Suppress per-pixel disk writes while a splitter drag is active.</summary>
+    public void BeginInteractiveResize() => _interactiveResizing = true;
+
+    /// <summary>End splitter drag and persist the final layout once.</summary>
+    public void EndInteractiveResize()
+    {
+        if (!_interactiveResizing) return;
+        _interactiveResizing = false;
+        Save();
+    }
+
     public void SaveNow() => Save();
 
     public WorkbenchLayoutState Snapshot() => new()
@@ -710,7 +722,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     private void Save()
     {
-        if (_loading) return;
+        if (_loading || _interactiveResizing) return;
         try
         {
             var directory = Path.GetDirectoryName(_path);

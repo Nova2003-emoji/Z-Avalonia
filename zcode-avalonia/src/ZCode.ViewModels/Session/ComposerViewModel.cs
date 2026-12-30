@@ -79,14 +79,19 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public ObservableCollection<string> AvailableReasoningLevels { get; } = [];
 
+    public ObservableCollection<ReasoningLevelOptionViewModel> ReasoningLevelOptions { get; } = [];
+
     [ObservableProperty]
     public partial string? SelectedReasoningLevel { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsReasoningMenuOpen { get; set; }
 
     public bool HasReasoningLevels => AvailableReasoningLevels.Count > 0;
 
     public string ReasoningLevelLabel => FormatReasoningLevel(SelectedReasoningLevel);
 
-    public string ReasoningLevelTooltip => $"思考深度：{ReasoningLevelLabel}（点击切换）";
+    public string ReasoningLevelTooltip => $"思考深度：{ReasoningLevelLabel} · 点击选择";
 
     public ObservableCollection<ModelDescriptor> Models { get; } = [];
 
@@ -293,7 +298,7 @@ public sealed partial class ComposerViewModel : ObservableObject
             return null;
         }
 
-        var top = result.Candidates
+        var top = (result.Candidates ?? [])
             .OrderByDescending(candidate => candidate.Confidence)
             .FirstOrDefault();
         PredictionText = top?.Text ?? string.Empty;
@@ -426,8 +431,24 @@ public sealed partial class ComposerViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ReasoningLevelLabel));
         OnPropertyChanged(nameof(ReasoningLevelTooltip));
+        UpdateReasoningLevelSelection(value);
         if (_suppressSelection || SelectedModel is null || string.IsNullOrWhiteSpace(value)) return;
         ReasoningLevelChanged?.Invoke(SelectedModel, value);
+    }
+
+    [RelayCommand]
+    public void ToggleReasoningMenu()
+    {
+        if (!HasReasoningLevels) return;
+        IsReasoningMenuOpen = !IsReasoningMenuOpen;
+    }
+
+    [RelayCommand]
+    public void SelectReasoningLevel(string? level)
+    {
+        IsReasoningMenuOpen = false;
+        if (string.IsNullOrWhiteSpace(level) || !AvailableReasoningLevels.Contains(level)) return;
+        SelectedReasoningLevel = level;
     }
 
     [RelayCommand]
@@ -445,7 +466,9 @@ public sealed partial class ComposerViewModel : ObservableObject
         _suppressSelection = true;
         try
         {
+            IsReasoningMenuOpen = false;
             AvailableReasoningLevels.Clear();
+            ReasoningLevelOptions.Clear();
             if (model?.ReasoningLevels is { Count: > 0 } levels)
             {
                 foreach (var lv in levels)
@@ -453,6 +476,10 @@ public sealed partial class ComposerViewModel : ObservableObject
                     if (!string.IsNullOrWhiteSpace(lv) && !AvailableReasoningLevels.Contains(lv))
                     {
                         AvailableReasoningLevels.Add(lv);
+                        ReasoningLevelOptions.Add(new ReasoningLevelOptionViewModel(
+                            lv,
+                            FormatReasoningLevel(lv),
+                            FormatReasoningLevelDescription(lv)));
                     }
                 }
             }
@@ -469,6 +496,7 @@ public sealed partial class ComposerViewModel : ObservableObject
                 SelectedReasoningLevel = null;
             }
             _confirmedReasoningLevel = SelectedReasoningLevel;
+            UpdateReasoningLevelSelection(SelectedReasoningLevel);
             OnPropertyChanged(nameof(HasReasoningLevels));
             OnPropertyChanged(nameof(ReasoningLevelLabel));
             OnPropertyChanged(nameof(ReasoningLevelTooltip));
@@ -476,6 +504,15 @@ public sealed partial class ComposerViewModel : ObservableObject
         finally
         {
             _suppressSelection = prevSuppress;
+        }
+    }
+
+    private void UpdateReasoningLevelSelection(string? activeLevel)
+    {
+        foreach (var opt in ReasoningLevelOptions)
+        {
+            opt.IsSelected = !string.IsNullOrWhiteSpace(activeLevel) &&
+                             string.Equals(opt.Level, activeLevel, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -490,6 +527,18 @@ public sealed partial class ComposerViewModel : ObservableObject
         "max" or "xhigh" => "最大",
         null or "" => "默认",
         _ => level!,
+    };
+
+    public static string FormatReasoningLevelDescription(string? level) => level?.Trim().ToLowerInvariant() switch
+    {
+        "disabled" or "none" or "off" => "直接回复，不启用深度推理。",
+        "enabled" => "启用模型推理过程。",
+        "minimal" => "轻量思考，最快响应。",
+        "low" => "简短推理，适合常规问题。",
+        "medium" => "平衡推理深度与响应速度。",
+        "high" => "深度思考，适合复杂任务。",
+        "max" or "xhigh" => "充分推理，追求最高质量。",
+        _ => "使用该思考深度档位。",
     };
 
     partial void OnModeChanged(string value)
@@ -1261,4 +1310,17 @@ public static class ComposerCompletion
 
         return false;
     }
+}
+
+/// <summary>One selectable reasoning effort option inside the composer reasoning popover.</summary>
+public sealed partial class ReasoningLevelOptionViewModel(string level, string label, string description) : ObservableObject
+{
+    public string Level { get; } = level;
+
+    public string Label { get; } = label;
+
+    public string Description { get; } = description;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }

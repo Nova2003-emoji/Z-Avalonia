@@ -349,11 +349,12 @@ public partial class MainWindow : Window
             dragging = false;
             handle.Classes.Remove("dragging");
             host.Classes.Remove("dragging");
+            host.ClearValue(TransitionsProperty);
             if (pointer is not null && Equals(pointer.Captured, handle))
             {
                 pointer.Capture(null);
             }
-            _viewModel.Layout.SaveNow();
+            _viewModel.Layout.EndInteractiveResize();
         }
 
         handle.PointerPressed += (_, e) =>
@@ -370,8 +371,10 @@ public partial class MainWindow : Window
             dragging = true;
             startPos = e.GetPosition(this);
             startSize = getSize();
+            _viewModel.Layout.BeginInteractiveResize();
             handle.Classes.Add("dragging");
             host.Classes.Add("dragging");
+            host.Transitions = null;
             e.Pointer.Capture(handle);
             e.Handled = true;
         };

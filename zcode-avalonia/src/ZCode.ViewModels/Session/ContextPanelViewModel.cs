@@ -226,10 +226,14 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
             ? ModelDisplayFormatter.Format($"{model.ProviderId}/{model.ModelId}", _modelCatalog?.Invoke())
             : "—";
         Categories.Clear();
-        foreach (var category in composition.Categories
-                     .OrderByDescending(category => category.Tokens))
+        if (composition.Categories is { Length: > 0 } rawCategories)
         {
-            Categories.Add(new ContextCategoryViewModel(category));
+            foreach (var category in rawCategories
+                         .Where(category => category is not null)
+                         .OrderByDescending(category => category.Tokens))
+            {
+                Categories.Add(new ContextCategoryViewModel(category));
+            }
         }
 
         StatusText = $"{Phase} · {Categories.Count} 类 · 估算 {FormatTokens(composition.EstimatedTokens)}";

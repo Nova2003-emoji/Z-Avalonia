@@ -284,4 +284,201 @@ public sealed class UxPolishRegressionTests : IDisposable
             return Task.FromResult("chore: test commit");
         }
     }
+
+    [Fact]
+    public void ContextPanelViewModel_handles_null_categories_without_throwing()
+    {
+        using var panel = new ContextPanelViewModel(null, () => "s1");
+        panel.Apply(new SessionContextCompositionResult
+        {
+            SessionId = "s1",
+            Composition = new ContextCompositionDto
+            {
+                SessionId = "s1",
+                Phase = "request",
+                EstimatedTokens = 1200,
+                Categories = null!,
+            },
+        });
+
+        Assert.True(panel.IsAvailable);
+        Assert.Empty(panel.Categories);
+        Assert.Equal(1200, panel.UsedTokens);
+    }
+
+    [Fact]
+    public void ComposerViewModel_reasoning_popover_lists_options_and_selects_level()
+    {
+        var composer = new ComposerViewModel();
+        var model = new ModelDescriptor(
+            "p1", "m1", "Model 1", null, Selected: true, Available: true,
+            ProviderName: "Provider 1",
+            ReasoningLevels: ["low", "medium", "high"],
+            CurrentReasoningLevel: "high");
+        composer.SetModels([model]);
+
+        Assert.True(composer.HasReasoningLevels);
+        Assert.Equal(3, composer.ReasoningLevelOptions.Count);
+        Assert.True(composer.ReasoningLevelOptions[2].IsSelected);
+
+        composer.ToggleReasoningMenuCommand.Execute(null);
+        Assert.True(composer.IsReasoningMenuOpen);
+
+        string? selectedEvent = null;
+        composer.ReasoningLevelChanged += (_, level) => selectedEvent = level;
+        composer.SelectReasoningLevelCommand.Execute("medium");
+
+        Assert.False(composer.IsReasoningMenuOpen);
+        Assert.Equal("medium", composer.SelectedReasoningLevel);
+        Assert.Equal("中", composer.ReasoningLevelLabel);
+        Assert.Equal("medium", selectedEvent);
+        Assert.True(composer.ReasoningLevelOptions[1].IsSelected);
+        Assert.False(composer.ReasoningLevelOptions[2].IsSelected);
+    }
+
+    [Fact]
+    public void WorkbenchLayoutViewModel_interactive_resize_defers_disk_writes_until_drag_end()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"zcode-layout-{Guid.NewGuid():N}.json");
+        try
+        {
+            var layout = new WorkbenchLayoutViewModel(tempPath);
+            layout.BeginInteractiveResize();
+            layout.RightDrawerWidth = 500;
+            layout.RightDrawerWidth = 540;
+            layout.SidebarWidth = 280;
+            Assert.False(File.Exists(tempPath));
+
+            layout.EndInteractiveResize();
+            Assert.True(File.Exists(tempPath));
+
+            var reloaded = new WorkbenchLayoutViewModel(tempPath);
+            Assert.Equal(540, reloaded.RightDrawerWidth);
+            Assert.Equal(280, reloaded.SidebarWidth);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
+    public async Task FileTreeViewModel_expands_tree_classifies_file_types_and_toggles_full_viewer()
+    {
+        var fs = new TreeFakeFsService();
+        using var vm = new FileTreeViewModel(fs, () => "/workspace/my-app");
+        await vm.LoadAsync();
+
+        Assert.Equal("my-app", vm.WorkspaceName);
+        Assert.True(vm.IsShowingDirectory);
+        Assert.False(vm.IsViewingFile);
+        Assert.Equal(3, vm.Entries.Count); // directory sorted first, then files
+        Assert.True(vm.Entries[0].IsDirectory);
+        Assert.Equal("src", vm.Entries[0].Name);
+        Assert.Equal("IconFolder", vm.Entries[0].IconKey);
+        Assert.Equal("GIT", vm.Entries[1].TypeBadge);
+        Assert.Equal("IconGitBranch", vm.Entries[1].IconKey);
+        Assert.Equal("MD", vm.Entries[2].TypeBadge);
+        Assert.Equal("IconFileText", vm.Entries[2].IconKey);
+
+        // Expand subdirectory in-place with child indentation.
+        await vm.OpenAsync(vm.Entries[0]);
+        Assert.Equal(5, vm.Entries.Count);
+        Assert.True(vm.Entries[0].IsExpanded);
+        Assert.Equal("IconFolderOpen", vm.Entries[0].IconKey);
+        Assert.Equal("App.cs", vm.Entries[1].Name);
+        Assert.Equal(1, vm.Entries[1].Depth);
+        Assert.Equal(16.0, vm.Entries[1].IndentWidth);
+        Assert.Equal("C#", vm.Entries[1].TypeBadge);
+        Assert.Equal("DLL", vm.Entries[2].TypeBadge);
+        Assert.True(vm.Entries[2].IsBinaryMuted);
+
+        // Live filter narrows tree while keeping parent directory visible.
+        vm.SearchQuery = "App.cs";
+        Assert.Equal(2, vm.Entries.Count);
+        Assert.Equal("src", vm.Entries[0].Name);
+        Assert.Equal("App.cs", vm.Entries[1].Name);
+
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Equal(5, vm.Entries.Count);
+
+        // Opening a file switches to dedicated full-height viewer; closing returns to preserved tree.
+        await vm.OpenAsync(vm.Entries[1]);
+        Assert.True(vm.IsViewingFile);
+        Assert.False(vm.IsShowingDirectory);
+        Assert.Equal("App.cs", vm.SelectedFileName);
+        Assert.Equal("C#", vm.SelectedFileTypeBadge);
+        Assert.Contains("class App", vm.PreviewText);
+
+        vm.CloseFileViewerCommand.Execute(null);
+        Assert.False(vm.IsViewingFile);
+        Assert.True(vm.IsShowingDirectory);
+        Assert.Equal(5, vm.Entries.Count);
+    }
+
+    private sealed class TreeFakeFsService : IFsService
+    {
+        public event Action<FsChange>? Changed { add { } remove { } }
+
+        public Task<FsListResult> ListAsync(string? path = null, int depth = 1,
+            string? workspacePath = null, CancellationToken ct = default)
+        {
+            var rel = FileTreeViewModel.NormalizeRelative(path);
+            if (rel == "src")
+            {
+                return Task.FromResult(new FsListResult
+                {
+                    Path = "/workspace/my-app/src",
+                    RelativePath = "src",
+                    Entries =
+                    [
+                        new FsEntryDto { Name = "App.cs", Path = "/workspace/my-app/src/App.cs", RelativePath = "src/App.cs", Kind = "file", Size = 128 },
+                        new FsEntryDto { Name = "native.dll", Path = "/workspace/my-app/src/native.dll", RelativePath = "src/native.dll", Kind = "file", Size = 5242880 },
+                    ],
+                });
+            }
+            return Task.FromResult(new FsListResult
+            {
+                Path = "/workspace/my-app",
+                RelativePath = string.Empty,
+                Entries =
+                [
+                    new FsEntryDto { Name = "README.md", Path = "/workspace/my-app/README.md", RelativePath = "README.md", Kind = "file", Size = 512 },
+                    new FsEntryDto { Name = "src", Path = "/workspace/my-app/src", RelativePath = "src", Kind = "directory", Size = 0 },
+                    new FsEntryDto { Name = ".gitignore", Path = "/workspace/my-app/.gitignore", RelativePath = ".gitignore", Kind = "file", Size = 64 },
+                ],
+            });
+        }
+
+        public Task<FsReadResult> ReadAsync(string path, long? maxBytes = null,
+            string? workspacePath = null, CancellationToken ct = default) =>
+            Task.FromResult(new FsReadResult
+            {
+                Path = "/workspace/my-app/" + path,
+                RelativePath = path,
+                Content = "public class App {}\n",
+                BytesRead = 20,
+                TotalBytes = 20,
+                MtimeMs = 1,
+            });
+
+        public Task<FsWriteResult> WriteAsync(string path, string content, string? workspacePath = null, CancellationToken ct = default) =>
+            Task.FromResult(new FsWriteResult
+            {
+                Path = "/workspace/my-app/" + path,
+                RelativePath = path,
+                BytesWritten = content.Length,
+                MtimeMs = 2,
+            });
+
+        public Task<FsSearchResult> SearchAsync(string query, string mode = "content", string? path = null, int limit = 200,
+            bool caseSensitive = false, string? workspacePath = null, CancellationToken ct = default) =>
+            Task.FromResult(new FsSearchResult { Query = query, Mode = mode });
+
+        public Task<FsWatchResult> WatchAsync(string? path = null, bool recursive = true, string? workspacePath = null, CancellationToken ct = default) =>
+            Task.FromResult(new FsWatchResult { WatchId = "w1", Path = "/workspace/my-app", Recursive = recursive });
+
+        public Task UnwatchAsync(string watchId, CancellationToken ct = default) => Task.CompletedTask;
+        public void Dispose() { }
+    }
 }

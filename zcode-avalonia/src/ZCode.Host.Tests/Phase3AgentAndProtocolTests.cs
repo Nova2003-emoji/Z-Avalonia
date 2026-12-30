@@ -1263,4 +1263,52 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         }
         Assert.Equal(10, forkedRowId);
     }
+
+    [Fact]
+    public async Task SessionContextComposition_UnwrapsNestedCompositionEnvelopeFromAgent()
+    {
+        var factory = new FakeAgentFactory(ws => new FakeAgentClient
+        {
+            WorkspacePath = ws,
+            OnRequest = (method, p) =>
+            {
+                if (method == "v4/conversation/contextComposition")
+                {
+                    return Task.FromResult<JsonNode?>(new JsonObject
+                    {
+                        ["composition"] = new JsonObject
+                        {
+                            ["sessionId"] = "sess-ctx",
+                            ["phase"] = "request",
+                            ["estimatedTokens"] = 4200,
+                            ["categories"] = new JsonArray
+                            {
+                                new JsonObject { ["id"] = "messages", ["label"] = "对话消息", ["tokens"] = 4200 },
+                            },
+                        },
+                    });
+                }
+                return Task.FromResult<JsonNode?>(new JsonObject { ["ok"] = true });
+            },
+            OnCommand = env => Task.FromResult<JsonNode?>(new JsonObject
+            {
+                ["status"] = "accepted",
+                ["result"] = new JsonObject { ["sessionId"] = "sess-ctx" },
+            }),
+        });
+
+        await using var rt = InProcessHostFactory.CreateRuntime(
+            paths: _paths,
+            launchWorkspace: _tempWorkspace,
+            agentFactory: factory,
+            supervisorOptions: new AgentSupervisorOptions { EnableReaper = false });
+
+        using (await CallRpcAsync(rt, "session.create", new JsonObject { ["workspacePath"] = _tempWorkspace })) { }
+        using var ctxDoc = await CallRpcAsync(rt, "session.contextComposition", new JsonObject { ["sessionId"] = "sess-ctx" });
+        Assert.False(ctxDoc.RootElement.TryGetProperty("error", out _));
+        var composition = ctxDoc.RootElement.GetProperty("result").GetProperty("composition");
+        Assert.Equal("request", composition.GetProperty("phase").GetString());
+        Assert.Equal(4200, composition.GetProperty("estimatedTokens").GetInt64());
+        Assert.Equal(1, composition.GetProperty("categories").GetArrayLength());
+    }
 }
