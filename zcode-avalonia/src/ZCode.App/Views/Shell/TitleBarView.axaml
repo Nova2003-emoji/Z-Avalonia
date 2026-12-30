@@ -41,7 +41,7 @@
       <!-- Left: sidebar toggle + workspace / session breadcrumb -->
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
         <Button Classes="ghost-icon" Command="{Binding Layout.ToggleSidebarCommand}"
-                ToolTip.Tip="切换侧栏 (Ctrl+B)">
+                ToolTip.Tip="{DynamicResource Str_TitleBar_ToggleSidebar}">
           <controls:LucideIcon Data="{StaticResource IconSidebar}" Width="15" Height="15"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
@@ -73,7 +73,7 @@
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
           <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13"
                                Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="1" Text="搜索命令、会话或文件…"
+          <TextBlock Grid.Column="1" Text="{DynamicResource Str_TitleBar_SearchPlaceholder}"
                      FontSize="{DynamicResource FontSizeSm}"
                      Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" MaxLines="1"/>
@@ -102,7 +102,7 @@
               <Button x:Name="SystemMonitorButton" Classes="sysTrigger"
                       AutomationProperties.AutomationId="SystemMonitorButton"
                       Command="{Binding SystemMonitor.ToggleDetailCommand}"
-                      ToolTip.Tip="切换监控范围（整机系统 / ZCode 应用）">
+                      ToolTip.Tip="{DynamicResource Str_TitleBar_SysMonitorTip}">
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <controls:LucideIcon Data="{StaticResource IconMonitor}" Width="12" Height="12"
                                        Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
@@ -248,7 +248,7 @@
                   <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <controls:LucideIcon Data="{StaticResource IconThermometer}" Width="12" Height="12"
                                          Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <TextBlock Text="温度" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="{DynamicResource Str_TitleBar_SysTemp}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                     <TextBlock Text="{Binding SystemMonitor.TemperatureLabel}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}"/>
                   </StackPanel>
@@ -261,7 +261,7 @@
                   <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <controls:LucideIcon Data="{StaticResource IconActivity}" Width="12" Height="12"
                                          Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <TextBlock Text="线程" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="{DynamicResource Str_TitleBar_SysThreads}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
                     <TextBlock Text="{Binding SystemMonitor.AppThreadLabel}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}"/>
                   </StackPanel>
@@ -278,7 +278,7 @@
                  IsOpen="{Binding SystemMonitor.IsDetailOpen, Mode=TwoWay}">
             <Border Classes="popoverCard" Width="210" Padding="6" Margin="4">
               <StackPanel Spacing="2">
-                <TextBlock Text="监控范围" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
+                <TextBlock Text="{DynamicResource Str_TitleBar_SysScopeHeader}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
                            Margin="10,4,10,4"/>
 
                 <Button Classes="scopeOption" Classes.active="{Binding SystemMonitor.IsSystemScope}"
@@ -288,7 +288,7 @@
                     <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconMonitor}"
                                          Width="14" Height="14"
                                          Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Text="整机系统" FontSize="{DynamicResource FontSizeCaption}"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_TitleBar_SysScopeSystem}" FontSize="{DynamicResource FontSizeCaption}"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
                                          Width="13" Height="13"
@@ -304,7 +304,7 @@
                     <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAppWindow}"
                                          Width="14" Height="14"
                                          Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Text="ZCode 应用" FontSize="{DynamicResource FontSizeCaption}"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_TitleBar_SysScopeApp}" FontSize="{DynamicResource FontSizeCaption}"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
                                          Width="13" Height="13"
@@ -326,7 +326,7 @@
         </Panel>
 
         <Button Classes="ghost-icon" Command="{Binding ToggleSessionMenuCommand}"
-                ToolTip.Tip="会话操作">
+                ToolTip.Tip="{DynamicResource Str_TitleBar_MoreActions}">
           <controls:LucideIcon Data="{StaticResource IconMoreHorizontal}" Width="15" Height="15"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
@@ -335,14 +335,14 @@
 
         <Button Classes="ghost-icon" Command="{Binding Layout.ToggleRightDrawerCommand}"
                 AutomationProperties.AutomationId="ToggleRightDrawerButton"
-                ToolTip.Tip="切换右侧抽屉 (Ctrl+Alt+B)">
+                ToolTip.Tip="{DynamicResource Str_TitleBar_ToggleDrawer}">
           <controls:LucideIcon Data="{StaticResource IconPanelRight}" Width="15" Height="15"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
 
         <Button Classes="ghost-icon" Command="{Binding Layout.ToggleTerminalCommand}"
                 AutomationProperties.AutomationId="ToggleTerminalButton"
-                ToolTip.Tip="切换底部终端 (Ctrl+`)">
+                ToolTip.Tip="{DynamicResource Str_TitleBar_ToggleTerminal}">
           <controls:LucideIcon Data="{StaticResource IconTerminal}" Width="15" Height="15"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
@@ -361,7 +361,7 @@
         </Button>
 
         <Button Classes="ghost-icon" Command="{Binding OpenSettingsAtCommand}" CommandParameter="basics"
-                ToolTip.Tip="设置 (Ctrl+,)">
+                ToolTip.Tip="{DynamicResource Str_TitleBar_OpenSettings}">
           <controls:LucideIcon Data="{StaticResource IconSettings}" Width="15" Height="15"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>

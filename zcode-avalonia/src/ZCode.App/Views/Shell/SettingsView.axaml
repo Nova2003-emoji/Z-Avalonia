@@ -178,11 +178,11 @@
           <Button Classes="navItem"
                   AutomationProperties.AutomationId="BackToChatButton"
                   Click="OnBackToChatClick"
-                  ToolTip.Tip="返回对话 (Esc)">
+                  ToolTip.Tip="{DynamicResource Str_Settings_BackToChatTip}">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="14" Height="14"
                                    Foreground="{DynamicResource TextSecondary}"/>
-              <TextBlock Text="返回对话" VerticalAlignment="Center" FontWeight="Medium"
+              <TextBlock Text="{DynamicResource Str_Settings_BackToChat}" VerticalAlignment="Center" FontWeight="Medium"
                          Foreground="{DynamicResource TextPrimary}"/>
             </StackPanel>
           </Button>
@@ -197,91 +197,91 @@
             <TextBox Grid.Column="1" Classes="flat"
                      AutomationProperties.AutomationId="SettingsSearchBox"
                      Text="{Binding SettingsSearchQuery, Mode=TwoWay}"
-                     PlaceholderText="搜索设置…"
+                     PlaceholderText="{DynamicResource Str_Settings_SearchPlaceholder}"
                      FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
 
         <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="10,0,10,16">
           <StackPanel Spacing="1">
-            <TextBlock Classes="navSection" Margin="10,8,10,4" Text="基础设置"
+            <TextBlock Classes="navSection" Margin="10,8,10,4" Text="{DynamicResource Str_Settings_SecBasics}"
                        IsVisible="{Binding ShowGroupBasics}"/>
             <Button Classes="navItem" Classes.active="{Binding IsAppearancePage}" IsVisible="{Binding ShowNavAppearance}"
                     Command="{Binding SelectPageCommand}" CommandParameter="appearance">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconSliders}" Width="14" Height="14"/>
-                <TextBlock Text="外观与工作台" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavAppearance}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsAccountPage}" IsVisible="{Binding ShowNavAccount}"
                     Command="{Binding SelectPageCommand}" CommandParameter="account">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconUser}" Width="14" Height="14"/>
-                <TextBlock Text="账号与模型" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavAccount}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsProvidersPage}" IsVisible="{Binding ShowNavProviders}"
                     Command="{Binding SelectPageCommand}" CommandParameter="providers">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconKey}" Width="14" Height="14"/>
-                <TextBlock Text="自定义 Provider" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavProviders}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsRemotePage}" IsVisible="{Binding ShowNavRemote}"
                     Command="{Binding SelectPageCommand}" CommandParameter="remote">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconServer}" Width="14" Height="14"/>
-                <TextBlock Text="远端设备 (SSH)" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavRemote}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsNotificationsPage}" IsVisible="{Binding ShowNavNotifications}"
                     Command="{Binding SelectPageCommand}" CommandParameter="notifications">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconBell}" Width="14" Height="14"/>
-                <TextBlock Text="通知与系统偏好" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavNotifications}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsShortcutsPage}" IsVisible="{Binding ShowNavShortcuts}"
                     Command="{Binding SelectPageCommand}" CommandParameter="shortcuts">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconCommand}" Width="14" Height="14"/>
-                <TextBlock Text="快捷键" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavShortcuts}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
 
-            <TextBlock Classes="navSection" Text="Agent 能力" IsVisible="{Binding ShowGroupAgent}"/>
+            <TextBlock Classes="navSection" Text="{DynamicResource Str_Settings_SecAgent}" IsVisible="{Binding ShowGroupAgent}"/>
             <Button Classes="navItem" Classes.active="{Binding IsInstructionsPage}" IsVisible="{Binding ShowNavInstructions}"
                     Command="{Binding SelectPageCommand}" CommandParameter="instructions">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconBookOpen}" Width="14" Height="14"/>
-                <TextBlock Text="指令与记忆" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavInstructions}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsSubagentsPage}" IsVisible="{Binding ShowNavSubagents}"
                     Command="{Binding SelectPageCommand}" CommandParameter="subagents">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconCpu}" Width="14" Height="14"/>
-                <TextBlock Text="Subagents" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavSubagents}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
 
-            <TextBlock Classes="navSection" Text="数据与统计" IsVisible="{Binding ShowGroupData}"/>
+            <TextBlock Classes="navSection" Text="{DynamicResource Str_Settings_SecData}" IsVisible="{Binding ShowGroupData}"/>
             <Button Classes="navItem" Classes.active="{Binding IsProjectsPage}" IsVisible="{Binding ShowNavProjects}"
                     Command="{Binding SelectPageCommand}" CommandParameter="projects">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
-                <TextBlock Text="项目与回收站" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavProjects}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="navItem" Classes.active="{Binding IsDiagnosticsPage}" IsVisible="{Binding ShowNavDiagnostics}"
                     Command="{Binding SelectPageCommand}" CommandParameter="diagnostics">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <controls:LucideIcon Data="{StaticResource IconActivity}" Width="14" Height="14"/>
-                <TextBlock Text="诊断与日志" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource Str_Settings_NavDiagnostics}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
 
-            <TextBlock Text="未找到匹配的设置项" FontSize="{DynamicResource FontSizeSm}"
+            <TextBlock Text="{DynamicResource Str_Settings_NoNavMatch}" FontSize="{DynamicResource FontSizeSm}"
                        Foreground="{DynamicResource TextMuted}"
                        Margin="10,16,10,0" TextWrapping="Wrap"
                        IsVisible="{Binding !HasAnyNavMatch}"/>
@@ -324,13 +324,13 @@
           <StackPanel Spacing="18" IsVisible="{Binding IsAppearancePage}">
             <!-- 界面设置 -->
             <StackPanel Spacing="8">
-              <TextBlock Text="界面" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+              <TextBlock Text="{DynamicResource Str_Settings_AppearanceGroup}" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimary}"/>
               <Border Classes="rowCard">
                 <StackPanel>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="主题" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_ThemeMode}" VerticalAlignment="Center"/>
                       <Border Grid.Column="1" VerticalAlignment="Center"
                               Background="{DynamicResource BgElevated}"
                               BorderBrush="{DynamicResource BorderSubtle}"
@@ -342,7 +342,7 @@
                                   AutomationProperties.AutomationId="ThemeModeLightButton">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                               <controls:LucideIcon Data="{StaticResource IconSun}" Width="13" Height="13"/>
-                              <TextBlock Text="浅色" VerticalAlignment="Center"/>
+                              <TextBlock Text="{DynamicResource Str_Settings_ThemeLight}" VerticalAlignment="Center"/>
                             </StackPanel>
                           </Button>
                           <Button Classes="themeSeg" Classes.active="{Binding Layout.IsDarkTheme}"
@@ -350,7 +350,7 @@
                                   AutomationProperties.AutomationId="ThemeModeDarkButton">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                               <controls:LucideIcon Data="{StaticResource IconMoon}" Width="13" Height="13"/>
-                              <TextBlock Text="深色" VerticalAlignment="Center"/>
+                              <TextBlock Text="{DynamicResource Str_Settings_ThemeDark}" VerticalAlignment="Center"/>
                             </StackPanel>
                           </Button>
                           <Button Classes="themeSeg" Classes.active="{Binding Layout.IsSystemTheme}"
@@ -358,8 +358,36 @@
                                   AutomationProperties.AutomationId="ThemeModeSystemButton">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                               <controls:LucideIcon Data="{StaticResource IconMonitor}" Width="13" Height="13"/>
-                              <TextBlock Text="跟随系统" VerticalAlignment="Center"/>
+                              <TextBlock Text="{DynamicResource Str_Settings_ThemeSystem}" VerticalAlignment="Center"/>
                             </StackPanel>
+                          </Button>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_UiLanguage}" VerticalAlignment="Center"/>
+                      <Border Grid.Column="1" VerticalAlignment="Center"
+                              Background="{DynamicResource BgElevated}"
+                              BorderBrush="{DynamicResource BorderSubtle}"
+                              BorderThickness="1" CornerRadius="8" Padding="3"
+                              AutomationProperties.AutomationId="UiLanguageSegmentGroup">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Button Classes="themeSeg" Classes.active="{Binding Layout.IsZhCnLanguage}"
+                                  Command="{Binding Layout.SetUiLanguageCommand}" CommandParameter="zh-CN"
+                                  AutomationProperties.AutomationId="UiLanguageZhCnButton">
+                            <TextBlock Text="{DynamicResource Str_Settings_LangZhCn}" VerticalAlignment="Center"/>
+                          </Button>
+                          <Button Classes="themeSeg" Classes.active="{Binding Layout.IsEnUsLanguage}"
+                                  Command="{Binding Layout.SetUiLanguageCommand}" CommandParameter="en-US"
+                                  AutomationProperties.AutomationId="UiLanguageEnUsButton">
+                            <TextBlock Text="{DynamicResource Str_Settings_LangEnUs}" VerticalAlignment="Center"/>
+                          </Button>
+                          <Button Classes="themeSeg" Classes.active="{Binding Layout.IsSystemLanguage}"
+                                  Command="{Binding Layout.SetUiLanguageCommand}" CommandParameter="system"
+                                  AutomationProperties.AutomationId="UiLanguageSystemButton">
+                            <TextBlock Text="{DynamicResource Str_Settings_LangSystem}" VerticalAlignment="Center"/>
                           </Button>
                         </StackPanel>
                       </Border>
@@ -367,11 +395,11 @@
                   </Border>
                   <Border Classes="settingRowLast">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="界面字号" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_UiFontSize}" VerticalAlignment="Center"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Button Classes="subtleAction" Content="−" Padding="8,4" MinWidth="28"
                                 Command="{Binding Layout.DecrementUiFontSizeCommand}"
-                                ToolTip.Tip="减小界面字号"/>
+                                ToolTip.Tip="{DynamicResource Str_Settings_DecUiFont}"/>
                         <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputBorder}"
                                 BorderThickness="1" CornerRadius="6" Padding="10,2" Height="30" MinWidth="78">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" VerticalAlignment="Center">
@@ -387,7 +415,7 @@
                         </Border>
                         <Button Classes="subtleAction" Content="+" Padding="8,4" MinWidth="28"
                                 Command="{Binding Layout.IncrementUiFontSizeCommand}"
-                                ToolTip.Tip="增大界面字号"/>
+                                ToolTip.Tip="{DynamicResource Str_Settings_IncUiFont}"/>
                       </StackPanel>
                     </Grid>
                   </Border>
@@ -397,13 +425,13 @@
 
             <!-- 代码设置 -->
             <StackPanel Spacing="8">
-              <TextBlock Text="代码" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+              <TextBlock Text="{DynamicResource Str_Settings_CodeGroup}" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimary}"/>
               <Border Classes="rowCard">
                 <StackPanel>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="浅色代码主题" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_LightCodeTheme}" VerticalAlignment="Center"/>
                       <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                                 ItemsSource="{Binding LightCodeThemeOptions}"
                                 SelectedValue="{Binding Layout.LightCodeTheme, Mode=TwoWay}"
@@ -417,7 +445,7 @@
                   </Border>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="深色代码主题" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_DarkCodeTheme}" VerticalAlignment="Center"/>
                       <ComboBox Grid.Column="1" MinWidth="176" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                                 ItemsSource="{Binding DarkCodeThemeOptions}"
                                 SelectedValue="{Binding Layout.DarkCodeTheme, Mode=TwoWay}"
@@ -431,7 +459,7 @@
                   </Border>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="显示行号" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_ShowLineNumbers}" VerticalAlignment="Center"/>
                       <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                     IsChecked="{Binding Layout.CodeShowLineNumbers, Mode=TwoWay}"
                                     OnContent="" OffContent=""
@@ -440,7 +468,7 @@
                   </Border>
                   <Border Classes="settingRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="长行自动换行" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_WordWrap}" VerticalAlignment="Center"/>
                       <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                     IsChecked="{Binding Layout.CodeWordWrap, Mode=TwoWay}"
                                     OnContent="" OffContent=""
@@ -449,11 +477,11 @@
                   </Border>
                   <Border Classes="settingRowLast">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="代码字号" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_CodeFontSize}" VerticalAlignment="Center"/>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Button Classes="subtleAction" Content="−" Padding="8,4" MinWidth="28"
                                 Command="{Binding Layout.DecrementCodeFontSizeCommand}"
-                                ToolTip.Tip="减小代码字号"/>
+                                ToolTip.Tip="{DynamicResource Str_Settings_DecCodeFont}"/>
                         <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputBorder}"
                                 BorderThickness="1" CornerRadius="6" Padding="10,2" Height="30" MinWidth="78">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" VerticalAlignment="Center">
@@ -565,7 +593,7 @@
                   </Border>
                   <Border Classes="settingRowLast">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="显示底部状态条" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_ShowStatusBar}" VerticalAlignment="Center"/>
                       <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                     IsChecked="{Binding Layout.StatusBarVisible, Mode=TwoWay}" OnContent="" OffContent=""/>
                     </Grid>
@@ -589,18 +617,18 @@
                       </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <Button Classes="primaryAction" Content="登录" Command="{Binding LoginCommand}"
+                      <Button Classes="primaryAction" Content="{DynamicResource Str_Settings_Login}" Command="{Binding LoginCommand}"
                               IsEnabled="{Binding !IsAuthBusy}" IsVisible="{Binding CanShowLoginButton}"/>
-                      <Button Classes="subtleAction" Content="取消登录" Command="{Binding CancelLoginCommand}"
+                      <Button Classes="subtleAction" Content="{DynamicResource Str_Settings_CancelLogin}" Command="{Binding CancelLoginCommand}"
                               IsVisible="{Binding CanShowCancelLoginButton}"/>
-                      <Button Classes="dangerAction" Content="退出登录" Command="{Binding LogoutCommand}"
+                      <Button Classes="dangerAction" Content="{DynamicResource Str_Settings_Logout}" Command="{Binding LogoutCommand}"
                               IsEnabled="{Binding !IsAuthBusy}" IsVisible="{Binding CanShowLogoutButton}"/>
                     </StackPanel>
                   </Grid>
                 </Border>
                 <Border Classes="settingRowLast">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                    <TextBlock Grid.Column="0" Classes="rowLabel" Text="认证 Provider" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="0" Classes="rowLabel" Text="{DynamicResource Str_Settings_AuthProvider}" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="1" MinWidth="188" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"
                               ItemsSource="{Binding Providers}" SelectedValue="{Binding SelectedProvider, Mode=TwoWay}"
                               SelectedValueBinding="{Binding Id, DataType=vm:AuthProviderViewModel}" IsEnabled="{Binding !IsAuthBusy}">
@@ -621,7 +649,7 @@
               <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Classes="cardTitle" Text="官方订阅额度" VerticalAlignment="Center"/>
+                    <TextBlock Classes="cardTitle" Text="{DynamicResource Str_Settings_OfficialQuota}" VerticalAlignment="Center"/>
                     <Border Background="{DynamicResource AccentSubtle}" CornerRadius="4" Padding="7,2"
                             VerticalAlignment="Center" IsVisible="{Binding HasCodingPlanPlanName}">
                       <TextBlock Text="{Binding CodingPlanPlanName}" FontSize="{DynamicResource FontSizeXs}"

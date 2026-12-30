@@ -56,13 +56,13 @@
             <StackPanel Grid.Column="0" Classes="cardActions" Orientation="Horizontal" Spacing="2">
               <Button Classes="ghost-icon" Width="24" Height="24"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).CopyCardCommand}"
-                      CommandParameter="{Binding}" ToolTip.Tip="复制">
+                      CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Str_Card_Copy}">
                 <controls:LucideIcon Data="{StaticResource IconCopy}" Width="12" Height="12"
                                      Foreground="{DynamicResource TextMuted}"/>
               </Button>
               <Button Classes="ghost-icon" Width="24" Height="24"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RewindCardCommand}"
-                      CommandParameter="{Binding}" ToolTip.Tip="回退">
+                      CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Str_Card_Rewind}">
                 <controls:LucideIcon Data="{StaticResource IconRewind}" Width="12" Height="12"
                                      Foreground="{DynamicResource TextMuted}"/>
               </Button>
@@ -80,7 +80,7 @@
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsStreaming}">
             <Border Classes="pulseDot" Width="7" Height="7" CornerRadius="4"
                     Background="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
-            <TextBlock Text="正在生成…" FontSize="{DynamicResource FontSizeXs}"
+            <TextBlock Text="{DynamicResource Str_Card_Streaming}" FontSize="{DynamicResource FontSizeXs}"
                        Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
           </StackPanel>
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding ShowFooter}"
@@ -94,13 +94,13 @@
             <StackPanel Grid.Column="1" Classes="cardActions" Orientation="Horizontal" Spacing="2">
               <Button Classes="ghost-icon" Width="24" Height="24"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).CopyCardCommand}"
-                      CommandParameter="{Binding}" ToolTip.Tip="复制">
+                      CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Str_Card_Copy}">
                 <controls:LucideIcon Data="{StaticResource IconCopy}" Width="12" Height="12"
                                      Foreground="{DynamicResource TextMuted}"/>
               </Button>
               <Button Classes="ghost-icon" Width="24" Height="24"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ForkCardCommand}"
-                      CommandParameter="{Binding}" ToolTip.Tip="分叉">
+                      CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Str_Card_Fork}">
                 <controls:LucideIcon Data="{StaticResource IconFork}" Width="12" Height="12"
                                      Foreground="{DynamicResource TextMuted}"/>
               </Button>
@@ -113,7 +113,7 @@
                 IsVisible="{Binding IsThinking}">
           <StackPanel Spacing="6">
             <Button Classes="cardHeader" Command="{Binding ToggleExpandedCommand}"
-                    ToolTip.Tip="展开 / 收起推理过程">
+                    ToolTip.Tip="{DynamicResource Str_Card_ToggleThinking}">
               <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="7">
                 <Grid Grid.Column="0" Width="13" Height="13" VerticalAlignment="Center">
                   <Border Classes="pulseDot" Width="7" Height="7" CornerRadius="4"
@@ -236,7 +236,7 @@
                 </ScrollViewer>
               </Border>
 
-              <Button Classes="cardAction" Content="在右侧抽屉查看"
+              <Button Classes="cardAction" Content="{DynamicResource Str_Card_OpenInDrawer}"
                       HorizontalAlignment="Left"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenCardDetailCommand}"
                       CommandParameter="{Binding}"/>

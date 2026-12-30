@@ -173,7 +173,7 @@
                                   AutomationProperties.AutomationId="QueueItemEditButton"
                                   Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).EditQueuedMessageCommand}"
                                   CommandParameter="{Binding}"
-                                  ToolTip.Tip="放回输入框编辑">
+                                  ToolTip.Tip="{DynamicResource Str_Composer_EditQueueTip}">
                             <controls:LucideIcon Data="{StaticResource IconPencil}" Width="11" Height="11"
                                                  Foreground="{DynamicResource TextSecondary}"/>
                           </Button>
@@ -181,7 +181,7 @@
                                   AutomationProperties.AutomationId="QueueItemRemoveButton"
                                   Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RemoveQueuedMessageCommand}"
                                   CommandParameter="{Binding}"
-                                  ToolTip.Tip="移除">
+                                  ToolTip.Tip="{DynamicResource Str_Common_Remove}">
                             <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
                                                  Foreground="{DynamicResource TextMuted}"/>
                           </Button>
@@ -214,7 +214,7 @@
                              Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                   <Button Classes="ghost" Padding="2,0"
                           Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Composer.RemoveAttachmentRefCommand}"
-                          CommandParameter="{Binding}" ToolTip.Tip="移除附件">
+                          CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Str_Composer_RemoveAttachmentTip}">
                     <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
                                          Foreground="{DynamicResource TextMuted}"/>
                   </Button>
@@ -233,7 +233,7 @@
             <TextBlock Grid.Column="1" Text="{Binding Goal.GoalText}" FontSize="{DynamicResource FontSizeSm}"
                        Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
                        VerticalAlignment="Center"/>
-            <Button Grid.Column="2" Classes="ghost" Content="编辑" FontSize="{DynamicResource FontSizeXs}" Padding="5,1"
+            <Button Grid.Column="2" Classes="ghost" Content="{DynamicResource Str_Common_Edit}" FontSize="{DynamicResource FontSizeXs}" Padding="5,1"
                     Command="{Binding Composer.ToggleGoalEditorCommand}"/>
           </Grid>
         </Border>
@@ -245,11 +245,11 @@
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
             <TextBox Grid.Column="0" Classes="flat"
                      Text="{Binding Goal.Objective, Mode=TwoWay}"
-                     PlaceholderText="输入会话目标（留空保存以清除）"
+                     PlaceholderText="{DynamicResource Str_Composer_GoalPlaceholder}"
                      FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center"/>
-            <Button Grid.Column="1" Classes="primary" Content="保存" FontSize="{DynamicResource FontSizeSm}"
+            <Button Grid.Column="1" Classes="primary" Content="{DynamicResource Str_Common_Save}" FontSize="{DynamicResource FontSizeSm}"
                     Padding="9,3" Command="{Binding Goal.SetCommand}"/>
-            <Button Grid.Column="2" Classes="ghost" Content="取消" FontSize="{DynamicResource FontSizeSm}"
+            <Button Grid.Column="2" Classes="ghost" Content="{DynamicResource Str_Common_Cancel}" FontSize="{DynamicResource FontSizeSm}"
                     Padding="7,3" Command="{Binding Composer.ToggleGoalEditorCommand}"/>
           </Grid>
         </Border>
@@ -294,14 +294,14 @@
                        FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"
                        TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"
                        AutomationProperties.AutomationId="PredictionText"/>
-            <Button Grid.Column="2" Classes="ghost" Content="采纳" FontSize="{DynamicResource FontSizeSm}" Padding="7,2"
+            <Button Grid.Column="2" Classes="ghost" Content="{DynamicResource Str_Composer_AcceptPrediction}" FontSize="{DynamicResource FontSizeSm}" Padding="7,2"
                     AutomationProperties.AutomationId="PredictionAcceptButton"
                     Command="{Binding Composer.AcceptSuggestionCommand}"
-                    ToolTip.Tip="把建议追加到输入框"/>
-            <Button Grid.Column="3" Classes="ghost" Content="忽略" FontSize="{DynamicResource FontSizeSm}" Padding="7,2"
+                    ToolTip.Tip="{DynamicResource Str_Composer_AcceptPredictionTip}"/>
+            <Button Grid.Column="3" Classes="ghost" Content="{DynamicResource Str_Composer_DismissPrediction}" FontSize="{DynamicResource FontSizeSm}" Padding="7,2"
                     AutomationProperties.AutomationId="PredictionDismissButton"
                     Command="{Binding Composer.DismissSuggestionCommand}"
-                    ToolTip.Tip="丢弃这条建议"/>
+                    ToolTip.Tip="{DynamicResource Str_Composer_DismissPredictionTip}"/>
           </Grid>
         </Border>
 
@@ -375,9 +375,9 @@
                                            Foreground="{DynamicResource TextPrimary}"
                                            VerticalAlignment="Top"/>
                       <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="计划模式" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModePlan}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
                                    Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="编辑前先出计划。" FontSize="{DynamicResource FontSizeSm}"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModePlanDesc}" FontSize="{DynamicResource FontSizeSm}"
                                    Foreground="{DynamicResource TextMuted}"/>
                       </StackPanel>
                       <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
@@ -401,9 +401,9 @@
                                            Foreground="{DynamicResource TextPrimary}"
                                            VerticalAlignment="Top"/>
                       <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="变更前确认" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModeGuarded}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
                                    Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="改文件前先问我。" FontSize="{DynamicResource FontSizeSm}"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModeGuardedDesc}" FontSize="{DynamicResource FontSizeSm}"
                                    Foreground="{DynamicResource TextMuted}"/>
                       </StackPanel>
                       <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
@@ -425,9 +425,9 @@
                                            Foreground="{DynamicResource TextPrimary}"
                                            VerticalAlignment="Top"/>
                       <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="自主模式" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModeBuild}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
                                    Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="在有风险时询问" FontSize="{DynamicResource FontSizeSm}"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModeBuildDesc}" FontSize="{DynamicResource FontSizeSm}"
                                    Foreground="{DynamicResource TextMuted}"/>
                       </StackPanel>
                       <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
@@ -449,9 +449,9 @@
                                            Foreground="{DynamicResource TextPrimary}"
                                            VerticalAlignment="Top"/>
                       <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="完全访问" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModeYolo}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
                                    Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="减少确认次数。" FontSize="{DynamicResource FontSizeSm}"
+                        <TextBlock Text="{DynamicResource Str_Composer_ModeYoloDesc}" FontSize="{DynamicResource FontSizeSm}"
                                    Foreground="{DynamicResource TextMuted}"/>
                       </StackPanel>
                       <controls:LucideIcon Grid.Column="2" Data="{StaticResource IconCheck}"
@@ -536,19 +536,19 @@
           </Panel>
 
           <Button Classes="ghost-icon" Click="OnAddAttachmentClick"
-                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="添加附件">
+                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="{DynamicResource Str_Composer_AddAttachment}">
             <controls:LucideIcon Data="{StaticResource IconPaperclip}" Width="14" Height="14"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>
 
           <Button Classes="ghost-icon" Command="{Binding Composer.PredictInputCommand}"
-                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="预测下一句（/predict）">
+                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="{DynamicResource Str_Composer_Predict}">
             <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="14" Height="14"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>
 
           <Button Classes="ghost-icon" Command="{Binding Composer.ToggleGoalEditorCommand}"
-                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="会话目标（/goal）">
+                  IsEnabled="{Binding Session.HasSession}" ToolTip.Tip="{DynamicResource Str_Composer_Goal}">
             <controls:LucideIcon Data="{StaticResource IconTarget}" Width="14" Height="14"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>
@@ -587,7 +587,7 @@
                   AutomationProperties.AutomationId="SendButton"
                   Command="{Binding SendCommand}"
                   IsEnabled="{Binding Session.HasSession}"
-                  ToolTip.Tip="发送 (Enter · Shift+Enter 换行)">
+                  ToolTip.Tip="{DynamicResource Str_Composer_SendTip}">
             <controls:LucideIcon Data="{StaticResource IconArrowUp}" Width="15" Height="15"
                                  StrokeThickness="2.2"
                                  Foreground="{DynamicResource OnAccentFg}"/>
@@ -603,13 +603,13 @@
                   AutomationProperties.AutomationId="QueueButton"
                   Command="{Binding QueueMessageCommand}"
                   IsEnabled="{Binding CanQueueCurrentInput}"
-                  ToolTip.Tip="加入待发送队列 (Enter · Shift+Enter 换行)">
+                  ToolTip.Tip="{DynamicResource Str_Composer_QueueTip}">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <controls:LucideIcon Data="{StaticResource IconPlus}" Width="12" Height="12"
                                    StrokeThickness="2.2"
                                    Foreground="{DynamicResource AccentPrimary}"
                                    VerticalAlignment="Center"/>
-              <TextBlock Text="排队" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
+              <TextBlock Text="{DynamicResource Str_Composer_Queue}" FontSize="{DynamicResource FontSizeSm}" FontWeight="SemiBold"
                          Foreground="{DynamicResource AccentPrimary}"
                          VerticalAlignment="Center"/>
             </StackPanel>
@@ -623,7 +623,7 @@
                   BorderThickness="0"
                   HorizontalContentAlignment="Center"
                   VerticalContentAlignment="Center"
-                  ToolTip.Tip="停止当前回合">
+                  ToolTip.Tip="{DynamicResource Str_Composer_StopTip}">
             <controls:LucideIcon Data="{StaticResource IconStop}" Width="12" Height="12"
                                  IsFilled="True"
                                  Foreground="{DynamicResource StatusDanger}"/>

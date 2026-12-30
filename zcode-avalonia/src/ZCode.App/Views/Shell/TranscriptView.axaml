@@ -28,7 +28,7 @@
                    VerticalAlignment="Center"/>
         <Button Grid.Column="2" Classes="ghost-icon" Width="22" Height="22"
                 Command="{Binding DismissErrorCommand}"
-                ToolTip.Tip="关闭错误提示">
+                ToolTip.Tip="{DynamicResource Str_Transcript_DismissError}">
           <controls:LucideIcon Data="{StaticResource IconClose}" Width="12" Height="12"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
@@ -62,7 +62,7 @@
         <StackPanel Orientation="Horizontal" Spacing="5">
           <controls:LucideIcon Data="{StaticResource IconChevronUp}" Width="12" Height="12"
                                Foreground="{DynamicResource TextSecondary}"/>
-          <TextBlock Text="加载更早消息" FontSize="{DynamicResource FontSizeSm}"/>
+          <TextBlock Text="{DynamicResource Str_Transcript_LoadOlder}" FontSize="{DynamicResource FontSizeSm}"/>
         </StackPanel>
       </Button>
 
@@ -76,7 +76,7 @@
         <StackPanel Orientation="Horizontal" Spacing="5">
           <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
                                Foreground="{DynamicResource TextSecondary}"/>
-          <TextBlock Text="回到底部" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"/>
+          <TextBlock Text="{DynamicResource Str_Transcript_ScrollBottom}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"/>
         </StackPanel>
       </Button>
 
@@ -98,36 +98,36 @@
                                Foreground="{DynamicResource TextPrimary}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
-        <TextBlock Text="有什么可以帮你？" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+        <TextBlock Text="{DynamicResource Str_Transcript_WelcomeTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
         <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
           <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
                   Background="{DynamicResource BgSurface}"
-                  Tag="分析当前仓库架构">
+                  Tag="{DynamicResource Str_Transcript_StarterArch}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <controls:LucideIcon Data="{StaticResource IconFileCode}" Width="13" Height="13"
                                    Foreground="{DynamicResource TextSecondary}"/>
-              <TextBlock Text="分析当前仓库架构" FontSize="{DynamicResource FontSizeSm}"
+              <TextBlock Text="{DynamicResource Str_Transcript_StarterArch}" FontSize="{DynamicResource FontSizeSm}"
                          Foreground="{DynamicResource TextPrimary}"/>
             </StackPanel>
           </Button>
           <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
                   Background="{DynamicResource BgSurface}"
-                  Tag="检查未提交的 Git 改动">
+                  Tag="{DynamicResource Str_Transcript_StarterGit}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="13" Height="13"
                                    Foreground="{DynamicResource TextSecondary}"/>
-              <TextBlock Text="检查未提交的 Git 改动" FontSize="{DynamicResource FontSizeSm}"
+              <TextBlock Text="{DynamicResource Str_Transcript_StarterGit}" FontSize="{DynamicResource FontSizeSm}"
                          Foreground="{DynamicResource TextPrimary}"/>
             </StackPanel>
           </Button>
           <Button Classes="pill" Margin="4" Padding="12,6" Click="OnStarterPromptClick"
                   Background="{DynamicResource BgSurface}"
-                  Tag="规划下一步功能">
+                  Tag="{DynamicResource Str_Transcript_StarterPlan}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <controls:LucideIcon Data="{StaticResource IconListChecks}" Width="13" Height="13"
                                    Foreground="{DynamicResource TextSecondary}"/>
-              <TextBlock Text="规划下一步功能" FontSize="{DynamicResource FontSizeSm}"
+              <TextBlock Text="{DynamicResource Str_Transcript_StarterPlan}" FontSize="{DynamicResource FontSizeSm}"
                          Foreground="{DynamicResource TextPrimary}"/>
             </StackPanel>
           </Button>
@@ -172,7 +172,7 @@
             <StackPanel Orientation="Horizontal" Spacing="4">
               <controls:LucideIcon Data="{StaticResource IconClock}" Width="11" Height="11"
                                    Foreground="{DynamicResource StatusWarning}"/>
-              <TextBlock Text="待确认" FontSize="{DynamicResource FontSizeXs}"
+              <TextBlock Text="{DynamicResource Str_Transcript_PendingConfirm}" FontSize="{DynamicResource FontSizeXs}"
                          Foreground="{DynamicResource StatusWarning}"/>
             </StackPanel>
           </Border>

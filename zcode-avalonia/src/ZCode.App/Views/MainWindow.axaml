@@ -72,7 +72,7 @@
         </Border>
         <Border Grid.Column="1" x:Name="SidebarSplitter" Classes="resizeHandle"
                 Width="6" Cursor="SizeWestEast"
-                ToolTip.Tip="拖动调整侧栏宽度（双击恢复默认）"
+                ToolTip.Tip="{DynamicResource Str_Splitter_Sidebar}"
                 IsVisible="{Binding IsSidebarShown}">
           <Border Classes="resizeLine" Width="2" HorizontalAlignment="Center"/>
         </Border>
@@ -86,7 +86,7 @@
           <shell:ComposerView Grid.Row="1" x:Name="Composer" Margin="16,4,16,12" />
           <Border Grid.Row="2" x:Name="TerminalSplitter" Classes="resizeHandle"
                   Height="6" Margin="16,0" Cursor="SizeNorthSouth"
-                  ToolTip.Tip="拖动调整终端高度（双击恢复默认）"
+                  ToolTip.Tip="{DynamicResource Str_Splitter_Terminal}"
                   IsVisible="{Binding Layout.TerminalVisible}">
             <Border Classes="resizeLine" Height="2" VerticalAlignment="Center"/>
           </Border>
@@ -102,7 +102,7 @@
 
         <Border Grid.Column="1" x:Name="DrawerSplitter" Classes="resizeHandle"
                 Width="6" Cursor="SizeWestEast"
-                ToolTip.Tip="拖动调整右侧栏宽度（双击恢复默认）"
+                ToolTip.Tip="{DynamicResource Str_Splitter_Drawer}"
                 IsVisible="{Binding Layout.RightDrawerOpen}">
           <Border Classes="resizeLine" Width="2" HorizontalAlignment="Center"/>
         </Border>

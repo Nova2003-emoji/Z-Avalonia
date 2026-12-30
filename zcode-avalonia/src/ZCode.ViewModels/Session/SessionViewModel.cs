@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
@@ -99,7 +100,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
 
     /// <summary>Human-facing session title; hides empty or <c>sess_…</c> placeholder IDs.</summary>
     public string DisplayTitle =>
-        TaskItemViewModel.IsPlaceholderTitle(Title, SessionId) ? "新会话" : Title;
+        TaskItemViewModel.IsPlaceholderTitle(Title, SessionId) ? AppStrings.Pick("新会话", "New session") : Title;
 
     partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(DisplayTitle));
 
@@ -1157,7 +1158,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         if (IsSendingRequest)
         {
             ShowLiveActivityIndicator = true;
-            LiveActivityText = "正在发送消息…";
+            LiveActivityText = AppStrings.Pick("正在发送消息…", "Sending message…");
             LiveActivityDetail = string.Empty;
             return;
         }
@@ -1175,12 +1176,14 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
         ShowLiveActivityIndicator = true;
         if (last is null || last.IsUser)
         {
-            LiveActivityText = "正在思考…";
+            LiveActivityText = AppStrings.Pick("正在思考…", "Thinking…");
             LiveActivityDetail = string.Empty;
         }
         else if (last.IsThinking)
         {
-            LiveActivityText = last.IsStreaming ? "正在思考…" : "正在继续处理…";
+            LiveActivityText = last.IsStreaming
+                ? AppStrings.Pick("正在思考…", "Thinking…")
+                : AppStrings.Pick("正在继续处理…", "Processing…");
             LiveActivityDetail = string.Empty;
         }
         else if (last.IsTool)
@@ -1192,7 +1195,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             }
             else
             {
-                LiveActivityText = "正在分析执行结果…";
+                LiveActivityText = AppStrings.Pick("正在分析执行结果…", "Analyzing tool output…");
                 LiveActivityDetail = string.Empty;
             }
         }
@@ -1204,7 +1207,7 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
                     ?? (last.GroupRows.Count > 0 ? last.GroupRows[^1] : null);
                 if (activeRow is null || activeRow.IsThinking)
                 {
-                    LiveActivityText = "正在思考…";
+                    LiveActivityText = AppStrings.Pick("正在思考…", "Thinking…");
                     LiveActivityDetail = string.Empty;
                 }
                 else
@@ -1215,15 +1218,21 @@ public sealed partial class SessionViewModel : ObservableObject, IDisposable
             }
             else
             {
-                LiveActivityText = "正在继续思考…";
+                LiveActivityText = AppStrings.Pick("正在继续思考…", "Continuing reasoning…");
                 LiveActivityDetail = string.Empty;
             }
         }
         else
         {
-            LiveActivityText = "正在思考…";
+            LiveActivityText = AppStrings.Pick("正在思考…", "Thinking…");
             LiveActivityDetail = string.Empty;
         }
+    }
+
+    public void RefreshLocalizedLabels()
+    {
+        OnPropertyChanged(nameof(DisplayTitle));
+        RefreshLiveActivity();
     }
 
     private void EnsureActivityTimerStarted()

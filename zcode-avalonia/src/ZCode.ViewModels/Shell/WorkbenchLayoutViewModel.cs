@@ -3,6 +3,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Json;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 
 namespace ZCode.ViewModels.Shell;
@@ -115,6 +116,9 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     /// <summary>Fired after the theme mode changed (so the Avalonia layer can update the app theme).</summary>
     public event Action<string>? ThemeModeChanged;
+
+    /// <summary>Fired after the UI language preference changed.</summary>
+    public event Action<string>? UiLanguageChanged;
 
     /// <summary>Fired after any typography or code appearance property changed.</summary>
     public event Action? AppearanceChanged;
@@ -301,14 +305,51 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public string ThemeModeLabel => ThemeMode switch
     {
-        "light" => "浅色",
-        "dark" => "深色",
-        _ => "跟随系统",
+        "light" => AppStrings.Pick("浅色", "Light"),
+        "dark" => AppStrings.Pick("深色", "Dark"),
+        _ => AppStrings.Pick("跟随系统", "System"),
     };
 
     public bool IsSystemTheme => ThemeMode == "system";
     public bool IsLightTheme => ThemeMode == "light";
     public bool IsDarkTheme => ThemeMode == "dark";
+
+    /// <summary>UI display language: <c>zh-CN</c> | <c>en-US</c> | <c>system</c>.</summary>
+    public string UiLanguage
+    {
+        get => field ?? AppStrings.ZhCn;
+        set
+        {
+            var normalized = AppStrings.NormalizeMode(value);
+            if (field == normalized) return;
+            field = normalized;
+            OnPropertyChanged(nameof(UiLanguage));
+            OnPropertyChanged(nameof(UiLanguageLabel));
+            OnPropertyChanged(nameof(IsZhCnLanguage));
+            OnPropertyChanged(nameof(IsEnUsLanguage));
+            OnPropertyChanged(nameof(IsSystemLanguage));
+            if (!_loading)
+            {
+                Save();
+                AppStrings.SetMode(normalized);
+                OnPropertyChanged(nameof(ThemeModeLabel));
+                OnPropertyChanged(nameof(SidebarModeLabel));
+                OnPropertyChanged(nameof(StatusBarStyleLabel));
+                UiLanguageChanged?.Invoke(normalized);
+            }
+        }
+    }
+
+    public string UiLanguageLabel => UiLanguage switch
+    {
+        AppStrings.EnUs => "English",
+        AppStrings.System => AppStrings.Pick("跟随系统", "System"),
+        _ => "简体中文",
+    };
+
+    public bool IsZhCnLanguage => UiLanguage == AppStrings.ZhCn;
+    public bool IsEnUsLanguage => UiLanguage == AppStrings.EnUs;
+    public bool IsSystemLanguage => UiLanguage == AppStrings.System;
 
     public bool SidebarVisible
     {
@@ -362,10 +403,10 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public string SidebarModeLabel => SidebarMode switch
     {
-        "pinned" => "固定",
-        "timeline" => "时间线",
-        "unread" => "未读",
-        _ => "项目",
+        "pinned" => AppStrings.Pick("固定", "Pinned"),
+        "timeline" => AppStrings.Pick("时间线", "Timeline"),
+        "unread" => AppStrings.Pick("未读", "Unread"),
+        _ => AppStrings.Pick("项目", "Projects"),
     };
 
     [RelayCommand]
@@ -508,9 +549,9 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public string StatusBarStyleLabel => StatusBarStyle switch
     {
-        "pill" => "胶囊",
-        "compact" => "紧凑",
-        _ => "默认",
+        "pill" => AppStrings.Pick("胶囊", "Pill"),
+        "compact" => AppStrings.Pick("紧凑", "Compact"),
+        _ => AppStrings.Pick("默认", "Default"),
     };
 
     [RelayCommand]
@@ -546,6 +587,9 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     private void SetThemeMode(string? mode) => ThemeMode = mode ?? "system";
 
     [RelayCommand]
+    private void SetUiLanguage(string? language) => UiLanguage = language ?? AppStrings.ZhCn;
+
+    [RelayCommand]
     private void SetSidebarMode(string? mode) => SidebarMode = mode ?? "project";
 
     [RelayCommand]
@@ -565,6 +609,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         try
         {
             ThemeMode = "system";
+            UiLanguage = AppStrings.ZhCn;
             SidebarVisible = true;
             SidebarWidth = DefaultSidebarWidth;
             SidebarMode = "project";
@@ -608,6 +653,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     public WorkbenchLayoutState Snapshot() => new()
     {
         ThemeMode = ThemeMode,
+        UiLanguage = UiLanguage,
         SidebarVisible = SidebarVisible,
         SidebarWidth = SidebarWidth,
         SidebarMode = SidebarMode,
@@ -692,6 +738,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         try
         {
             ThemeMode = Normalize(state.ThemeMode, "system", "light", "dark");
+            UiLanguage = AppStrings.NormalizeMode(state.UiLanguage);
             SidebarVisible = state.SidebarVisible;
             SidebarWidth = Clamp(state.SidebarWidth, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth);
             SidebarMode = Normalize(state.SidebarMode, "project", "pinned", "timeline", "unread");

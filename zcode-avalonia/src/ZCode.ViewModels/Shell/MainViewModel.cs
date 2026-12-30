@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
@@ -434,6 +435,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Layout = new WorkbenchLayoutViewModel(layoutPath);
         Layout.PropertyChanged += OnLayoutPropertyChanged;
         Layout.PinnedTasksChanged += OnPinnedTasksChanged;
+        Layout.UiLanguageChanged += OnUiLanguageChanged;
         Tasks.ApplyPinnedIds(Layout.PinnedTaskIds);
         Tasks.PropertyChanged += OnTasksPropertyChanged;
         Tasks.ItemsChanged += OnTasksItemsChanged;
@@ -813,15 +815,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string AccountDisplayName =>
         string.IsNullOrWhiteSpace(Settings.Account) || string.Equals(Settings.Account, "未登录", StringComparison.Ordinal)
-            ? "本地账户"
+            ? AppStrings.Pick("本地账户", "Local account")
             : Settings.Account;
 
     public string AccountMonogram =>
         string.IsNullOrWhiteSpace(Settings.Account)
         || string.Equals(Settings.Account, "未登录", StringComparison.Ordinal)
         || string.Equals(AccountDisplayName, "本地账户", StringComparison.Ordinal)
+        || string.Equals(AccountDisplayName, "Local account", StringComparison.Ordinal)
             ? "Z"
             : AccountDisplayName.Trim()[..1].ToUpperInvariant();
+
+    private void OnUiLanguageChanged(string _)
+    {
+        foreach (var tab in OpenRightDrawerTabs) tab.RefreshLocalizedTitle();
+        Composer.RefreshLocalizedLabels();
+        Session.RefreshLocalizedLabels();
+        Settings.RefreshLocalizedLabels();
+        OnPropertyChanged(nameof(AccountDisplayName));
+        OnPropertyChanged(nameof(ComposerPlaceholder));
+        OnPropertyChanged(nameof(SessionHeaderTitle));
+    }
 
     private static readonly string?[] ProjectIconCycle =
         [null, "🚀", "🧩", "🎨", "💡", "🛠", "📦", "🧪"];
@@ -978,6 +992,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Layout.PropertyChanged -= OnLayoutPropertyChanged;
         Layout.SaveNow();
         Layout.PinnedTasksChanged -= OnPinnedTasksChanged;
+        Layout.UiLanguageChanged -= OnUiLanguageChanged;
         Tasks.PropertyChanged -= OnTasksPropertyChanged;
         Tasks.ItemsChanged -= OnTasksItemsChanged;
         Tasks.PinToggleRequested -= OnTaskPinToggleRequested;

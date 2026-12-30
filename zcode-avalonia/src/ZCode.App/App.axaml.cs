@@ -11,6 +11,7 @@ using ZCode.App.Dialogs;
 using ZCode.App.Platform;
 using ZCode.App.Views;
 using ZCode.Controls;
+using ZCode.Domain.Localization;
 using ZCode.Rpc;
 using ZCode.Services;
 using ZCode.Services.DeepLinks;
@@ -28,7 +29,11 @@ public partial class App : Application
     private INotificationService? _notifications;
     private IDisposable? _tray;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        ApplyLanguageResources(AppStrings.EffectiveLanguage);
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -89,8 +94,10 @@ public partial class App : Application
             // M7.0: theme & typography live in the persisted workbench layout; applying them here
             // keeps the Avalonia layer free of view-model references and works before/after window creation.
             _viewModel.Layout.ThemeModeChanged += ApplyThemeMode;
+            _viewModel.Layout.UiLanguageChanged += ApplyUiLanguage;
             _viewModel.Layout.AppearanceChanged += ApplyAppearance;
             ActualThemeVariantChanged += OnActualThemeVariantChanged;
+            ApplyUiLanguage(_viewModel.Layout.UiLanguage);
             ApplyThemeMode(_viewModel.Layout.ThemeMode);
             ApplyAppearance();
 
@@ -147,6 +154,21 @@ public partial class App : Application
             _ => ThemeVariant.Default,
         };
         SyncActualDarkThemeAndCodePalette();
+    }
+
+    private void ApplyUiLanguage(string mode)
+    {
+        AppStrings.SetMode(mode);
+        ApplyLanguageResources(AppStrings.EffectiveLanguage);
+    }
+
+    private void ApplyLanguageResources(string effectiveLanguage)
+    {
+        var isEn = string.Equals(effectiveLanguage, AppStrings.EnUs, StringComparison.Ordinal);
+        foreach (var (key, pair) in AppStrings.Entries)
+        {
+            Resources[key] = isEn ? pair.En : pair.Zh;
+        }
     }
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e) =>

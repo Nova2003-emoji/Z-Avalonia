@@ -21,9 +21,9 @@
                     Background="{DynamicResource StatusSuccess}"
                     IsVisible="{Binding !Session.IsStreaming}"/>
           </Grid>
-          <TextBlock Text="生成中" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"
+          <TextBlock Text="{DynamicResource Str_Common_Generating}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"
                      IsVisible="{Binding Session.IsStreaming}"/>
-          <TextBlock Text="就绪" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"
+          <TextBlock Text="{DynamicResource Str_Common_Ready}" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextSecondary}"
                      IsVisible="{Binding !Session.IsStreaming}"/>
         </StackPanel>
 
@@ -62,7 +62,7 @@
                   FontFamily="{DynamicResource MonoFontFamily}"
                   Padding="3,0" Foreground="{DynamicResource TextSecondary}"
                   Command="{Binding StatusBar.ToggleCurrencyCommand}"
-                  ToolTip.Tip="点击切换 $ / ¥"/>
+                  ToolTip.Tip="{DynamicResource Str_StatusBar_ToggleCurrencyTip}"/>
           <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="{Binding StatusBar.ToolCallsLabel}" FontSize="{DynamicResource FontSizeXs}"
                        Foreground="{DynamicResource TextSecondary}"/>
@@ -73,7 +73,7 @@
           <Button Classes="ghost" Content="{Binding Layout.StatusBarStyleLabel}" FontSize="{DynamicResource FontSizeXs}"
                   Padding="5,0" Foreground="{DynamicResource TextMuted}"
                   Command="{Binding Layout.CycleStatusBarStyleCommand}"
-                  ToolTip.Tip="状态条样式：默认 / 胶囊 / 紧凑"/>
+                  ToolTip.Tip="{DynamicResource Str_StatusBar_StyleTip}"/>
         </StackPanel>
       </Grid>
 
@@ -122,7 +122,7 @@
                     FontFamily="{DynamicResource MonoFontFamily}"
                     Padding="0" Foreground="{DynamicResource TextSecondary}"
                     Command="{Binding StatusBar.ToggleCurrencyCommand}"
-                    ToolTip.Tip="点击切换 $ / ¥"/>
+                    ToolTip.Tip="{DynamicResource Str_StatusBar_ToggleCurrencyTip}"/>
           </Border>
           <Border Background="{DynamicResource BgElevated}" CornerRadius="999" Padding="7,1">
             <StackPanel Orientation="Horizontal" Spacing="3">
@@ -136,7 +136,7 @@
           <Button Classes="ghost" Content="{Binding Layout.StatusBarStyleLabel}" FontSize="{DynamicResource FontSizeXs}"
                   Padding="5,0" Foreground="{DynamicResource TextMuted}"
                   Command="{Binding Layout.CycleStatusBarStyleCommand}"
-                  ToolTip.Tip="状态条样式：默认 / 胶囊 / 紧凑"/>
+                  ToolTip.Tip="{DynamicResource Str_StatusBar_StyleTip}"/>
         </StackPanel>
       </Grid>
 

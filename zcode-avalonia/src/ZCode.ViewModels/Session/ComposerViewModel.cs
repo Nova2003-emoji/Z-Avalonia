@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
@@ -91,7 +92,9 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public string ReasoningLevelLabel => FormatReasoningLevel(SelectedReasoningLevel);
 
-    public string ReasoningLevelTooltip => $"思考深度：{ReasoningLevelLabel} · 点击选择";
+    public string ReasoningLevelTooltip => AppStrings.IsEnglish
+        ? $"Reasoning effort: {ReasoningLevelLabel} · Click to choose"
+        : $"思考深度：{ReasoningLevelLabel} · 点击选择";
 
     public ObservableCollection<ModelDescriptor> Models { get; } = [];
 
@@ -198,7 +201,9 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public bool HasQueuedMessages => QueuedMessages.Count > 0;
 
-    public string QueueHeaderLabel => $"待发送队列 ({QueuedCount})";
+    public string QueueHeaderLabel => AppStrings.IsEnglish
+        ? $"Send queue ({QueuedCount})"
+        : $"待发送队列 ({QueuedCount})";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowQueuePausedBadge))]
@@ -227,16 +232,16 @@ public sealed partial class ComposerViewModel : ObservableObject
     public int Length => Text.Length;
 
     /// <summary>Right-aligned counter; the view centres it on the toolbar's baseline.</summary>
-    public string LengthLabel => $"{Length} 字";
+    public string LengthLabel => AppStrings.IsEnglish ? $"{Length} chars" : $"{Length} 字";
 
     /// <summary>Human-readable collaboration / permission mode label.</summary>
     public string ModeLabel => Mode switch
     {
-        "plan" => "计划模式",
-        "guarded" or "edit" => "变更前确认",
-        "yolo" => "完全访问",
-        "build" or "default" => "自主模式",
-        _ => string.IsNullOrWhiteSpace(Mode) ? "自主模式" : Mode,
+        "plan" => AppStrings.Pick("计划模式", "Plan"),
+        "guarded" or "edit" => AppStrings.Pick("变更前确认", "Ask before edits"),
+        "yolo" => AppStrings.Pick("完全访问", "Full access"),
+        "build" or "default" => AppStrings.Pick("自主模式", "Autonomous"),
+        _ => string.IsNullOrWhiteSpace(Mode) ? AppStrings.Pick("自主模式", "Autonomous") : Mode,
     };
 
     public bool IsPlanMode => Mode == "plan";
@@ -244,7 +249,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     public bool IsBuildMode => Mode is "build" or "default" or "";
     public bool IsYoloMode => Mode == "yolo";
 
-    public string ModeHint => $"当前模式：{ModeLabel} · 点击选择协作与权限模式";
+    public string ModeHint => AppStrings.IsEnglish
+        ? $"Mode: {ModeLabel} · Click to switch collaboration & permission mode"
+        : $"当前模式：{ModeLabel} · 点击选择协作与权限模式";
 
     /// <summary>Small glyph shown next to the mode label.</summary>
     public string ModeGlyph => Mode switch
@@ -256,8 +263,31 @@ public sealed partial class ComposerViewModel : ObservableObject
     };
 
     public string ModelLabel => SelectedModel is null
-        ? "模型"
+        ? AppStrings.Pick("模型", "Model")
         : SelectedModel.DisplayName;
+
+    public void RefreshLocalizedLabels()
+    {
+        for (var i = 0; i < ReasoningLevelOptions.Count; i++)
+        {
+            var prev = ReasoningLevelOptions[i];
+            ReasoningLevelOptions[i] = new ReasoningLevelOptionViewModel(
+                prev.Level,
+                FormatReasoningLevel(prev.Level),
+                FormatReasoningLevelDescription(prev.Level))
+            {
+                IsSelected = prev.IsSelected,
+            };
+        }
+        OnPropertyChanged(nameof(ModeLabel));
+        OnPropertyChanged(nameof(ModeHint));
+        OnPropertyChanged(nameof(ModelLabel));
+        OnPropertyChanged(nameof(ReasoningLevelLabel));
+        OnPropertyChanged(nameof(ReasoningLevelTooltip));
+        OnPropertyChanged(nameof(QueueHeaderLabel));
+        OnPropertyChanged(nameof(LengthLabel));
+        OnPropertyChanged(nameof(Placeholder));
+    }
 
     public string[] AvailableModes => Modes;
 
@@ -518,27 +548,27 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public static string FormatReasoningLevel(string? level) => level?.Trim().ToLowerInvariant() switch
     {
-        "disabled" or "none" or "off" => "关闭",
-        "enabled" => "开启",
-        "minimal" => "极简",
-        "low" => "低",
-        "medium" => "中",
-        "high" => "高",
-        "max" or "xhigh" => "最大",
-        null or "" => "默认",
+        "disabled" or "none" or "off" => AppStrings.Pick("关闭", "Off"),
+        "enabled" => AppStrings.Pick("开启", "On"),
+        "minimal" => AppStrings.Pick("极简", "Minimal"),
+        "low" => AppStrings.Pick("低", "Low"),
+        "medium" => AppStrings.Pick("中", "Medium"),
+        "high" => AppStrings.Pick("高", "High"),
+        "max" or "xhigh" => AppStrings.Pick("最大", "Max"),
+        null or "" => AppStrings.Pick("默认", "Default"),
         _ => level!,
     };
 
     public static string FormatReasoningLevelDescription(string? level) => level?.Trim().ToLowerInvariant() switch
     {
-        "disabled" or "none" or "off" => "直接回复，不启用深度推理。",
-        "enabled" => "启用模型推理过程。",
-        "minimal" => "轻量思考，最快响应。",
-        "low" => "简短推理，适合常规问题。",
-        "medium" => "平衡推理深度与响应速度。",
-        "high" => "深度思考，适合复杂任务。",
-        "max" or "xhigh" => "充分推理，追求最高质量。",
-        _ => "使用该思考深度档位。",
+        "disabled" or "none" or "off" => AppStrings.Pick("直接回复，不启用深度推理。", "Reply directly without extended reasoning."),
+        "enabled" => AppStrings.Pick("启用模型推理过程。", "Enable model reasoning."),
+        "minimal" => AppStrings.Pick("轻量思考，最快响应。", "Light reasoning for fastest replies."),
+        "low" => AppStrings.Pick("简短推理，适合常规问题。", "Brief reasoning for everyday tasks."),
+        "medium" => AppStrings.Pick("平衡推理深度与响应速度。", "Balanced depth and speed."),
+        "high" => AppStrings.Pick("深度思考，适合复杂任务。", "Deep reasoning for complex work."),
+        "max" or "xhigh" => AppStrings.Pick("充分推理，追求最高质量。", "Maximum reasoning for hardest problems."),
+        _ => AppStrings.Pick("使用该思考深度档位。", "Use this reasoning level."),
     };
 
     partial void OnModeChanged(string value)

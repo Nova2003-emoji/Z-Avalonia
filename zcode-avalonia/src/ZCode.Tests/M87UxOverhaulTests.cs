@@ -149,7 +149,7 @@ public sealed class M87UxOverhaulTests
         var titleBar = File.ReadAllText(Path.Combine(root, "src", "ZCode.App", "Views", "Shell", "TitleBarView.axaml"));
 
         Assert.Contains("NewSessionCommand", sidebar);
-        Assert.Contains("新建会话", sidebar);
+        Assert.Contains("Str_Sidebar_NewSessionInProject", sidebar);
         Assert.Contains("Tasks.SearchQuery", sidebar);
         Assert.Contains("RenameTaskCommand", sidebar);
         Assert.Contains("RequestDeleteTaskCommand", sidebar);

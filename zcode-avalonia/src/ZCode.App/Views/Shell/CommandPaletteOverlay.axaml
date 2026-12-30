@@ -22,7 +22,7 @@
                                Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
           <TextBox Grid.Column="1" x:Name="SearchBox" Classes="flat"
                    Text="{Binding CommandPalette.Query, Mode=TwoWay}"
-                   PlaceholderText="搜索命令、会话或文件…"
+                   PlaceholderText="{DynamicResource Str_TitleBar_SearchPlaceholder}"
                    FontSize="{DynamicResource FontSizeBase}"
                    MinHeight="28" VerticalContentAlignment="Center"
                    KeyDown="OnSearchKeyDown"/>

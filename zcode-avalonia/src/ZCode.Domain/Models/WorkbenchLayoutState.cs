@@ -14,6 +14,9 @@ public sealed record WorkbenchLayoutState
     /// <summary><c>system</c> | <c>light</c> | <c>dark</c>.</summary>
     [JsonPropertyName("themeMode")] public string ThemeMode { get; init; } = "system";
 
+    /// <summary>UI display language: <c>zh-CN</c> | <c>en-US</c> | <c>system</c>.</summary>
+    [JsonPropertyName("uiLanguage")] public string UiLanguage { get; init; } = "zh-CN";
+
     [JsonPropertyName("sidebarVisible")] public bool SidebarVisible { get; init; } = true;
 
     /// <summary>Sidebar width in DIP (240–480, default 264).</summary>

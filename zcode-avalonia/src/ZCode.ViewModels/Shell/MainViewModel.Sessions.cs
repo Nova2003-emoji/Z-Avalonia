@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
@@ -234,8 +235,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Context-aware input placeholder reminding the user they can queue while streaming.</summary>
     public string ComposerPlaceholder => Session.IsStreaming
-        ? "输入下一条消息按 Enter 排队…"
-        : "提问、/ 命令或 @ 文件…";
+        ? AppStrings.Pick("输入下一条消息按 Enter 排队…", "Type next message and press Enter to queue…")
+        : AppStrings.Pick("提问、/ 命令或 @ 文件…", "Ask anything, / commands, or @ files…");
 
     private void SetSessionSending(string sessionId, bool value)
     {

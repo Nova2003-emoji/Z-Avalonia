@@ -149,7 +149,7 @@
           <Button Grid.Column="0" Classes="ghost-icon" Width="26" Height="26"
                   AutomationProperties.AutomationId="DrawerTabMenuButton"
                   Command="{Binding OpenNewDrawerTabCommand}"
-                  ToolTip.Tip="新标签页">
+                  ToolTip.Tip="{DynamicResource Str_Drawer_NewTabTip}">
             <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="13" Height="13"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>
@@ -194,7 +194,7 @@
                           </StackPanel>
                         </Button>
                         <Button Classes="tabClose" Tag="{Binding Key}" Click="OnTabCloseClick"
-                                ToolTip.Tip="关闭标签页">
+                                ToolTip.Tip="{DynamicResource Str_Drawer_CloseTabTip}">
                           <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
                                                Foreground="{DynamicResource TextMuted}"/>
                         </Button>
@@ -207,7 +207,7 @@
               <Button Classes="ghost-icon" Width="26" Height="26"
                       AutomationProperties.AutomationId="DrawerNewTabButton"
                       Command="{Binding OpenNewDrawerTabCommand}"
-                      ToolTip.Tip="打开新标签页">
+                      ToolTip.Tip="{DynamicResource Str_Drawer_OpenNewTabTip}">
                 <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13"
                                      Foreground="{DynamicResource TextSecondary}"/>
               </Button>
@@ -216,7 +216,7 @@
 
           <Button Grid.Column="2" Classes="ghost-icon" Width="26" Height="26"
                   Command="{Binding Layout.ToggleRightDrawerCommand}"
-                  ToolTip.Tip="收起侧面板 (Ctrl+Alt+B)">
+                  ToolTip.Tip="{DynamicResource Str_Drawer_CloseDrawerTip}">
             <controls:LucideIcon Data="{StaticResource IconPanelRight}" Width="14" Height="14"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>
@@ -246,11 +246,11 @@
                          FontSize="{DynamicResource FontSizeCaption}"
                          VerticalAlignment="Center"
                          Text="{Binding Files.SearchQuery, Mode=TwoWay}"
-                         PlaceholderText="搜索工作区文件..."
+                         PlaceholderText="{DynamicResource Str_Drawer_SearchWorkspace}"
                          KeyDown="OnHomeSearchKeyDown"/>
                 <Button Grid.Column="2" Classes="ghost-icon" Width="24" Height="24"
                         Command="{Binding SearchFilesFromDrawerHomeCommand}"
-                        ToolTip.Tip="搜索文件">
+                        ToolTip.Tip="{DynamicResource Str_Drawer_SearchFilesTip}">
                   <controls:LucideIcon Data="{StaticResource IconChevronRight}" Width="13" Height="13"
                                        Foreground="{DynamicResource TextMuted}"/>
                 </Button>
@@ -259,7 +259,7 @@
 
             <!-- "打开" section: strictly real existing workbench tools -->
             <StackPanel Spacing="12">
-              <TextBlock Text="打开" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+              <TextBlock Text="{DynamicResource Str_Drawer_OpenSection}" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimary}" Margin="4,0,0,0"/>
               <UniformGrid x:Name="HomeLauncherGrid" Columns="1">
                 <!-- 文件 -->
@@ -272,9 +272,9 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="文件" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_Files}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenFiles"
                             Command="{Binding OpenFilesCommand}"/>
                   </Grid>
@@ -290,9 +290,9 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="审查" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_Review}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenGit"
                             Command="{Binding RefreshGitCommand}"/>
                   </Grid>
@@ -308,9 +308,9 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="终端" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_Terminal}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenTerminal"
                             Command="{Binding OpenTerminalCommand}"/>
                   </Grid>
@@ -326,9 +326,9 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="计划" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_Plans}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenPlans"
                             Command="{Binding OpenPlansCommand}"/>
                   </Grid>
@@ -344,9 +344,9 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="工作流" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_Workflows}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenWorkflows"
                             Command="{Binding OpenWorkflowsDrawerCommand}"/>
                   </Grid>
@@ -362,9 +362,9 @@
                                            Foreground="{DynamicResource TextSecondary}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="后台任务" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_Background}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="launcherOpen" Content="打开"
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenBackground"
                             Command="{Binding OpenBackgroundTasksCommand}"/>
                   </Grid>
@@ -374,7 +374,7 @@
 
             <!-- "最近打开" section: only shown when real workspace files have been opened -->
             <StackPanel Spacing="12" IsVisible="{Binding Files.HasRecentFiles}">
-              <TextBlock Text="最近打开" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
+              <TextBlock Text="{DynamicResource Str_Drawer_RecentFiles}" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimary}" Margin="4,0,0,0"/>
               <ItemsControl ItemsSource="{Binding Files.RecentFiles}">
                 <ItemsControl.ItemsPanel>
@@ -586,20 +586,20 @@
             <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto"
                   IsVisible="{Binding Files.IsShowingDirectory}">
               <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                <TextBlock Grid.Column="0" Text="工作区"
+                <TextBlock Grid.Column="0" Text="{DynamicResource Str_Drawer_Workspace}"
                            FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                   <Button Classes="ghost-icon" Width="26" Height="26"
                           Command="{Binding Files.CollapseAllDirectoriesCommand}"
                           IsVisible="{Binding Files.HasExpandedDirectories}"
-                          ToolTip.Tip="折叠所有目录">
+                          ToolTip.Tip="{DynamicResource Str_Drawer_CollapseDirs}">
                     <controls:LucideIcon Data="{StaticResource IconListCollapse}" Width="14" Height="14"
                                          Foreground="{DynamicResource TextSecondary}"/>
                   </Button>
                   <Button Classes="ghost-icon" Width="26" Height="26"
                           Command="{Binding RefreshFilesCommand}"
-                          ToolTip.Tip="刷新目录">
+                          ToolTip.Tip="{DynamicResource Str_Drawer_RefreshDirs}">
                     <controls:LucideIcon Data="{StaticResource IconRefresh}" Width="14" Height="14"
                                          Foreground="{DynamicResource TextSecondary}"/>
                   </Button>
@@ -617,11 +617,11 @@
                            Text="{Binding Files.SearchQuery, Mode=TwoWay}"
                            KeyDown="OnFilesSearchKeyDown"
                            FontSize="{DynamicResource FontSizeSm}"
-                           PlaceholderText="筛选文件…（回车全文搜索）"/>
+                           PlaceholderText="{DynamicResource Str_Drawer_FilterFilesPlaceholder}"/>
                   <Button Grid.Column="2" Classes="ghost-icon" Width="20" Height="20"
                           Command="{Binding Files.ClearSearchCommand}"
                           IsVisible="{Binding Files.HasSearchQuery}"
-                          ToolTip.Tip="清空筛选">
+                          ToolTip.Tip="{DynamicResource Str_Drawer_ClearFilter}">
                     <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
                                          Foreground="{DynamicResource TextMuted}"/>
                   </Button>
@@ -638,7 +638,7 @@
                     <TextBlock Text="{Binding Files.SearchLabel}"
                                FontSize="{DynamicResource FontSizeXs}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <Button Classes="ghost" Content="清除" FontSize="{DynamicResource FontSizeXs}"
+                    <Button Classes="ghost" Content="{DynamicResource Str_Common_Clear}" FontSize="{DynamicResource FontSizeXs}"
                             Padding="6,1" Command="{Binding Files.ClearSearchCommand}"/>
                   </Grid>
                   <ListBox Grid.Row="1" Classes="fileTreeList" MaxHeight="200"
@@ -756,18 +756,18 @@
               <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Margin="0,0,0,4">
                 <Button Grid.Column="0" Classes="ghost" Padding="6,4"
                         Command="{Binding Files.CloseFileViewerCommand}"
-                        ToolTip.Tip="返回文件目录">
+                        ToolTip.Tip="{DynamicResource Str_Drawer_BackToDirTip}">
                   <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="13" Height="13"
                                          Foreground="{DynamicResource TextSecondary}"/>
-                    <TextBlock Text="目录" FontSize="{DynamicResource FontSizeXs}"
+                    <TextBlock Text="{DynamicResource Str_Drawer_BackToDir}" FontSize="{DynamicResource FontSizeXs}"
                                Foreground="{DynamicResource TextSecondary}"/>
                   </StackPanel>
                 </Button>
                 <Border Grid.Column="1" Width="6" Height="6" CornerRadius="3"
                         Background="{DynamicResource AccentPrimary}" VerticalAlignment="Center"
                         IsVisible="{Binding Files.IsDirty}"
-                        ToolTip.Tip="有未保存的修改（Ctrl+S 保存）"/>
+                        ToolTip.Tip="{DynamicResource Str_Drawer_UnsavedTip}"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <controls:LucideIcon IconKey="{Binding Files.SelectedFileIconKey}" Width="14" Height="14"
                                        Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
@@ -783,12 +783,12 @@
                                Foreground="{DynamicResource TextMuted}"/>
                   </Border>
                 </StackPanel>
-                <Button Grid.Column="3" Classes="primary" Content="保存"
+                <Button Grid.Column="3" Classes="primary" Content="{DynamicResource Str_Common_Save}"
                         FontSize="{DynamicResource FontSizeXs}" Padding="10,3"
                         Command="{Binding Files.SaveCommand}"
                         IsVisible="{Binding !Files.IsBinary}"
                         IsEnabled="{Binding Files.CanSave}"
-                        ToolTip.Tip="保存文件（Ctrl+S）"/>
+                        ToolTip.Tip="{DynamicResource Str_Drawer_SaveFileTip}"/>
               </Grid>
 
               <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,8">
@@ -808,7 +808,7 @@
                       Background="{DynamicResource StatusWarningBg}"
                       BorderBrush="{DynamicResource StatusWarning}" BorderThickness="1"
                       CornerRadius="6" Padding="8,5" Margin="0,0,0,8">
-                <TextBlock Text="文件超过 256 KB，当前仅预览前 256 KB（只读）"
+                <TextBlock Text="{DynamicResource Str_Drawer_TruncatedBanner}"
                            FontSize="{DynamicResource FontSizeXs}"
                            Foreground="{DynamicResource TextPrimary}"/>
               </Border>
@@ -832,7 +832,7 @@
                              FontFamily="{DynamicResource MonoFontFamily}"
                              FontSize="{DynamicResource FontSizeXs}"
                              Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
-                  <TextBlock Text="二进制文件暂不支持文本预览"
+                  <TextBlock Text="{DynamicResource Str_Drawer_BinaryPlaceholder}"
                              FontSize="{DynamicResource FontSizeSm}"
                              Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
                 </StackPanel>

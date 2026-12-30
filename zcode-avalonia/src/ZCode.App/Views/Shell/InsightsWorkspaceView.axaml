@@ -41,15 +41,15 @@
 
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <WrapPanel Grid.Column="0" VerticalAlignment="Center">
-          <TextBlock Text="范围" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+          <TextBlock Text="{DynamicResource Str_Insights_Scope}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
           <ComboBox Width="112" FontSize="{DynamicResource FontSizeSm}" Margin="0,0,12,0" ItemsSource="{Binding Settings.UsageDetail.ScopeOptions}" SelectedValue="{Binding Settings.UsageDetail.SelectedScope, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
-          <TextBlock Text="时间窗" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+          <TextBlock Text="{DynamicResource Str_Insights_Window}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
           <ComboBox Width="112" FontSize="{DynamicResource FontSizeSm}" Margin="0,0,12,0" ItemsSource="{Binding Settings.UsageDetail.WindowOptions}" SelectedValue="{Binding Settings.UsageDetail.SelectedWindow, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
-          <TextBlock Text="排序" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+          <TextBlock Text="{DynamicResource Str_Insights_Sort}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
           <ComboBox Width="102" FontSize="{DynamicResource FontSizeSm}" ItemsSource="{Binding Settings.UsageDetail.SortModeOptions}" SelectedValue="{Binding Settings.UsageDetail.SortMode, Mode=TwoWay}" SelectedValueBinding="{Binding Value, DataType=settings:LocalizedOption}">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:LocalizedOption"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
@@ -59,7 +59,7 @@
           <Button Classes="subtleAction" Command="{Binding Settings.UsageDetail.RefreshCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <controls:LucideIcon Data="{StaticResource IconRefresh}" Width="12" Height="12"/>
-              <TextBlock Text="刷新" VerticalAlignment="Center"/>
+              <TextBlock Text="{DynamicResource Str_Common_Refresh}" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
         </StackPanel>

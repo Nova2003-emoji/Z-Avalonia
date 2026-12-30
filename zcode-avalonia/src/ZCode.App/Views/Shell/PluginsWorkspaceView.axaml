@@ -187,19 +187,19 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel MaxWidth="920" Margin="32,28,32,40" Spacing="18">
       <StackPanel Spacing="4">
-        <TextBlock Text="扩展中心" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+        <TextBlock Text="{DynamicResource Str_Plugins_Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
         <TextBlock Text="{Binding Settings.Plugins.StatusText}" FontSize="{DynamicResource FontSizeSm}" MinHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
       </StackPanel>
 
       <Grid ColumnDefinitions="Auto,*,240" ColumnSpacing="12" Height="36">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Border Classes="scopePill">
-            <TextBlock Text="本机 · 用户" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="{DynamicResource Str_Plugins_LocalScope}" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
           </Border>
           <Border Width="1" Height="18" Background="{DynamicResource BorderSubtle}"/>
           <Button Classes="segPill" Classes.active="{Binding Settings.Plugins.IsPluginsSubTab}" Command="{Binding Settings.Plugins.SelectSubTabCommand}" CommandParameter="plugins">
             <StackPanel Orientation="Horizontal" Spacing="5">
-              <TextBlock Text="插件"/>
+              <TextBlock Text="{DynamicResource Str_Plugins_TabPlugins}"/>
               <TextBlock Text="{Binding Settings.Plugins.TotalPluginCount}" Foreground="{DynamicResource TextMuted}"/>
             </StackPanel>
           </Button>
@@ -211,7 +211,7 @@
           </Button>
           <Button Classes="segPill" Classes.active="{Binding Settings.Plugins.IsSkillsSubTab}" Command="{Binding Settings.Plugins.SelectSubTabCommand}" CommandParameter="skills">
             <StackPanel Orientation="Horizontal" Spacing="5">
-              <TextBlock Text="技能"/>
+              <TextBlock Text="{DynamicResource Str_Plugins_TabSkills}"/>
               <TextBlock Text="{Binding Settings.Skills.Skills.Count}" Foreground="{DynamicResource TextMuted}"/>
             </StackPanel>
           </Button>
@@ -221,9 +221,9 @@
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
             <Panel Grid.Column="1" VerticalAlignment="Center">
-              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索已安装插件..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
-              <TextBox Classes="flat" Text="{Binding Settings.Mcp.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索 MCP 服务器..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsMcpSubTab}"/>
-              <TextBox Classes="flat" Text="{Binding Settings.Skills.SearchQuery, Mode=TwoWay}" PlaceholderText="搜索技能..." FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Plugins.SearchQuery, Mode=TwoWay}" PlaceholderText="{DynamicResource Str_Plugins_SearchPlugins}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsPluginsSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Mcp.SearchQuery, Mode=TwoWay}" PlaceholderText="{DynamicResource Str_Plugins_SearchMcp}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsMcpSubTab}"/>
+              <TextBox Classes="flat" Text="{Binding Settings.Skills.SearchQuery, Mode=TwoWay}" PlaceholderText="{DynamicResource Str_Plugins_SearchSkills}" FontSize="{DynamicResource FontSizeSm}" VerticalAlignment="Center" IsVisible="{Binding Settings.Plugins.IsSkillsSubTab}"/>
             </Panel>
           </Grid>
         </Border>
@@ -232,19 +232,19 @@
       <StackPanel Spacing="14" IsVisible="{Binding Settings.Plugins.IsInstalledListVisible}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="已安装" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{DynamicResource Str_Plugins_Installed}" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
             <TextBlock Text="{Binding Settings.Plugins.InstalledUserCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="ghostIcon" Command="{Binding Settings.Plugins.LoadCommand}" ToolTip.Tip="刷新插件列表">
+            <Button Classes="ghostIcon" Command="{Binding Settings.Plugins.LoadCommand}" ToolTip.Tip="{DynamicResource Str_Plugins_RefreshTip}">
               <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
             </Button>
             <Button Classes="pill" Command="{Binding Settings.Plugins.ToggleMarketplaceCommand}">
-              <TextBlock Text="浏览插件市场"/>
+              <TextBlock Text="{DynamicResource Str_Plugins_BrowseMarketplace}"/>
             </Button>
             <Button Classes="primaryAction" Command="{Binding Settings.Plugins.ToggleAddSourceCommand}">
               <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock Text="添加"/>
+                <TextBlock Text="{DynamicResource Str_Plugins_Add}"/>
                 <controls:LucideIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" Foreground="{DynamicResource PrimaryCtaFg}"/>
               </StackPanel>
             </Button>

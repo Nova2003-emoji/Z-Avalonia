@@ -49,8 +49,8 @@
     </ListBox>
 
     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-      <Button Content="拒绝" Command="{Binding DenyCommand}" MinWidth="96"/>
-      <Button Content="确认" Command="{Binding ChooseCommand}" CommandParameter="{Binding SelectedOption}"
+      <Button Content="{DynamicResource Str_Common_Deny}" Command="{Binding DenyCommand}" MinWidth="96"/>
+      <Button Content="{DynamicResource Str_Common_Confirm}" Command="{Binding ChooseCommand}" CommandParameter="{Binding SelectedOption}"
               MinWidth="96" IsDefault="True"/>
     </StackPanel>
   </Grid>

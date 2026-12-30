@@ -182,7 +182,7 @@
               CommandParameter="{Binding}">
         <Button.ContextMenu>
           <ContextMenu>
-            <MenuItem Header="重命名"
+            <MenuItem Header="{DynamicResource Str_Sidebar_RenameTask}"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RenameTaskCommand}"
                       CommandParameter="{Binding}">
               <MenuItem.Icon>
@@ -199,7 +199,7 @@
               </MenuItem.Icon>
             </MenuItem>
             <Separator/>
-            <MenuItem Header="删除会话"
+            <MenuItem Header="{DynamicResource Str_Sidebar_DeleteTask}"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RequestDeleteTaskCommand}"
                       CommandParameter="{Binding}">
               <MenuItem.Icon>
@@ -241,14 +241,14 @@
               <Button Classes="rowIcon"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RenameTaskCommand}"
                       CommandParameter="{Binding}"
-                      ToolTip.Tip="重命名会话">
+                      ToolTip.Tip="{DynamicResource Str_Sidebar_RenameSession}">
                 <controls:LucideIcon Data="{StaticResource IconPencil}" Width="12" Height="12"
                                      Foreground="{DynamicResource TextMuted}"/>
               </Button>
               <Button Classes="rowIcon"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RequestDeleteTaskCommand}"
                       CommandParameter="{Binding}"
-                      ToolTip.Tip="删除会话">
+                      ToolTip.Tip="{DynamicResource Str_Sidebar_DeleteTask}">
                 <controls:LucideIcon Data="{StaticResource IconTrash}" Width="12" Height="12"
                                      Foreground="{DynamicResource TextMuted}"/>
               </Button>
@@ -273,13 +273,13 @@
         </Border>
         <Button Grid.Column="1" Classes="ghostIcon"
                 Command="{Binding NavigateSessionBackCommand}"
-                ToolTip.Tip="返回上一个会话" Margin="0,0,2,0">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_Back}" Margin="0,0,2,0">
           <controls:LucideIcon Data="{StaticResource IconArrowLeft}" Width="14" Height="14"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
         <Button Grid.Column="2" Classes="ghostIcon"
                 Command="{Binding NavigateSessionForwardCommand}"
-                ToolTip.Tip="前进到下一个会话">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_Forward}">
           <controls:LucideIcon Data="{StaticResource IconArrowRight}" Width="14" Height="14"
                                Foreground="{DynamicResource TextSecondary}"/>
         </Button>
@@ -290,12 +290,12 @@
         <Button Classes="navRow"
                 AutomationProperties.AutomationId="NewSessionButton"
                 Command="{Binding NewSessionCommand}"
-                ToolTip.Tip="新建任务 (Ctrl+N)">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_NewTaskTip}">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9" VerticalAlignment="Center">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPlusCircle}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="新建任务" FontSize="{DynamicResource FontSizeCaption}"
+            <TextBlock Grid.Column="1" Text="{DynamicResource Str_Sidebar_NewTask}" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="2" Text="Ctrl+N" FontSize="{DynamicResource FontSizeXs}"
                        Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
@@ -305,12 +305,12 @@
                 Classes.active="{Binding IsAutomationPageOpen}"
                 AutomationProperties.AutomationId="SidebarAutomationButton"
                 Command="{Binding OpenAutomationCommand}"
-                ToolTip.Tip="自动化">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_Automation}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconClock}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="自动化" FontSize="{DynamicResource FontSizeCaption}"
+            <TextBlock Grid.Column="1" Text="{DynamicResource Str_Sidebar_Automation}" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -318,12 +318,12 @@
                 Classes.active="{Binding IsPluginsPageOpen}"
                 AutomationProperties.AutomationId="SidebarPluginsButton"
                 Command="{Binding OpenPluginsPageCommand}"
-                ToolTip.Tip="扩展中心">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_Plugins}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconPlug}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="扩展中心" FontSize="{DynamicResource FontSizeCaption}"
+            <TextBlock Grid.Column="1" Text="{DynamicResource Str_Sidebar_Plugins}" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -332,12 +332,12 @@
                 IsVisible="{Binding IsContextInsightsActive}"
                 AutomationProperties.AutomationId="SidebarInsightsButton"
                 Command="{Binding OpenInsightsPageCommand}"
-                ToolTip.Tip="上下文洞察">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_Insights}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
             <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconBarChart}"
                                  Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock Grid.Column="1" Text="上下文洞察" FontSize="{DynamicResource FontSizeCaption}"
+            <TextBlock Grid.Column="1" Text="{DynamicResource Str_Sidebar_Insights}" FontSize="{DynamicResource FontSizeCaption}"
                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
           </Grid>
         </Button>
@@ -348,23 +348,23 @@
 
       <!-- Row 3: Task List Section Header -->
       <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,4,10,2">
-        <TextBlock Grid.Column="0" Text="任务列表" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
+        <TextBlock Grid.Column="0" Text="{DynamicResource Str_Sidebar_Tasks}" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
                    Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
         <Button Grid.Column="1" Classes="ghostIcon"
                 Command="{Binding OpenRecycleBinCommand}"
-                ToolTip.Tip="回收站与已移除项目">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_RecycleBin}">
           <controls:LucideIcon Data="{StaticResource IconArchive}" Width="14" Height="14"
                                Foreground="{DynamicResource TextMuted}"/>
         </Button>
         <Button Grid.Column="2" Classes="ghostIcon"
                 Command="{Binding ToggleSidebarSearchCommand}"
-                ToolTip.Tip="搜索任务">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_SearchTasks}">
           <controls:LucideIcon Data="{StaticResource IconSearch}" Width="14" Height="14"
                                Foreground="{DynamicResource TextMuted}"/>
         </Button>
         <Button Grid.Column="3" Classes="ghostIcon"
                 Command="{Binding Layout.CycleSidebarModeCommand}"
-                ToolTip.Tip="切换视图模式">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_SwitchViewMode}">
           <controls:LucideIcon Data="{StaticResource IconFilter}" Width="14" Height="14"
                                Foreground="{DynamicResource TextMuted}"/>
         </Button>
@@ -390,14 +390,14 @@
             <TextBox Grid.Column="1" Classes="flat"
                      AutomationProperties.AutomationId="SidebarSearchBox"
                      Text="{Binding Tasks.SearchQuery, Mode=TwoWay}"
-                     PlaceholderText="搜索任务…"
+                     PlaceholderText="{DynamicResource Str_Sidebar_SearchPlaceholder}"
                      FontSize="{DynamicResource FontSizeSm}" MinHeight="0" Height="26"
                      VerticalContentAlignment="Center"
                      Padding="0"/>
             <Button Grid.Column="2" Classes="rowIcon"
                     Command="{Binding Tasks.ClearSearchCommand}"
                     IsVisible="{Binding Tasks.HasSearchQuery}"
-                    ToolTip.Tip="清空搜索">
+                    ToolTip.Tip="{DynamicResource Str_Sidebar_ClearSearch}">
               <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
                                    Foreground="{DynamicResource TextMuted}"/>
             </Button>
@@ -409,7 +409,7 @@
       <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto,Auto" Margin="10,2,10,2">
         <Button Grid.Column="0" Classes="modeToggle"
                 Command="{Binding Layout.CycleSidebarModeCommand}"
-                ToolTip.Tip="点击切换筛选视图">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_ClickSwitchFilter}">
           <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="{Binding Layout.SidebarModeLabel}" FontSize="{DynamicResource FontSizeSm}"
                        VerticalAlignment="Center"/>
@@ -419,14 +419,14 @@
         </Button>
         <Button Grid.Column="2" Classes="ghostIcon"
                 Command="{Binding Projects.CollapseAllProjectsCommand}"
-                ToolTip.Tip="折叠/展开全部项目">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_CollapseProjects}">
           <controls:LucideIcon Data="{StaticResource IconChevronsUpDown}" Width="13" Height="13"
                                Foreground="{DynamicResource TextMuted}"/>
         </Button>
         <Button Grid.Column="3" Classes="ghostIcon"
                 AutomationProperties.AutomationId="OpenWorkspaceButton"
                 Command="{Binding RequestOpenWorkspaceCommand}"
-                ToolTip.Tip="打开/添加项目 (Ctrl+O)">
+                ToolTip.Tip="{DynamicResource Str_Sidebar_OpenWorkspaceTip}">
           <controls:LucideIcon Data="{StaticResource IconPlus}" Width="14" Height="14"
                                Foreground="{DynamicResource TextMuted}"/>
         </Button>
@@ -447,7 +447,7 @@
                         ToolTip.Tip="{Binding PrimaryRoot}">
                   <Button.ContextMenu>
                     <ContextMenu>
-                      <MenuItem Header="在此项目新建会话"
+                      <MenuItem Header="{DynamicResource Str_Sidebar_NewSessionInProject}"
                                 Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).NewSessionInProjectCommand}"
                                 CommandParameter="{Binding}">
                         <MenuItem.Icon>
@@ -455,20 +455,20 @@
                                                Foreground="{DynamicResource TextSecondary}"/>
                         </MenuItem.Icon>
                       </MenuItem>
-                      <MenuItem Header="在文件管理器中打开" Click="OnOpenProjectClick">
+                      <MenuItem Header="{DynamicResource Str_Sidebar_OpenInExplorer}" Click="OnOpenProjectClick">
                         <MenuItem.Icon>
                           <controls:LucideIcon Data="{StaticResource IconFolderOpen}" Width="13" Height="13"
                                                Foreground="{DynamicResource TextSecondary}"/>
                         </MenuItem.Icon>
                       </MenuItem>
-                      <MenuItem Header="更换图标" Click="OnCycleIconClick">
+                      <MenuItem Header="{DynamicResource Str_Sidebar_ChangeIcon}" Click="OnCycleIconClick">
                         <MenuItem.Icon>
                           <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="13" Height="13"
                                                Foreground="{DynamicResource TextSecondary}"/>
                         </MenuItem.Icon>
                       </MenuItem>
                       <Separator/>
-                      <MenuItem Header="移除项目" Click="OnRemoveProjectClick">
+                      <MenuItem Header="{DynamicResource Str_Sidebar_RemoveProject}" Click="OnRemoveProjectClick">
                         <MenuItem.Icon>
                           <controls:LucideIcon Data="{StaticResource IconTrash}" Width="13" Height="13"
                                                Foreground="{DynamicResource StatusDanger}"/>
@@ -490,12 +490,12 @@
                       <Button Classes="rowIcon"
                               Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).NewSessionInProjectCommand}"
                               CommandParameter="{Binding}"
-                              ToolTip.Tip="在此项目新建会话">
+                              ToolTip.Tip="{DynamicResource Str_Sidebar_NewSessionInProject}">
                         <controls:LucideIcon Data="{StaticResource IconPlus}" Width="12" Height="12"
                                              Foreground="{DynamicResource TextMuted}"/>
                       </Button>
                       <Button Classes="rowIcon" Click="OnOpenProjectClick"
-                              ToolTip.Tip="在文件管理器中打开">
+                              ToolTip.Tip="{DynamicResource Str_Sidebar_OpenInExplorer}">
                         <controls:LucideIcon Data="{StaticResource IconFolderOpen}" Width="12" Height="12"
                                              Foreground="{DynamicResource TextMuted}"/>
                       </Button>
@@ -531,7 +531,7 @@
             <ItemsControl ItemsSource="{Binding Tasks.PinnedItems}"
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasPinnedItems}"/>
-            <TextBlock Text="暂无置顶会话"
+            <TextBlock Text="{DynamicResource Str_Sidebar_EmptyPinned}"
                        FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsPinnedEmpty}"/>
           </StackPanel>
@@ -540,7 +540,7 @@
             <ItemsControl ItemsSource="{Binding Tasks.TimelineItems}"
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasTimelineItems}"/>
-            <TextBlock Text="暂无会话"
+            <TextBlock Text="{DynamicResource Str_Sidebar_EmptyTimeline}"
                        FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsTimelineEmpty}"/>
           </StackPanel>
@@ -549,7 +549,7 @@
             <ItemsControl ItemsSource="{Binding Tasks.UnreadItems}"
                           ItemTemplate="{StaticResource SessionRowTemplate}"
                           IsVisible="{Binding Tasks.HasUnreadItems}"/>
-            <TextBlock Text="当前没有未读会话。"
+            <TextBlock Text="{DynamicResource Str_Sidebar_EmptyUnread}"
                        FontSize="{DynamicResource FontSizeSm}" TextWrapping="Wrap" Margin="10,8"
                        Foreground="{DynamicResource TextMuted}" IsVisible="{Binding Tasks.IsUnreadEmpty}"/>
           </StackPanel>
@@ -575,14 +575,14 @@
                      VerticalAlignment="Center"/>
           <Button Grid.Column="2" Classes="ghostIcon" Width="28" Height="28"
                   Command="{Binding OpenSettingsAtCommand}" CommandParameter="remote"
-                  ToolTip.Tip="远端设备 (SSH)">
+                  ToolTip.Tip="{DynamicResource Str_Sidebar_RemoteDevices}">
             <controls:LucideIcon Data="{StaticResource IconMonitor}" Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>
           <Button Grid.Column="3" Classes="ghostIcon" Width="28" Height="28"
                   AutomationProperties.AutomationId="OpenSettingsButton"
                   Command="{Binding OpenSettingsAtCommand}" CommandParameter="basics"
-                  ToolTip.Tip="设置 (Ctrl+,)">
+                  ToolTip.Tip="{DynamicResource Str_TitleBar_OpenSettings}">
             <controls:LucideIcon Data="{StaticResource IconSettings}" Width="15" Height="15"
                                  Foreground="{DynamicResource TextSecondary}"/>
           </Button>

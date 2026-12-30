@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 
@@ -173,7 +174,7 @@ public sealed partial class TranscriptCardViewModel : ObservableObject
 
     public double UserBodyMaxHeight => IsBodyVisible ? double.PositiveInfinity : CollapsedUserHeight;
 
-    public string ExpandLabel => IsExpanded ? "收起" : "展开";
+    public string ExpandLabel => IsExpanded ? AppStrings.Pick("收起", "Collapse") : AppStrings.Pick("展开", "Expand");
 
     public string ExpandGlyph => IsExpanded ? "⌃" : "⌄";
 
@@ -800,12 +801,14 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
     {
         var verb = toolName switch
         {
-            "Bash" or "Shell" or "Execute" or "Terminal" => "正在运行命令",
-            "Read" or "View" or "Open" => "正在读取文件",
-            "Edit" or "Write" or "Patch" or "ApplyPatch" or "NotebookEdit" => "正在修改文件",
-            "Search" or "Grep" or "Find" or "Glob" or "List" or "LS" => "正在搜索代码",
-            "WebSearch" or "WebFetch" => "正在检索网页",
-            _ => string.IsNullOrWhiteSpace(toolName) ? "正在执行工具" : $"正在调用 {toolName}",
+            "Bash" or "Shell" or "Execute" or "Terminal" => AppStrings.Pick("正在运行命令", "Running command"),
+            "Read" or "View" or "Open" => AppStrings.Pick("正在读取文件", "Reading file"),
+            "Edit" or "Write" or "Patch" or "ApplyPatch" or "NotebookEdit" => AppStrings.Pick("正在修改文件", "Editing file"),
+            "Search" or "Grep" or "Find" or "Glob" or "List" or "LS" => AppStrings.Pick("正在搜索代码", "Searching code"),
+            "WebSearch" or "WebFetch" => AppStrings.Pick("正在检索网页", "Searching web"),
+            _ => string.IsNullOrWhiteSpace(toolName)
+                ? AppStrings.Pick("正在执行工具", "Running tool")
+                : AppStrings.Pick($"正在调用 {toolName}", $"Running {toolName}"),
         };
 
         if (string.IsNullOrWhiteSpace(summary)) return verb + "…";
@@ -816,6 +819,21 @@ public sealed partial class TranscriptCardsViewModel : ObservableObject
     private static string CompletedTraceSummary(int thinkingCount, int toolCount, int shellCount,
         int editCount, int readOnlyCount)
     {
+        if (AppStrings.IsEnglish)
+        {
+            if (toolCount == 0) return $"Reasoning · {thinkingCount} step(s)";
+            if (thinkingCount == 0)
+            {
+                if (shellCount == toolCount) return $"Ran {shellCount} command(s)";
+                if (editCount == toolCount) return $"Edited {editCount} file(s)";
+                return $"Completed {toolCount} action(s)";
+            }
+            if (shellCount == toolCount) return $"Thought & ran {shellCount} command(s)";
+            if (editCount == toolCount) return $"Thought & edited {editCount} file(s)";
+            if (readOnlyCount == toolCount) return $"Thought & explored {readOnlyCount} item(s)";
+            return $"Thought & completed {toolCount} action(s)";
+        }
+
         if (toolCount == 0) return $"思考过程 · {thinkingCount} 段";
         if (thinkingCount == 0)
         {

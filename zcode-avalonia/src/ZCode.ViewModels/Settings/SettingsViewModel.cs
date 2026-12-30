@@ -3,6 +3,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Json;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
@@ -79,12 +80,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string LoginPhaseLabel => LoginPhase switch
     {
-        "idle" => "空闲",
-        "pending" or "starting" or "waiting" or "logging_in" => "登录中",
-        "signed-in" or "signed_in" or "authenticated" => "已登录",
-        "cancelled" or "canceled" => "已取消",
-        "error" or "failed" => "登录失败",
-        _ => string.IsNullOrWhiteSpace(LoginPhase) ? "空闲" : LoginPhase,
+        "idle" => AppStrings.Pick("空闲", "Idle"),
+        "pending" or "starting" or "waiting" or "logging_in" => AppStrings.Pick("登录中", "Signing in"),
+        "signed-in" or "signed_in" or "authenticated" => AppStrings.Pick("已登录", "Signed in"),
+        "cancelled" or "canceled" => AppStrings.Pick("已取消", "Cancelled"),
+        "error" or "failed" => AppStrings.Pick("登录失败", "Sign-in failed"),
+        _ => string.IsNullOrWhiteSpace(LoginPhase) ? AppStrings.Pick("空闲", "Idle") : LoginPhase,
     };
 
     public bool IsLoggingIn => LoginPhase is "pending" or "starting" or "waiting" or "logging_in";
@@ -367,43 +368,51 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string SelectedPageTitle => SelectedPageKey switch
     {
-        "appearance" => "外观与工作台",
-        "account" => "账号与模型",
-        "providers" => "自定义 Provider",
-        "remote" => "远端设备 (SSH)",
-        "notifications" => "通知与系统偏好",
-        "shortcuts" => "快捷键",
-        "instructions" => "指令与记忆",
-        "mcp" => "MCP 服务器",
+        "appearance" => AppStrings.Pick("外观与工作台", "Appearance & Workspace"),
+        "account" => AppStrings.Pick("账号与模型", "Account & Models"),
+        "providers" => AppStrings.Pick("自定义 Provider", "Custom Providers"),
+        "remote" => AppStrings.Pick("远端设备 (SSH)", "Remote Hosts (SSH)"),
+        "notifications" => AppStrings.Pick("通知与系统偏好", "Notifications & System"),
+        "shortcuts" => AppStrings.Pick("快捷键", "Shortcuts"),
+        "instructions" => AppStrings.Pick("指令与记忆", "Instructions & Memory"),
+        "mcp" => AppStrings.Pick("MCP 服务器", "MCP Servers"),
         "skills" => "Skills",
         "subagents" => "Subagents",
-        "plugins" => "插件管理",
-        "automation" => "自动化与 Off-Peak",
-        "usage" => "用量统计中心",
-        "projects" => "项目与回收站",
-        "diagnostics" => "诊断与日志",
-        _ => "外观与工作台",
+        "plugins" => AppStrings.Pick("插件管理", "Plugins"),
+        "automation" => AppStrings.Pick("自动化与 Off-Peak", "Automation & Off-Peak"),
+        "usage" => AppStrings.Pick("用量统计中心", "Usage & Cost"),
+        "projects" => AppStrings.Pick("项目与回收站", "Projects & Trash"),
+        "diagnostics" => AppStrings.Pick("诊断与日志", "Diagnostics & Logs"),
+        _ => AppStrings.Pick("外观与工作台", "Appearance & Workspace"),
     };
 
     public string SelectedPageSubtitle => SelectedPageKey switch
     {
-        "appearance" => "主题明暗、底部状态条样式与工作台视觉偏好，修改即时生效。",
-        "account" => "管理登录状态、认证 Provider 与当前会话可用模型。",
-        "providers" => "配置个人兼容 API Provider、密钥与模型列表。",
-        "remote" => "管理 SSH 远端主机、连接状态与自动重连偏好。",
-        "notifications" => "桌面通知、动态工作流偏好与外部编辑器。",
-        "shortcuts" => "常用全局与工作台键盘快捷键速查。",
-        "instructions" => "编辑用户级 AGENTS.md 指令与本地 Markdown 记忆。",
-        "mcp" => "管理全局与项目作用域的 Model Context Protocol 服务器。",
-        "skills" => "查看、编辑与启停可复用的 Agent 技能包。",
-        "subagents" => "配置自定义子代理与内置子代理模型覆盖。",
-        "plugins" => "管理已安装插件、市场来源与信任根目录。",
-        "automation" => "低峰时段后台任务与 AskUser 自动解析偏好。",
-        "usage" => "本地只读统计：Token 用量、缓存、速率、费用、分布与导出。",
-        "projects" => "恢复已移除的项目或清理 ZCode 侧的会话与索引数据。",
-        "diagnostics" => "浏览崩溃报告并导出脱敏诊断快照。",
-        _ => "主题明暗、底部状态条样式与工作台视觉偏好，修改即时生效。",
+        "appearance" => AppStrings.Pick("主题明暗、界面语言、字号与代码样式，修改即时生效。", "Theme, UI language, typography, and code appearance applied immediately."),
+        "account" => AppStrings.Pick("管理登录状态、认证 Provider 与当前会话可用模型。", "Manage sign-in state, auth provider, and available session models."),
+        "providers" => AppStrings.Pick("配置个人兼容 API Provider、密钥与模型列表。", "Configure custom compatible API providers, keys, and model catalogs."),
+        "remote" => AppStrings.Pick("管理 SSH 远端主机、连接状态与自动重连偏好。", "Manage SSH remote hosts, connection state, and auto-reconnect."),
+        "notifications" => AppStrings.Pick("桌面通知、动态工作流偏好与外部编辑器。", "Desktop notifications, workflow preferences, and external editors."),
+        "shortcuts" => AppStrings.Pick("常用全局与工作台键盘快捷键速查。", "Customize global and workbench keyboard shortcuts."),
+        "instructions" => AppStrings.Pick("编辑用户级 AGENTS.md 指令与本地 Markdown 记忆。", "Edit user-level AGENTS.md instructions and local Markdown memory."),
+        "mcp" => AppStrings.Pick("管理全局与项目作用域的 Model Context Protocol 服务器。", "Manage global and project-scoped MCP servers."),
+        "skills" => AppStrings.Pick("查看、编辑与启停可复用的 Agent 技能包。", "Inspect, edit, and toggle reusable agent skill packs."),
+        "subagents" => AppStrings.Pick("配置自定义子代理与内置子代理模型覆盖。", "Configure custom subagents and built-in subagent model overrides."),
+        "plugins" => AppStrings.Pick("管理已安装插件、市场来源与信任根目录。", "Manage installed plugins, marketplaces, and trusted roots."),
+        "automation" => AppStrings.Pick("低峰时段后台任务与 AskUser 自动解析偏好。", "Scheduled tasks and off-peak automation preferences."),
+        "usage" => AppStrings.Pick("本地只读统计：Token 用量、缓存、速率、费用、分布与导出。", "Local token usage, cache hits, speed, cost breakdown, and export."),
+        "projects" => AppStrings.Pick("恢复已移除的项目或清理 ZCode 侧的会话与索引数据。", "Restore removed projects or purge local ZCode session metadata."),
+        "diagnostics" => AppStrings.Pick("浏览崩溃报告并导出脱敏诊断快照。", "Inspect crash reports and export sanitized diagnostic snapshots."),
+        _ => AppStrings.Pick("主题明暗、界面语言、字号与代码样式，修改即时生效。", "Theme, UI language, typography, and code appearance applied immediately."),
     };
+
+    public void RefreshLocalizedLabels()
+    {
+        OnPropertyChanged(nameof(LoginPhaseLabel));
+        OnPropertyChanged(nameof(SelectedPageTitle));
+        OnPropertyChanged(nameof(SelectedPageSubtitle));
+        OnPropertyChanged(nameof(SessionLabel));
+    }
 
     public bool IsBasicsSection => SelectedSectionIndex == 0;
 
@@ -901,7 +910,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// Status line under the settings navigation. Internal session ids (`sess_…`) are debug data:
     /// the product surface only says whether a session is active.
     /// </summary>
-    public string SessionLabel => _sessionId() is { Length: > 0 } ? "当前会话已连接" : "未创建会话";
+    public string SessionLabel => _sessionId() is { Length: > 0 }
+        ? AppStrings.Pick("当前会话已连接", "Session connected")
+        : AppStrings.Pick("未创建会话", "No active session");
 
     /// <summary>Read status, model catalog and one metrics snapshot.</summary>
     public async Task LoadAsync(CancellationToken ct = default)

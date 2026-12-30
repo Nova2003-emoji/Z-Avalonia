@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using ZCode.Domain.Localization;
 
 namespace ZCode.Domain.Models;
 
@@ -24,9 +25,9 @@ public static class PermissionDisplayFormatter
 
     public static string LocalizeRiskLevel(string? riskLevel) => riskLevel?.Trim().ToLowerInvariant() switch
     {
-        "high" or "critical" => "高风险",
-        "medium" or "moderate" => "中等风险",
-        "low" => "低风险",
+        "high" or "critical" => AppStrings.Pick("高风险", "High risk"),
+        "medium" or "moderate" => AppStrings.Pick("中等风险", "Medium risk"),
+        "low" => AppStrings.Pick("低风险", "Low risk"),
         null or "" => string.Empty,
         _ => riskLevel.Trim(),
     };
@@ -45,28 +46,28 @@ public static class PermissionDisplayFormatter
             switch (normalizedLabel.ToLowerInvariant())
             {
                 case "allow once":
-                    return "允许一次";
+                    return AppStrings.Pick("允许一次", "Allow once");
                 case "always allow in this project":
-                    return "此项目始终允许";
+                    return AppStrings.Pick("此项目始终允许", "Always allow in this project");
                 case "always allow":
-                    return "始终允许";
+                    return AppStrings.Pick("始终允许", "Always allow");
                 case "allow for session":
                 case "allow in this session":
                 case "allow for this session":
-                    return "本会话允许";
+                    return AppStrings.Pick("本会话允许", "Allow for session");
                 case "deny":
                 case "reject":
                 case "reject once":
-                    return "拒绝";
+                    return AppStrings.Pick("拒绝", "Deny");
             }
         }
 
         return kind?.Trim().ToLowerInvariant() switch
         {
-            "allow_once" => "允许一次",
-            "allow_always" => "始终允许",
-            "allow_session" => "本会话允许",
-            "deny" or "reject" or "reject_once" => "拒绝",
+            "allow_once" => AppStrings.Pick("允许一次", "Allow once"),
+            "allow_always" => AppStrings.Pick("始终允许", "Always allow"),
+            "allow_session" => AppStrings.Pick("本会话允许", "Allow for session"),
+            "deny" or "reject" or "reject_once" => AppStrings.Pick("拒绝", "Deny"),
             _ => !string.IsNullOrWhiteSpace(normalizedLabel) ? normalizedLabel : (optionId ?? string.Empty),
         };
     }
@@ -77,10 +78,14 @@ public static class PermissionDisplayFormatter
         var trimmed = description.Trim();
         return trimmed.ToLowerInvariant() switch
         {
-            "do not ask again for matching requests in this project" => "此项目中同类请求不再询问",
-            "do not ask again for matching requests in this session" => "本次会话中同类请求不再询问",
-            "allow this tool call once" or "allow this single tool call" or "allow once" => "仅允许执行本次请求",
-            "deny this tool call" or "reject this request" or "deny" => "拒绝本次执行",
+            "do not ask again for matching requests in this project" =>
+                AppStrings.Pick("此项目中同类请求不再询问", "Do not ask again for matching requests in this project"),
+            "do not ask again for matching requests in this session" =>
+                AppStrings.Pick("本次会话中同类请求不再询问", "Do not ask again for matching requests in this session"),
+            "allow this tool call once" or "allow this single tool call" or "allow once" =>
+                AppStrings.Pick("仅允许执行本次请求", "Allow this single request"),
+            "deny this tool call" or "reject this request" or "deny" =>
+                AppStrings.Pick("拒绝本次执行", "Deny this request"),
             _ => trimmed,
         };
     }

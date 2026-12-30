@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
@@ -525,5 +527,71 @@ public sealed class UxPolishRegressionTests : IDisposable
         Assert.Equal("git status -sb", dialog.DetailText);
         Assert.Equal("此项目中同类请求不再询问", dialog.Options[1].Description);
         Assert.Equal(["允许一次", "此项目始终允许", "拒绝"], dialog.Options.Select(o => o.Label));
+    }
+
+    [Fact]
+    public void All_xaml_Str_dynamic_resources_exist_with_both_zh_and_en_translations()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "ZCode.App")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+
+        var appDir = Path.Combine(dir!.FullName, "src", "ZCode.App");
+        var referencedKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(appDir, "*.axaml", SearchOption.AllDirectories))
+        {
+            var xaml = File.ReadAllText(file);
+            foreach (System.Text.RegularExpressions.Match match in
+                     System.Text.RegularExpressions.Regex.Matches(xaml, @"\{DynamicResource\s+(Str_[A-Za-z0-9_]+)\}"))
+            {
+                referencedKeys.Add(match.Groups[1].Value);
+            }
+        }
+
+        Assert.NotEmpty(referencedKeys);
+        foreach (var key in referencedKeys)
+        {
+            Assert.True(AppStrings.Entries.TryGetValue(key, out var pair), $"Missing i18n key in AppStrings: {key}");
+            Assert.False(string.IsNullOrWhiteSpace(pair.Zh), $"Empty zh-CN translation for {key}");
+            Assert.False(string.IsNullOrWhiteSpace(pair.En), $"Empty en-US translation for {key}");
+        }
+    }
+
+    [Fact]
+    public void AppStrings_and_WorkbenchLayout_switch_and_persist_ui_language()
+    {
+        Assert.Equal(AppStrings.ZhCn, AppStrings.ResolveEffective("system", new CultureInfo("zh-CN")));
+        Assert.Equal(AppStrings.EnUs, AppStrings.ResolveEffective("system", new CultureInfo("en-US")));
+
+        var tempPath = Path.Combine(Path.GetTempPath(), $"zcode-lang-{Guid.NewGuid():N}.json");
+        try
+        {
+            var layout = new WorkbenchLayoutViewModel(tempPath);
+            Assert.Equal(AppStrings.ZhCn, layout.UiLanguage);
+
+            layout.UiLanguage = AppStrings.EnUs;
+            Assert.True(layout.IsEnUsLanguage);
+            Assert.Equal(AppStrings.EnUs, AppStrings.EffectiveLanguage);
+            Assert.Equal("Files", RightDrawerTabItem.TitleFor("files"));
+            Assert.Equal("High risk", PermissionDisplayFormatter.LocalizeRiskLevel("high"));
+            Assert.Equal("Allow once", PermissionDisplayFormatter.LocalizeOptionLabel("allow_once", "Allow once", "allow_once"));
+            Assert.Equal("High", ComposerViewModel.FormatReasoningLevel("high"));
+            Assert.Equal("Projects", layout.SidebarModeLabel);
+            Assert.Equal("Default", layout.StatusBarStyleLabel);
+
+            var reloaded = new WorkbenchLayoutViewModel(tempPath);
+            Assert.Equal(AppStrings.EnUs, reloaded.UiLanguage);
+
+            layout.UiLanguage = AppStrings.ZhCn;
+            Assert.Equal(AppStrings.ZhCn, AppStrings.EffectiveLanguage);
+            Assert.Equal("文件", RightDrawerTabItem.TitleFor("files"));
+            Assert.Equal("高风险", PermissionDisplayFormatter.LocalizeRiskLevel("high"));
+        }
+        finally
+        {
+            AppStrings.SetMode(AppStrings.ZhCn);
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
     }
 }
