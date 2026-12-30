@@ -9,13 +9,17 @@ namespace ZCode.Domain.Rpc;
 // Plugin *UI pages* are not emulated (they need a Chromium sandbox): `plugins/overview.capability`
 // is passed through so the settings page can say so honestly.
 
-/// <summary>Canonical marketplace IDs and official CDN catalog URL.</summary>
+/// <summary>Canonical marketplace IDs and default remote catalog URLs.</summary>
 public static class OfficialMarketplaceConstants
 {
     public const string ZcodeOfficialId = "zcode-plugins-official";
     public const string ClaudeOfficialId = "claude-plugins-official";
+    public const string ZAvaloniaPluginsId = "z-avalonia-plugins";
     public const string NativeClientMarketplaceId = "zcode-client";
     public const string ZcodeOfficialCdnUrl = "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json";
+    public const string ZAvaloniaPluginsRepoSource = "Nova2003-emoji/Z-Avalonia-Plugins";
+    public const string ZAvaloniaPluginsCatalogUrl =
+        "https://raw.githubusercontent.com/Nova2003-emoji/Z-Avalonia-Plugins/main/.claude-plugin/marketplace.json";
 }
 
 public sealed record PluginsListParams

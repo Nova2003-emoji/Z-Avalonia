@@ -195,10 +195,36 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
                     : null,
         };
 
-        var cdnCalls = 0;
-        var cdnClient = new StubCatalogClient(_ =>
+        var zcodeCdnCalls = 0;
+        var zAvaloniaCatalogCalls = 0;
+        var cdnClient = new StubCatalogClient(url =>
         {
-            cdnCalls++;
+            if (string.Equals(url, OfficialMarketplaceConstants.ZAvaloniaPluginsCatalogUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                zAvaloniaCatalogCalls++;
+                return new OfficialMarketplaceCatalogResult(
+                    Succeeded: true,
+                    MarketplaceId: OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                    MarketplaceName: OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                    Description: "Z-Avalonia Plugins",
+                    Plugins:
+                    [
+                        new PluginStoreEntryDto
+                        {
+                            Id = "z-avalonia-dev-kit@z-avalonia-plugins",
+                            Name = "z-avalonia-dev-kit",
+                            Marketplace = OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                            DisplayName = "Z-Avalonia 开发助手套件",
+                            Description = "NativeAOT 与 Avalonia 规范套件",
+                            Version = "0.1.0",
+                            Tags = ["avalonia", "nativeaot"],
+                            ComponentTypes = ["skill", "command", "agent"],
+                        },
+                    ],
+                    ErrorMessage: null);
+            }
+
+            zcodeCdnCalls++;
             return new OfficialMarketplaceCatalogResult(
                 Succeeded: true,
                 MarketplaceId: OfficialMarketplaceConstants.ZcodeOfficialId,
@@ -229,11 +255,15 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
 
         await vm.LoadAsync();
 
-        // Official CDN synced cleanly; Claude GitHub diagnostic was silently ignored!
-        Assert.Equal(1, cdnCalls);
+        // Both default remote catalogs synced cleanly; default Z-Avalonia-Plugins source was auto-registered;
+        // Claude GitHub diagnostic was silently ignored!
+        Assert.Equal(1, zcodeCdnCalls);
+        Assert.Equal(1, zAvaloniaCatalogCalls);
+        Assert.Contains(OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource, plugins.AddedMarketplaces);
         Assert.Contains(OfficialMarketplaceConstants.ZcodeOfficialId, plugins.UpdatedMarketplaces);
         Assert.DoesNotContain("诊断", vm.StatusText);
         Assert.Contains(vm.FilteredMarketplaceItems, i => i.Id == "pdf@zcode-plugins-official");
+        Assert.Contains(vm.FilteredMarketplaceItems, i => i.Id == "z-avalonia-dev-kit@z-avalonia-plugins");
 
         // Claude marketplace row marks silent offline notice cleanly without crashing.
         var claudeMarket = Assert.Single(vm.Marketplaces, m => m.Id == OfficialMarketplaceConstants.ClaudeOfficialId);
@@ -241,12 +271,14 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
 
         // Immediate re-sync inside 10-minute cooldown is throttled.
         await vm.SyncOfficialMarketplaceAsync(force: false);
-        Assert.Equal(1, cdnCalls);
+        Assert.Equal(1, zcodeCdnCalls);
+        Assert.Equal(1, zAvaloniaCatalogCalls);
 
         // After cooldown elapses, re-entering / syncing runs again.
         now = now.AddMinutes(11);
         await vm.SyncOfficialMarketplaceAsync(force: false);
-        Assert.Equal(2, cdnCalls);
+        Assert.Equal(2, zcodeCdnCalls);
+        Assert.Equal(2, zAvaloniaCatalogCalls);
 
         // Manually updating claude-plugins-official when GitHub fails is silently tolerated.
         vm.SelectedMarketplace = claudeMarket;
@@ -517,6 +549,105 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
         Assert.DoesNotContain("sk-", raw, StringComparison.Ordinal);
     }
 
+    // ── 7. Default Z-Avalonia-Plugins marketplace source lifecycle ────────────────────────
+
+    [Fact]
+    public async Task Default_z_avalonia_plugins_source_filters_auto_registers_on_install_and_respects_user_removal()
+    {
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var reg = new ClientPluginRegistry(_storePath, _secretsPath);
+        var registered = false;
+
+        var plugins = new StubPluginsService
+        {
+            OverviewProvider = () => new PluginsOverviewResult
+            {
+                Marketplaces = registered
+                    ?
+                    [
+                        new PluginMarketplaceDto
+                        {
+                            Id = OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                            Name = OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                            PluginCount = 1,
+                        },
+                    ]
+                    : [],
+                Capability = new PluginsCapabilityDto { Supported = true },
+            },
+            ThrowOnAddMarketplace = _ => !registered ? new InvalidOperationException("offline at boot") : null,
+        };
+
+        var cdnClient = new StubCatalogClient(url =>
+        {
+            if (string.Equals(url, OfficialMarketplaceConstants.ZAvaloniaPluginsCatalogUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                return new OfficialMarketplaceCatalogResult(
+                    Succeeded: true,
+                    MarketplaceId: OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                    MarketplaceName: OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                    Description: "Z-Avalonia Plugins",
+                    Plugins:
+                    [
+                        new PluginStoreEntryDto
+                        {
+                            Id = "workspace-notes-mcp@z-avalonia-plugins",
+                            Name = "workspace-notes-mcp",
+                            Marketplace = OfficialMarketplaceConstants.ZAvaloniaPluginsId,
+                            DisplayName = "项目便签 MCP",
+                            Description = "零依赖本地项目待办 MCP",
+                            Version = "0.1.0",
+                            ComponentTypes = ["mcp", "skill", "command"],
+                        },
+                    ],
+                    ErrorMessage: null);
+            }
+            return new OfficialMarketplaceCatalogResult(
+                Succeeded: false,
+                MarketplaceId: OfficialMarketplaceConstants.ZcodeOfficialId,
+                MarketplaceName: OfficialMarketplaceConstants.ZcodeOfficialId,
+                Description: null,
+                Plugins: [],
+                ErrorMessage: "offline");
+        });
+
+        using var vm = new PluginsViewModel(
+            plugins: plugins,
+            clientPlugins: reg,
+            officialCatalogClient: cdnClient,
+            utcNow: () => now);
+
+        await vm.LoadAsync();
+
+        // Even when boot AddMarketplace failed offline, direct catalog card renders under Z-Avalonia 插件库.
+        vm.SelectMarketplaceGroup(PluginMarketplaceGroups.ZAvaloniaCommunity);
+        var card = Assert.Single(vm.FilteredMarketplaceItems);
+        Assert.Equal("workspace-notes-mcp@z-avalonia-plugins", card.Id);
+        Assert.Equal("Z-Avalonia 插件库", card.SourceBadgeLabel);
+        Assert.Equal(1, vm.ZAvaloniaCommunityMarketplaceCount);
+
+        // Network comes back: clicking Install auto-registers Nova2003-emoji/Z-Avalonia-Plugins first.
+        plugins.ThrowOnAddMarketplace = null;
+        plugins.OnAddMarketplace = src =>
+        {
+            if (string.Equals(src, OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource, StringComparison.Ordinal))
+                registered = true;
+        };
+        await vm.InstallEntryCommand.ExecuteAsync(card);
+        Assert.Equal(2, plugins.AddedMarketplaces.Count(s => s == OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource));
+        Assert.Equal(("workspace-notes-mcp", OfficialMarketplaceConstants.ZAvaloniaPluginsId), plugins.LastInstall);
+
+        // Removing the marketplace suppresses auto-re-adding during the same session.
+        registered = false;
+        vm.SelectedMarketplace = Assert.Single(vm.Marketplaces, m => m.Id == OfficialMarketplaceConstants.ZAvaloniaPluginsId);
+        await vm.RemoveMarketplaceCommand.ExecuteAsync(null);
+        Assert.Equal(0, vm.ZAvaloniaCommunityMarketplaceCount);
+
+        now = now.AddMinutes(15);
+        await vm.SyncOfficialMarketplaceAsync(force: true);
+        Assert.Equal(2, plugins.AddedMarketplaces.Count(s => s == OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource));
+    }
+
     // ── Test doubles ──────────────────────────────────────────────────────────────────────
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
@@ -550,10 +681,14 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
         public PluginsOverviewResult Overview { get; set; } = new();
         public Func<PluginsOverviewResult>? OverviewProvider { get; set; }
         public Func<string?, Exception?>? ThrowOnUpdateMarketplace { get; set; }
+        public Func<string, Exception?>? ThrowOnAddMarketplace { get; set; }
+        public Action<string>? OnAddMarketplace { get; set; }
         public Func<string, string, PluginsDescribeResult>? DescribeHandler { get; set; }
         public Action<string>? OnRestoreBuiltin { get; set; }
 
         public List<string?> UpdatedMarketplaces { get; } = [];
+        public List<string> AddedMarketplaces { get; } = [];
+        public (string Name, string Marketplace)? LastInstall { get; private set; }
         public (string Name, string Marketplace)? LastDescribe { get; private set; }
         public int DescribeCallCount { get; private set; }
         public string? LastRestoredBuiltinId { get; private set; }
@@ -573,8 +708,11 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
         }
 
         public Task<PluginsInstallResult> InstallAsync(string pluginName, string marketplace,
-            string? scope = null, string? workspacePath = null, CancellationToken ct = default) =>
-            Task.FromResult(new PluginsInstallResult());
+            string? scope = null, string? workspacePath = null, CancellationToken ct = default)
+        {
+            LastInstall = (pluginName, marketplace);
+            return Task.FromResult(new PluginsInstallResult());
+        }
 
         public Task<PluginsUninstallResult> UninstallAsync(string pluginId, bool removeCache = false,
             string? workspacePath = null, CancellationToken ct = default) =>
@@ -616,8 +754,16 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
             Task.FromResult(new PluginsReferenceCatalogResult());
 
         public Task<PluginsMarketplaceMutationResult> AddMarketplaceAsync(string source,
-            string? workspacePath = null, CancellationToken ct = default) =>
-            Task.FromResult(new PluginsMarketplaceMutationResult());
+            string? workspacePath = null, CancellationToken ct = default)
+        {
+            AddedMarketplaces.Add(source);
+            if (ThrowOnAddMarketplace?.Invoke(source) is { } ex)
+            {
+                return Task.FromException<PluginsMarketplaceMutationResult>(ex);
+            }
+            OnAddMarketplace?.Invoke(source);
+            return Task.FromResult(new PluginsMarketplaceMutationResult());
+        }
 
         public Task<PluginsMarketplaceMutationResult> RemoveMarketplaceAsync(string marketplace,
             string? workspacePath = null, CancellationToken ct = default) =>

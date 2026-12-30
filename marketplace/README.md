@@ -1,6 +1,9 @@
 # Z-Avalonia Plugin Marketplace Skeleton
 
-This directory provides a standards-compliant `marketplace.json` template for distributing standalone **Skills**, **MCP servers**, **Subagents**, **Hooks**, and **Commands** compatible with ZCode CLI and ZCode Avalonia.
+The official Z-Avalonia community plugin marketplace is hosted at:
+**`https://github.com/Nova2003-emoji/Z-Avalonia-Plugins`** (pre-configured as a default marketplace source `Nova2003-emoji/Z-Avalonia-Plugins` in ZCode Avalonia).
+
+This directory provides a local `marketplace.json` template for distributing standalone **Skills**, **MCP servers**, **Subagents**, **Hooks**, and **Commands** compatible with ZCode CLI and ZCode Avalonia.
 
 ## Directory Layout
 

@@ -483,6 +483,16 @@
               </StackPanel>
             </Button>
             <Button Classes="filterPill"
+                    Classes.active="{Binding Settings.Plugins.IsZAvaloniaCommunityGroup}"
+                    AutomationProperties.AutomationId="FilterGroupZAvaloniaCommunity"
+                    Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"
+                    CommandParameter="z-avalonia-plugins">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Z-Avalonia 插件库"/>
+                <TextBlock Text="{Binding Settings.Plugins.ZAvaloniaCommunityMarketplaceCount}" Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+            <Button Classes="filterPill"
                     Classes.active="{Binding Settings.Plugins.IsZcodeOfficialGroup}"
                     AutomationProperties.AutomationId="FilterGroupZcodeOfficial"
                     Command="{Binding Settings.Plugins.SelectMarketplaceGroupCommand}"

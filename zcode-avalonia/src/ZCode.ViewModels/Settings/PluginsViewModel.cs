@@ -398,6 +398,25 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
 
         await RunAsync(async () =>
         {
+            // If the user installs a plugin from our default Z-Avalonia-Plugins catalog while the
+            // agent hasn't registered the GitHub source yet (e.g. startup was offline), register it first.
+            if (string.Equals(marketplace, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase)
+                && !Marketplaces.Any(m => string.Equals(m.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    await _plugins.AddMarketplaceAsync(
+                        OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource,
+                        _workspace?.Invoke(),
+                        ct).ConfigureAwait(true);
+                    _zAvaloniaSourceRemovedByUser = false;
+                }
+                catch
+                {
+                    // Fall through to InstallAsync so the agent returns any concrete diagnostic.
+                }
+            }
+
             var result = await _plugins.InstallAsync(name, marketplace, workspacePath: _workspace?.Invoke(), ct: ct)
                 .ConfigureAwait(true);
             StatusText = result.Diagnostics.Length > 0 && result.InstalledPlugins.Length == 0
@@ -582,11 +601,17 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
         }
         await RunAsync(async () =>
         {
-            var result = await _plugins.AddMarketplaceAsync(MarketplaceSource.Trim(),
+            var source = MarketplaceSource.Trim();
+            var result = await _plugins.AddMarketplaceAsync(source,
                 _workspace?.Invoke(), ct).ConfigureAwait(true);
+            if (source.Contains("Z-Avalonia-Plugins", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(source, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
+            {
+                _zAvaloniaSourceRemovedByUser = false;
+            }
             StatusText = result.Diagnostics.Length > 0
                 ? $"添加市场返回诊断：{result.Diagnostics[0].Message}"
-                : $"已添加市场 {MarketplaceSource.Trim()}";
+                : $"已添加市场 {source}";
             MarketplaceSource = string.Empty;
         }, ct).ConfigureAwait(true);
         await LoadAsync(ct).ConfigureAwait(true);
@@ -607,6 +632,11 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
         {
             var result = await _plugins.RemoveMarketplaceAsync(marketplace.Id, _workspace?.Invoke(), ct)
                 .ConfigureAwait(true);
+            if (string.Equals(marketplace.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
+            {
+                _zAvaloniaSourceRemovedByUser = true;
+                _zAvaloniaCommunityEntries.Clear();
+            }
             StatusText = result.Diagnostics.Length > 0
                 ? $"移除市场返回诊断：{result.Diagnostics[0].Message}"
                 : $"已移除市场 {marketplace.Id}";
@@ -827,7 +857,8 @@ public sealed partial class MarketplaceRowViewModel : ObservableObject
         IsOfficial = marketplace.IsOfficial ?? false;
         LastUpdated = marketplace.LastUpdated;
         HasSilentOfflineNotice =
-            string.Equals(marketplace.Id, OfficialMarketplaceConstants.ClaudeOfficialId, StringComparison.OrdinalIgnoreCase)
+            (string.Equals(marketplace.Id, OfficialMarketplaceConstants.ClaudeOfficialId, StringComparison.OrdinalIgnoreCase)
+             || string.Equals(marketplace.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
             && marketplace.RefreshFailure is not null;
     }
 
@@ -973,6 +1004,8 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
 
     public string GroupKey =>
         IsClientPlugin ? PluginMarketplaceGroups.Native :
+        string.Equals(Marketplace, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase)
+            ? PluginMarketplaceGroups.ZAvaloniaCommunity :
         string.Equals(Marketplace, OfficialMarketplaceConstants.ZcodeOfficialId, StringComparison.OrdinalIgnoreCase)
             ? PluginMarketplaceGroups.ZcodeOfficial :
         string.Equals(Marketplace, OfficialMarketplaceConstants.ClaudeOfficialId, StringComparison.OrdinalIgnoreCase)
@@ -982,6 +1015,8 @@ public sealed partial class PluginStoreRowViewModel : ObservableObject
     public string SourceBadgeLabel =>
         IsRestorableBuiltin ? "可恢复内置" :
         IsClientPlugin ? "Z-Avalonia 原生扩展" :
+        string.Equals(Marketplace, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase)
+            ? "Z-Avalonia 插件库" :
         string.Equals(Marketplace, OfficialMarketplaceConstants.ZcodeOfficialId, StringComparison.OrdinalIgnoreCase)
             ? "ZCode 官方" :
         string.Equals(Marketplace, OfficialMarketplaceConstants.ClaudeOfficialId, StringComparison.OrdinalIgnoreCase)

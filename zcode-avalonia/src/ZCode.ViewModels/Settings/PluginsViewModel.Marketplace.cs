@@ -13,6 +13,7 @@ public static class PluginMarketplaceGroups
 {
     public const string All = "all";
     public const string Native = "native";
+    public const string ZAvaloniaCommunity = "z-avalonia-plugins";
     public const string ZcodeOfficial = "zcode-official";
     public const string ClaudeOfficial = "claude-official";
     public const string Restorable = "restorable";
@@ -32,10 +33,13 @@ public sealed partial class PluginsViewModel
 
     private readonly List<PluginStoreRowViewModel> _cliRestorableBuiltins = [];
     private readonly List<PluginStoreRowViewModel> _cdnOfficialEntries = [];
+    private readonly List<PluginStoreRowViewModel> _zAvaloniaCommunityEntries = [];
     private readonly List<PluginStoreRowViewModel> _unifiedMarketplaceCatalog = [];
 
     private DateTimeOffset? _lastOfficialSyncAttemptUtc;
     private bool _isSyncingOfficialCatalog;
+    private bool _zAvaloniaSourceAutoAddAttempted;
+    private bool _zAvaloniaSourceRemovedByUser;
     private CancellationTokenSource? _describeCts;
     private long _describeSeq;
 
@@ -69,6 +73,7 @@ public sealed partial class PluginsViewModel
 
     public bool IsAllGroup => ActiveMarketplaceGroup == PluginMarketplaceGroups.All;
     public bool IsNativeGroup => ActiveMarketplaceGroup == PluginMarketplaceGroups.Native;
+    public bool IsZAvaloniaCommunityGroup => ActiveMarketplaceGroup == PluginMarketplaceGroups.ZAvaloniaCommunity;
     public bool IsZcodeOfficialGroup => ActiveMarketplaceGroup == PluginMarketplaceGroups.ZcodeOfficial;
     public bool IsClaudeOfficialGroup => ActiveMarketplaceGroup == PluginMarketplaceGroups.ClaudeOfficial;
     public bool IsRestorableGroup => ActiveMarketplaceGroup == PluginMarketplaceGroups.Restorable;
@@ -77,6 +82,9 @@ public sealed partial class PluginsViewModel
 
     public int NativeMarketplaceCount =>
         _unifiedMarketplaceCatalog.Count(i => i.GroupKey == PluginMarketplaceGroups.Native);
+
+    public int ZAvaloniaCommunityMarketplaceCount =>
+        _unifiedMarketplaceCatalog.Count(i => i.GroupKey == PluginMarketplaceGroups.ZAvaloniaCommunity);
 
     public int ZcodeOfficialMarketplaceCount =>
         _unifiedMarketplaceCatalog.Count(i => i.GroupKey == PluginMarketplaceGroups.ZcodeOfficial);
@@ -98,6 +106,7 @@ public sealed partial class PluginsViewModel
     {
         OnPropertyChanged(nameof(IsAllGroup));
         OnPropertyChanged(nameof(IsNativeGroup));
+        OnPropertyChanged(nameof(IsZAvaloniaCommunityGroup));
         OnPropertyChanged(nameof(IsZcodeOfficialGroup));
         OnPropertyChanged(nameof(IsClaudeOfficialGroup));
         OnPropertyChanged(nameof(IsRestorableGroup));
@@ -159,7 +168,44 @@ public sealed partial class PluginsViewModel
 
         try
         {
-            // 1. If the agent knows `zcode-plugins-official`, ask it to refresh from official CDN.
+            // 1. Ensure our default Z-Avalonia-Plugins marketplace source is registered in the agent
+            //    (unless the user explicitly removed it this session), or refresh it if already present.
+            if (_plugins is not null && !_zAvaloniaSourceRemovedByUser)
+            {
+                var hasZAvalonia = Marketplaces.Any(m =>
+                    string.Equals(m.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase));
+                if (!hasZAvalonia && (force || !_zAvaloniaSourceAutoAddAttempted))
+                {
+                    _zAvaloniaSourceAutoAddAttempted = true;
+                    try
+                    {
+                        await _plugins
+                            .AddMarketplaceAsync(OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource, _workspace?.Invoke(), ct)
+                            .ConfigureAwait(true);
+                        agentUpdated = true;
+                    }
+                    catch
+                    {
+                        // Offline or GitHub unreachable: fall through cleanly to direct catalog / cached list.
+                    }
+                }
+                else if (hasZAvalonia)
+                {
+                    try
+                    {
+                        await _plugins
+                            .UpdateMarketplaceAsync(OfficialMarketplaceConstants.ZAvaloniaPluginsId, _workspace?.Invoke(), ct)
+                            .ConfigureAwait(true);
+                        agentUpdated = true;
+                    }
+                    catch
+                    {
+                        // Silently tolerate GitHub offline / rate-limit failures.
+                    }
+                }
+            }
+
+            // 2. If the agent knows `zcode-plugins-official`, ask it to refresh from official CDN.
             if (_plugins is not null &&
                 Marketplaces.Any(m => string.Equals(m.Id, OfficialMarketplaceConstants.ZcodeOfficialId, StringComparison.OrdinalIgnoreCase)))
             {
@@ -169,7 +215,7 @@ public sealed partial class PluginsViewModel
                         .UpdateMarketplaceAsync(OfficialMarketplaceConstants.ZcodeOfficialId, _workspace?.Invoke(), ct)
                         .ConfigureAwait(true);
                     agentUpdated = true;
-                    OfficialSyncStatusText = "ZCode 官方 CDN 目录已同步";
+                    OfficialSyncStatusText = "官方与 Z-Avalonia 默认市场目录已同步";
                 }
                 catch
                 {
@@ -177,8 +223,8 @@ public sealed partial class PluginsViewModel
                 }
             }
 
-            // 2. Fetch the public CDN catalog directly when configured so browsing works even if
-            //    the agent marketplace cache has not synced yet.
+            // 3. Fetch public default catalogs directly (ZCode official CDN + Z-Avalonia-Plugins GitHub raw)
+            //    so browsing works even before the agent marketplace cache syncs.
             await SyncOfficialCdnCatalogCoreAsync(force: true, ct).ConfigureAwait(true);
             return agentUpdated;
         }
@@ -198,6 +244,9 @@ public sealed partial class PluginsViewModel
         }
         _lastOfficialSyncAttemptUtc = now;
 
+        var zcodeSynced = false;
+        var zAvaloniaSynced = false;
+
         try
         {
             var result = await _officialCatalogClient
@@ -206,32 +255,63 @@ public sealed partial class PluginsViewModel
 
             if (result.Succeeded)
             {
+                zcodeSynced = true;
                 _cdnOfficialEntries.Clear();
                 foreach (var entry in result.Plugins)
                 {
                     _cdnOfficialEntries.Add(new PluginStoreRowViewModel(entry));
                 }
-
-                if (result.Plugins.Length > 0)
-                {
-                    OfficialSyncStatusText = $"ZCode 官方 CDN 已同步（{result.Plugins.Length} 个插件）";
-                }
-                else if (string.IsNullOrWhiteSpace(OfficialSyncStatusText))
-                {
-                    OfficialSyncStatusText = "ZCode 官方 CDN 目录已同步";
-                }
-            }
-            else if (string.IsNullOrWhiteSpace(OfficialSyncStatusText))
-            {
-                OfficialSyncStatusText = "官方 CDN 离线（显示本地已缓存与原生扩展）";
             }
         }
         catch
         {
-            if (string.IsNullOrWhiteSpace(OfficialSyncStatusText))
+            // Tolerate ZCode CDN offline cleanly.
+        }
+
+        if (!_zAvaloniaSourceRemovedByUser)
+        {
+            try
             {
-                OfficialSyncStatusText = "官方 CDN 离线（显示本地已缓存与原生扩展）";
+                var zAvaloniaResult = await _officialCatalogClient
+                    .FetchAsync(OfficialMarketplaceConstants.ZAvaloniaPluginsCatalogUrl, ct)
+                    .ConfigureAwait(true);
+
+                if (zAvaloniaResult.Succeeded)
+                {
+                    zAvaloniaSynced = true;
+                    _zAvaloniaCommunityEntries.Clear();
+                    foreach (var entry in zAvaloniaResult.Plugins)
+                    {
+                        _zAvaloniaCommunityEntries.Add(new PluginStoreRowViewModel(entry));
+                    }
+                }
             }
+            catch
+            {
+                // Silently tolerate GitHub raw offline / rate-limit failures.
+            }
+        }
+
+        if (zcodeSynced || zAvaloniaSynced)
+        {
+            var parts = new List<string>(2);
+            if (zAvaloniaSynced)
+            {
+                parts.Add(_zAvaloniaCommunityEntries.Count > 0
+                    ? $"Z-Avalonia 插件库（{_zAvaloniaCommunityEntries.Count}）"
+                    : "Z-Avalonia 插件库");
+            }
+            if (zcodeSynced)
+            {
+                parts.Add(_cdnOfficialEntries.Count > 0
+                    ? $"ZCode 官方 CDN（{_cdnOfficialEntries.Count}）"
+                    : "ZCode 官方 CDN");
+            }
+            OfficialSyncStatusText = $"已同步：{string.Join(" · ", parts)}";
+        }
+        else if (string.IsNullOrWhiteSpace(OfficialSyncStatusText))
+        {
+            OfficialSyncStatusText = "远端默认市场离线（显示本地已缓存与原生扩展）";
         }
     }
 
@@ -469,7 +549,24 @@ public sealed partial class PluginsViewModel
             }
         }
 
-        // 3. Official CDN catalog entries not already returned by agent.
+        // 3. Default Z-Avalonia-Plugins catalog entries not already returned by agent.
+        if (!_zAvaloniaSourceRemovedByUser)
+        {
+            foreach (var community in _zAvaloniaCommunityEntries)
+            {
+                if (!seen.Add(community.Id)) continue;
+                if (installedCliById.TryGetValue(community.Id, out var inst))
+                {
+                    _unifiedMarketplaceCatalog.Add(community.WithInstallState(isInstalled: true, isEnabled: inst.Enabled, installed: inst));
+                }
+                else
+                {
+                    _unifiedMarketplaceCatalog.Add(community);
+                }
+            }
+        }
+
+        // 4. Official CDN catalog entries not already returned by agent.
         foreach (var cdn in _cdnOfficialEntries)
         {
             if (!seen.Add(cdn.Id)) continue;
@@ -483,7 +580,7 @@ public sealed partial class PluginsViewModel
             }
         }
 
-        // 4. Restorable built-in plugins (removed built-ins with one-click restore).
+        // 5. Restorable built-in plugins (removed built-ins with one-click restore).
         foreach (var builtin in _cliRestorableBuiltins)
         {
             if (seen.Add(builtin.Id))
@@ -492,7 +589,7 @@ public sealed partial class PluginsViewModel
             }
         }
 
-        // 5. Installed CLI plugins that weren't present in available/CDN lists.
+        // 6. Installed CLI plugins that weren't present in available/CDN lists.
         foreach (var inst in _cliPlugins)
         {
             if (seen.Add(inst.Id))
@@ -503,6 +600,7 @@ public sealed partial class PluginsViewModel
 
         OnPropertyChanged(nameof(AllMarketplaceCount));
         OnPropertyChanged(nameof(NativeMarketplaceCount));
+        OnPropertyChanged(nameof(ZAvaloniaCommunityMarketplaceCount));
         OnPropertyChanged(nameof(ZcodeOfficialMarketplaceCount));
         OnPropertyChanged(nameof(ClaudeOfficialMarketplaceCount));
         OnPropertyChanged(nameof(RestorableBuiltinsCount));
@@ -519,6 +617,8 @@ public sealed partial class PluginsViewModel
         {
             PluginMarketplaceGroups.Native =>
                 _unifiedMarketplaceCatalog.Where(i => i.GroupKey == PluginMarketplaceGroups.Native),
+            PluginMarketplaceGroups.ZAvaloniaCommunity =>
+                _unifiedMarketplaceCatalog.Where(i => i.GroupKey == PluginMarketplaceGroups.ZAvaloniaCommunity),
             PluginMarketplaceGroups.ZcodeOfficial =>
                 _unifiedMarketplaceCatalog.Where(i => i.GroupKey == PluginMarketplaceGroups.ZcodeOfficial),
             PluginMarketplaceGroups.ClaudeOfficial =>

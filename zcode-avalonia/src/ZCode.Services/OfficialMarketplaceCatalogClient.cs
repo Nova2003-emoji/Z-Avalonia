@@ -86,10 +86,11 @@ public sealed class HttpOfficialMarketplaceCatalogClient : IOfficialMarketplaceC
         var url = string.IsNullOrWhiteSpace(catalogUrl)
             ? OfficialMarketplaceConstants.ZcodeOfficialCdnUrl
             : catalogUrl.Trim();
+        var fallbackId = ResolveFallbackMarketplaceId(url);
 
         if (!TryValidateCatalogUri(url, out var uri))
         {
-            return Fail("不支持的官方市场目录地址（仅允许 HTTPS 或本机回环地址）");
+            return Fail("不支持的市场目录地址（仅允许 HTTPS 或本机回环地址）", fallbackId);
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -100,7 +101,7 @@ public sealed class HttpOfficialMarketplaceCatalogClient : IOfficialMarketplaceC
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             req.Headers.UserAgent.ParseAdd("ZCode-Avalonia/1.0");
-            // Explicitly ensure no Authorization / Cookie headers are ever attached to public CDN requests.
+            // Explicitly ensure no Authorization / Cookie headers are ever attached to public catalog requests.
             req.Headers.Authorization = null;
             req.Headers.Remove("Cookie");
 
@@ -112,17 +113,17 @@ public sealed class HttpOfficialMarketplaceCatalogClient : IOfficialMarketplaceC
 
             if (!resp.IsSuccessStatusCode)
             {
-                return Fail($"官方市场目录请求失败（HTTP {(int)resp.StatusCode}）");
+                return Fail($"市场目录请求失败（HTTP {(int)resp.StatusCode}）", fallbackId);
             }
 
             var catalog = JsonSerializer.Deserialize(payload, ZCodeJson.Info<OfficialMarketplaceCatalogDto>());
             if (catalog is null)
             {
-                return Fail("官方市场目录 JSON 为空");
+                return Fail("市场目录 JSON 为空", fallbackId);
             }
 
             var marketplaceId = string.IsNullOrWhiteSpace(catalog.Name)
-                ? OfficialMarketplaceConstants.ZcodeOfficialId
+                ? fallbackId
                 : catalog.Name.Trim();
 
             var plugins = MapEntries(catalog, marketplaceId);
@@ -136,19 +137,19 @@ public sealed class HttpOfficialMarketplaceCatalogClient : IOfficialMarketplaceC
         }
         catch (CatalogTooLargeException)
         {
-            return Fail($"官方市场目录超过 {_maxBytes} 字节安全上限");
+            return Fail($"市场目录超过 {_maxBytes} 字节安全上限", fallbackId);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Fail("官方市场目录同步超时");
+            return Fail("市场目录同步超时", fallbackId);
         }
         catch (JsonException ex)
         {
-            return Fail("官方市场目录解析失败：" + ex.Message);
+            return Fail("市场目录解析失败：" + ex.Message, fallbackId);
         }
         catch (Exception ex)
         {
-            return Fail("官方市场目录同步失败：" + ex.Message);
+            return Fail("市场目录同步失败：" + ex.Message, fallbackId);
         }
     }
 
@@ -331,11 +332,18 @@ public sealed class HttpOfficialMarketplaceCatalogClient : IOfficialMarketplaceC
         return encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
-    private static OfficialMarketplaceCatalogResult Fail(string message) =>
+    private static string ResolveFallbackMarketplaceId(string url) =>
+        url.Contains("Z-Avalonia-Plugins", StringComparison.OrdinalIgnoreCase)
+            ? OfficialMarketplaceConstants.ZAvaloniaPluginsId
+            : OfficialMarketplaceConstants.ZcodeOfficialId;
+
+    private static OfficialMarketplaceCatalogResult Fail(
+        string message,
+        string marketplaceId = OfficialMarketplaceConstants.ZcodeOfficialId) =>
         new(
             Succeeded: false,
-            MarketplaceId: OfficialMarketplaceConstants.ZcodeOfficialId,
-            MarketplaceName: OfficialMarketplaceConstants.ZcodeOfficialId,
+            MarketplaceId: marketplaceId,
+            MarketplaceName: marketplaceId,
             Description: null,
             Plugins: [],
             ErrorMessage: message);
