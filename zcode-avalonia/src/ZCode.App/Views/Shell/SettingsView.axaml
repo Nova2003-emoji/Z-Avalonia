@@ -1167,73 +1167,244 @@
             </Border>
           </StackPanel>
 
-          <!-- ═══ 4. 远程连接 / SSH ═══ -->
-          <StackPanel Spacing="14" IsVisible="{Binding IsRemotePage}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-              <TextBlock Grid.Column="0" Text="{Binding Remote.StatusText}"
-                         FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,4,0">
-                  <TextBlock Text="自动重连" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                  <ToggleSwitch Classes="sm" IsChecked="{Binding Remote.AutoReconnect, Mode=TwoWay}"/>
-                </StackPanel>
-                <Button Classes="subtleAction" Content="保存偏好" Command="{Binding Remote.ToggleAutoReconnectCommand}"/>
-                <Button Classes="ghost-icon" Command="{Binding Remote.LoadCommand}" ToolTip.Tip="刷新主机列表">
-                  <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
-                </Button>
-                <Button Classes="primaryAction" Command="{Binding Remote.NewHostCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
-                    <TextBlock Text="新建主机" VerticalAlignment="Center"/>
+          <!-- ═══ 4. 远程连接 / SSH 与本地 Web 远程控制 ═══ -->
+          <StackPanel Spacing="18" IsVisible="{Binding IsRemotePage}">
+            <!-- 本地 Web 远程控制 (局域网 / Tailscale) -->
+            <Border Classes="card" AutomationProperties.AutomationId="LocalWebRemoteCard">
+              <StackPanel Spacing="14">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <controls:LucideIcon Data="{StaticResource IconSmartphone}" Width="15" Height="15"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                      <TextBlock Classes="cardTitle" Text="本地 Web 远程控制 (局域网 / Tailscale)" VerticalAlignment="Center"/>
+                      <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
+                              Background="{DynamicResource StatusSuccessBg}"
+                              BorderBrush="{DynamicResource StatusSuccess}" BorderThickness="1"
+                              IsVisible="{Binding WebRemote.IsRunning}">
+                        <TextBlock Text="{Binding WebRemote.StatusBadgeText}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource StatusSuccess}"/>
+                      </Border>
+                      <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
+                              Background="{DynamicResource BgElevated}"
+                              BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                              IsVisible="{Binding !WebRemote.IsRunning}">
+                        <TextBlock Text="{Binding WebRemote.StatusBadgeText}" FontSize="10.5" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Classes="hint"
+                               Text="纯本地 .NET 零依赖 HTTP/SSE 控制台，默认关闭。仅在本机局域网或 Tailscale 内直连，零云端中转、零外网请求。"/>
                   </StackPanel>
-                </Button>
-              </StackPanel>
-            </Grid>
-            <Border Classes="resourceCard">
-              <Grid ColumnDefinitions="240,1,*">
-                <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8" Margin="10,12">
-                  <ListBox Grid.Row="0" ItemsSource="{Binding Remote.Hosts}" SelectedItem="{Binding Remote.SelectedHost, Mode=TwoWay}"
-                           Background="Transparent" BorderThickness="0"
-                           MinHeight="260" MaxHeight="440"
-                           ScrollViewer.VerticalScrollBarVisibility="Auto">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:RemoteHostRowViewModel">
-                        <StackPanel Spacing="2" Margin="3,4">
-                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"/>
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding TargetText}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                          </StackPanel>
-                        </StackPanel>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                  <WrapPanel Grid.Row="1">
-                    <Button Classes="subtleAction" Content="编辑" Padding="9,4" Margin="0,0,5,5"
-                            Command="{Binding Remote.EditHostCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
-                    <Button Classes="subtleAction" Content="连接" Padding="9,4" Margin="0,0,5,5"
-                            Command="{Binding Remote.ConnectCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
-                    <Button Classes="subtleAction" Content="断开" Padding="9,4" Margin="0,0,5,5"
-                            Command="{Binding Remote.DisconnectCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
-                    <Button Classes="dangerAction" Content="移除" Padding="9,4" Margin="0,0,0,5"
-                            Command="{Binding Remote.RemoveHostCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
-                  </WrapPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ToggleSwitch IsChecked="{Binding WebRemote.Enabled, Mode=TwoWay}"
+                                  IsEnabled="{Binding WebRemote.IsAvailable}"
+                                  OnContent="" OffContent=""
+                                  AutomationProperties.AutomationId="WebRemoteEnableToggle"/>
+                  </StackPanel>
                 </Grid>
-                <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
-                <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
-                  <TextBlock Text="主机配置（新增 / 编辑）" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                  <TextBox Text="{Binding Remote.DisplayName, Mode=TwoWay}" PlaceholderText="显示名称" FontSize="12.5"/>
-                  <TextBox Text="{Binding Remote.Host, Mode=TwoWay}" PlaceholderText="主机地址或 IP" FontSize="12.5"/>
-                  <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
-                    <TextBox Grid.Column="0" Text="{Binding Remote.Username, Mode=TwoWay}" PlaceholderText="用户名" FontSize="12.5"/>
-                    <TextBox Grid.Column="1" Text="{Binding Remote.PortText, Mode=TwoWay}" PlaceholderText="22" FontSize="12.5"/>
+
+                <!-- 运行状态条 -->
+                <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                        BorderThickness="1" CornerRadius="8" Padding="12,9">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="监听端点：" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="{Binding WebRemote.ListeningEndpointText}" FontSize="12"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   AutomationProperties.AutomationId="WebRemoteEndpointText"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="连接数：" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="{Binding WebRemote.ConnectedClientsLabel}" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="subtleAction" Padding="9,4"
+                            Command="{Binding WebRemote.RefreshEndpointsCommand}"
+                            IsEnabled="{Binding WebRemote.IsAvailable}"
+                            ToolTip.Tip="重新检测本机网卡与 Tailscale 地址（零外网请求）">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="12" Height="12"/>
+                        <TextBlock Text="刷新地址" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
                   </Grid>
-                  <TextBox Text="{Binding Remote.SshConfigAlias, Mode=TwoWay}" PlaceholderText="SSH 配置别名（~/.ssh/config）" FontSize="12.5"/>
-                  <TextBox Text="{Binding Remote.PrivateKeyPath, Mode=TwoWay}" PlaceholderText="私钥路径（可选）" FontSize="12.5"/>
-                  <Button Classes="primaryAction" Content="保存主机" HorizontalAlignment="Left" Margin="0,4,0,0" Command="{Binding Remote.SaveHostCommand}"/>
+                </Border>
+
+                <!-- 绑定范围与端口 -->
+                <Grid ColumnDefinitions="*,140,Auto" ColumnSpacing="10">
+                  <StackPanel Grid.Column="0" Spacing="5">
+                    <TextBlock Text="监听范围" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                    <ComboBox ItemsSource="{Binding WebRemote.BindModeOptions}"
+                              SelectedValue="{Binding WebRemote.SelectedBindMode, Mode=TwoWay}"
+                              SelectedValueBinding="{Binding Value, DataType=vm:LocalizedOption}"
+                              IsEnabled="{Binding WebRemote.IsAvailable}"
+                              HorizontalAlignment="Stretch" FontSize="12.5"
+                              AutomationProperties.AutomationId="WebRemoteBindModeComboBox">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}"/>
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="5">
+                    <TextBlock Text="端口 (1024–65535)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBox Text="{Binding WebRemote.PortText, Mode=TwoWay}"
+                             IsEnabled="{Binding WebRemote.IsAvailable}"
+                             FontSize="12.5" FontFamily="{DynamicResource MonoFontFamily}"
+                             PlaceholderText="18420"
+                             AutomationProperties.AutomationId="WebRemotePortTextBox"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Bottom">
+                    <Button Classes="primaryAction" Content="应用并重启"
+                            Command="{Binding WebRemote.ApplyAndRestartCommand}"
+                            IsEnabled="{Binding !WebRemote.IsBusy}"
+                            AutomationProperties.AutomationId="WebRemoteApplyButton"/>
+                  </StackPanel>
+                </Grid>
+
+                <!-- 访问令牌 -->
+                <StackPanel Spacing="6">
+                  <TextBlock Text="访问令牌 (Access Token)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                    <Border Grid.Column="0" Background="{DynamicResource BgElevated}"
+                            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                            CornerRadius="6" Padding="10,7" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding WebRemote.DisplayTokenText}"
+                                 FontFamily="{DynamicResource MonoFontFamily}" FontSize="12"
+                                 Foreground="{DynamicResource TextPrimary}"
+                                 TextTrimming="CharacterEllipsis"
+                                 AutomationProperties.AutomationId="WebRemoteTokenText"/>
+                    </Border>
+                    <Button Grid.Column="1" Classes="subtleAction"
+                            Content="{Binding WebRemote.ToggleTokenButtonLabel}"
+                            Command="{Binding WebRemote.ToggleTokenVisibilityCommand}"
+                            IsEnabled="{Binding WebRemote.HasToken}"/>
+                    <Button Grid.Column="2" Classes="subtleAction" Content="复制令牌"
+                            Command="{Binding WebRemote.CopyTokenCommand}"
+                            IsEnabled="{Binding WebRemote.HasToken}"/>
+                    <Button Grid.Column="3" Classes="dangerAction" Content="重新生成令牌"
+                            Command="{Binding WebRemote.RegenerateTokenCommand}"
+                            IsEnabled="{Binding WebRemote.IsAvailable}"
+                            AutomationProperties.AutomationId="WebRemoteRegenerateTokenButton"/>
+                  </Grid>
+                </StackPanel>
+
+                <!-- 可达访问地址与配对链接 -->
+                <StackPanel Spacing="6" IsVisible="{Binding WebRemote.HasEndpoints}">
+                  <TextBlock Text="本机可达访问地址" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
+                  <ItemsControl ItemsSource="{Binding WebRemote.Endpoints}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:WebRemoteEndpointRowViewModel">
+                        <Border Background="{DynamicResource BgElevated}"
+                                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                CornerRadius="7" Padding="11,8" Margin="0,0,0,6">
+                          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                            <Border Grid.Column="0" Background="{DynamicResource BgSurface}"
+                                    BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                    CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="{Binding Url}" FontSize="12"
+                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                       Foreground="{DynamicResource TextPrimary}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="2" Classes="subtleAction" Padding="9,4" Content="复制链接"
+                                    Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).WebRemote.CopyUrlCommand}"
+                                    CommandParameter="{Binding}"/>
+                            <Button Grid.Column="3" Classes="subtleAction" Padding="9,4" Content="复制配对链接"
+                                    IsEnabled="{Binding HasPairingToken}"
+                                    ToolTip.Tip="首次打开配对链接会自动写入 HttpOnly 会话 Cookie 并清除地址栏中的令牌"
+                                    Command="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext).WebRemote.CopyPairingUrlCommand}"
+                                    CommandParameter="{Binding}"/>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+
+                <!-- 状态 / 错误提示 -->
+                <TextBlock Text="{Binding WebRemote.ErrorMessage}" FontSize="12"
+                           Foreground="{DynamicResource StatusDanger}" TextWrapping="Wrap"
+                           IsVisible="{Binding WebRemote.HasError}"/>
+                <TextBlock Text="{Binding WebRemote.StatusMessage}" Classes="hint"
+                           IsVisible="{Binding WebRemote.HasStatusMessage}"/>
+              </StackPanel>
+            </Border>
+
+            <!-- SSH 远端设备管理 -->
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" Text="{Binding Remote.StatusText}"
+                           FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <TextBlock Text="自动重连" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <ToggleSwitch Classes="sm" IsChecked="{Binding Remote.AutoReconnect, Mode=TwoWay}" OnContent="" OffContent=""/>
+                  </StackPanel>
+                  <Button Classes="subtleAction" Content="保存偏好" Command="{Binding Remote.ToggleAutoReconnectCommand}"/>
+                  <Button Classes="ghost-icon" Command="{Binding Remote.LoadCommand}" ToolTip.Tip="刷新主机列表">
+                    <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="14" Height="14"/>
+                  </Button>
+                  <Button Classes="primaryAction" Command="{Binding Remote.NewHostCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <controls:LucideIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="{DynamicResource PrimaryCtaFg}"/>
+                      <TextBlock Text="新建主机" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
                 </StackPanel>
               </Grid>
-            </Border>
+              <Border Classes="resourceCard">
+                <Grid ColumnDefinitions="240,1,*">
+                  <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8" Margin="10,12">
+                    <ListBox Grid.Row="0" ItemsSource="{Binding Remote.Hosts}" SelectedItem="{Binding Remote.SelectedHost, Mode=TwoWay}"
+                             Background="Transparent" BorderThickness="0"
+                             MinHeight="260" MaxHeight="440"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RemoteHostRowViewModel">
+                          <StackPanel Spacing="2" Margin="3,4">
+                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Text="{Binding TargetText}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                              <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                            </StackPanel>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <WrapPanel Grid.Row="1">
+                      <Button Classes="subtleAction" Content="编辑" Padding="9,4" Margin="0,0,5,5"
+                              Command="{Binding Remote.EditHostCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                      <Button Classes="subtleAction" Content="连接" Padding="9,4" Margin="0,0,5,5"
+                              Command="{Binding Remote.ConnectCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                      <Button Classes="subtleAction" Content="断开" Padding="9,4" Margin="0,0,5,5"
+                              Command="{Binding Remote.DisconnectCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                      <Button Classes="dangerAction" Content="移除" Padding="9,4" Margin="0,0,0,5"
+                              Command="{Binding Remote.RemoveHostCommand}" CommandParameter="{Binding Remote.SelectedHost}"/>
+                    </WrapPanel>
+                  </Grid>
+                  <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtle}"/>
+                  <StackPanel Grid.Column="2" Spacing="10" Margin="20,18,20,22">
+                    <TextBlock Text="主机配置（新增 / 编辑）" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBox Text="{Binding Remote.DisplayName, Mode=TwoWay}" PlaceholderText="显示名称" FontSize="12.5"/>
+                    <TextBox Text="{Binding Remote.Host, Mode=TwoWay}" PlaceholderText="主机地址或 IP" FontSize="12.5"/>
+                    <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
+                      <TextBox Grid.Column="0" Text="{Binding Remote.Username, Mode=TwoWay}" PlaceholderText="用户名" FontSize="12.5"/>
+                      <TextBox Grid.Column="1" Text="{Binding Remote.PortText, Mode=TwoWay}" PlaceholderText="22" FontSize="12.5"/>
+                    </Grid>
+                    <TextBox Text="{Binding Remote.SshConfigAlias, Mode=TwoWay}" PlaceholderText="SSH 配置别名（~/.ssh/config）" FontSize="12.5"/>
+                    <TextBox Text="{Binding Remote.PrivateKeyPath, Mode=TwoWay}" PlaceholderText="私钥路径（可选）" FontSize="12.5"/>
+                    <Button Classes="primaryAction" Content="保存主机" HorizontalAlignment="Left" Margin="0,4,0,0" Command="{Binding Remote.SaveHostCommand}"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- ═══ 5. 通知与系统偏好 ═══ -->

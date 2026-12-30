@@ -197,6 +197,7 @@ public partial class MainWindow : Window
         viewModel.Settings.Skills.ConfirmAsync = ConfirmDestructiveAsync;
         viewModel.Settings.Plugins.ConfirmAsync = ConfirmDestructiveAsync;
         viewModel.Settings.Remote.ConfirmAsync = ConfirmDestructiveAsync;
+        viewModel.Settings.WebRemote.ConfirmAsync = ConfirmDestructiveAsync;
     }
 
     private void ClearDestructiveConfirmations()
@@ -209,6 +210,7 @@ public partial class MainWindow : Window
         _viewModel.Settings.Skills.ConfirmAsync = null;
         _viewModel.Settings.Plugins.ConfirmAsync = null;
         _viewModel.Settings.Remote.ConfirmAsync = null;
+        _viewModel.Settings.WebRemote.ConfirmAsync = null;
     }
 
     /// <summary>
