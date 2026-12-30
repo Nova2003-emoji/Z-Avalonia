@@ -57,7 +57,7 @@ on:
         type: boolean
 
 concurrency:
-  group: package-windows-${{ github.ref }}
+  group: package-releases-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -219,6 +219,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout release notes
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs/releases
+          fetch-depth: 1
+
       - name: Download Windows packages
         uses: actions/download-artifact@v8
         with:
@@ -274,8 +280,12 @@ jobs:
               --repo "${{ github.repository }}"
               --target "${{ github.sha }}"
               --title "ZCode Avalonia $TAG"
-              --generate-notes
             )
+            if [ -f "../docs/releases/${TAG}.md" ]; then
+              args+=( --notes-file "../docs/releases/${TAG}.md" )
+            else
+              args+=( --generate-notes )
+            fi
             if [ "$IS_DRAFT" = "true" ]; then
               args+=( --draft )
             fi

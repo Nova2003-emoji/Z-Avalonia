@@ -34,6 +34,10 @@ public sealed record ClientPluginStoreState
 {
     [JsonPropertyName("version")] public int Version { get; init; } = 1;
     [JsonPropertyName("plugins")] public Dictionary<string, ClientPluginEntryState> Plugins { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonPropertyName("optedOutMarketplaces")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? OptedOutMarketplaces { get; init; }
 }
 
 /// <summary>Separate local secret file persisted at <c>$ZCODE_HOME/avalonia-plugins.secrets.json</c> (0600 on Unix).</summary>

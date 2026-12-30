@@ -55,6 +55,7 @@ public sealed class ClientPluginRegistry
     private readonly string _storePath;
     private readonly string _secretsPath;
     private readonly Dictionary<string, ClientPluginEntryState> _entries = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _optedOutMarketplaces = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _secrets = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -127,6 +128,26 @@ public sealed class ClientPluginRegistry
     }
 
     public bool IsActive(string pluginId) => IsEnabled(pluginId);
+
+    public bool IsMarketplaceOptedOut(string? marketplaceId)
+    {
+        if (string.IsNullOrWhiteSpace(marketplaceId)) return false;
+        lock (_gate) return _optedOutMarketplaces.Contains(marketplaceId.Trim());
+    }
+
+    public void SetMarketplaceOptedOut(string? marketplaceId, bool optedOut)
+    {
+        if (string.IsNullOrWhiteSpace(marketplaceId)) return;
+        var id = marketplaceId.Trim();
+        lock (_gate)
+        {
+            var changed = optedOut
+                ? _optedOutMarketplaces.Add(id)
+                : _optedOutMarketplaces.Remove(id);
+            if (!changed) return;
+            TrySaveStoreLocked(out _);
+        }
+    }
 
     public void Install(string pluginId)
     {
@@ -349,6 +370,7 @@ public sealed class ClientPluginRegistry
         lock (_gate)
         {
             _entries.Clear();
+            _optedOutMarketplaces.Clear();
             foreach (var desc in BuiltInCatalog)
             {
                 _entries[desc.Id] = new ClientPluginEntryState
@@ -371,6 +393,16 @@ public sealed class ClientPluginRegistry
                             if (FindDescriptor(id) is not null && entry is not null)
                             {
                                 _entries[id] = entry with { Enabled = entry.Installed && entry.Enabled };
+                            }
+                        }
+                    }
+                    if (dto?.OptedOutMarketplaces is not null)
+                    {
+                        foreach (var id in dto.OptedOutMarketplaces)
+                        {
+                            if (!string.IsNullOrWhiteSpace(id))
+                            {
+                                _optedOutMarketplaces.Add(id.Trim());
                             }
                         }
                     }
@@ -426,6 +458,9 @@ public sealed class ClientPluginRegistry
         {
             Version = 1,
             Plugins = new Dictionary<string, ClientPluginEntryState>(_entries, StringComparer.Ordinal),
+            OptedOutMarketplaces = _optedOutMarketplaces.Count > 0
+                ? _optedOutMarketplaces.OrderBy(static s => s, StringComparer.OrdinalIgnoreCase).ToArray()
+                : null,
         };
         var written = WriteAtomicJson(_storePath,
             JsonSerializer.Serialize(dto, ZCodeJson.Info<ClientPluginStoreState>()), restrictedPermissions: false);

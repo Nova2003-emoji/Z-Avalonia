@@ -51,6 +51,7 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         StatusText = plugins is null ? "本地服务未就绪（插件管理不可用）" : "插件未加载";
         CapabilityText = "插件能力未读取";
+        _zAvaloniaSourceRemovedByUser = _clientPlugins?.IsMarketplaceOptedOut(OfficialMarketplaceConstants.ZAvaloniaPluginsId) ?? false;
         InitializeClientPlugins();
     }
 
@@ -410,6 +411,7 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
                         _workspace?.Invoke(),
                         ct).ConfigureAwait(true);
                     _zAvaloniaSourceRemovedByUser = false;
+                    _clientPlugins?.SetMarketplaceOptedOut(OfficialMarketplaceConstants.ZAvaloniaPluginsId, false);
                 }
                 catch
                 {
@@ -608,6 +610,7 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
                 || string.Equals(source, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
             {
                 _zAvaloniaSourceRemovedByUser = false;
+                _clientPlugins?.SetMarketplaceOptedOut(OfficialMarketplaceConstants.ZAvaloniaPluginsId, false);
             }
             StatusText = result.Diagnostics.Length > 0
                 ? $"添加市场返回诊断：{result.Diagnostics[0].Message}"
@@ -636,6 +639,7 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
                 string.Equals(marketplace.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
             {
                 _zAvaloniaSourceRemovedByUser = true;
+                _clientPlugins?.SetMarketplaceOptedOut(OfficialMarketplaceConstants.ZAvaloniaPluginsId, true);
                 _zAvaloniaCommunityEntries.Clear();
             }
             StatusText = result.Diagnostics.Length > 0

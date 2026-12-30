@@ -50,11 +50,15 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
     private readonly Lock _stateGate = new();
     private readonly Lock _rateGate = new();
     private readonly Lock _slotGate = new();
+    private readonly Lock _sessionGate = new();
     private readonly Dictionary<string, IpRateState> _rateStates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _activeSessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _connectionsByIp = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _sseByIp = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<long, SseClient> _sseClients = new();
     private readonly SemaphoreSlim _connectionSlots;
+
+    private const int MaxActiveSessions = 64;
 
     private ILocalWebRemoteBridge? _bridge;
     private TcpListener? _listener;
@@ -141,6 +145,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             _tokenHash = hash;
         }
 
+        RevokeAllSessions();
         DisconnectAllSseClients();
         StateChanged?.Invoke();
     }
@@ -213,6 +218,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             try { await cts.CancelAsync().ConfigureAwait(false); } catch { /* ignore */ }
         }
 
+        RevokeAllSessions();
         DisconnectAllSseClients();
 
         if (listener is not null)
@@ -478,10 +484,11 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                     return;
                 }
 
-                if (VerifyToken(queryToken, out var canonicalToken))
+                if (VerifyToken(queryToken, out _))
                 {
                     ClearRateLimit(remoteIp);
-                    var cookieHeader = BuildSessionCookieHeader(canonicalToken);
+                    var authSessionToken = IssueSessionToken();
+                    var cookieHeader = BuildSessionCookieHeader(authSessionToken);
                     await WriteRedirectAsync(stream, "/", cookieHeader, serverCt).ConfigureAwait(false);
                     return;
                 }
@@ -538,10 +545,11 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 return;
             }
 
-            if (login is not null && VerifyToken(login.Token, out var canonicalToken))
+            if (login is not null && VerifyToken(login.Token, out _))
             {
                 ClearRateLimit(remoteIp);
-                var cookieHeader = BuildSessionCookieHeader(canonicalToken);
+                var authSessionToken = IssueSessionToken();
+                var cookieHeader = BuildSessionCookieHeader(authSessionToken);
                 await WriteJsonResponseAsync(stream, 200, "OK",
                     new WebRemoteAuthStatusDto { Authenticated = true, Message = "验证成功" },
                     serverCt,
@@ -581,6 +589,8 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 return;
             }
 
+            RevokeSessionToken(ExtractSessionCookie(req));
+
             await WriteJsonResponseAsync(stream, 200, "OK",
                 new WebRemoteAuthStatusDto { Authenticated = false, Message = "已退出" },
                 serverCt,
@@ -604,8 +614,9 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             return;
         }
 
-        var suppliedToken = ExtractAuthToken(req);
-        if (suppliedToken is null)
+        var bearerToken = ExtractBearerToken(req);
+        var cookieSession = bearerToken is null ? ExtractSessionCookie(req) : null;
+        if (bearerToken is null && cookieSession is null)
         {
             await WriteJsonResponseAsync(stream, 401, "Unauthorized",
                 new WebRemoteErrorDto { Error = "需要认证令牌", Code = "unauthorized" },
@@ -615,7 +626,10 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             return;
         }
 
-        if (!VerifyToken(suppliedToken, out _))
+        var authenticated = bearerToken is not null
+            ? VerifyToken(bearerToken, out _)
+            : VerifySessionToken(cookieSession);
+        if (!authenticated)
         {
             var lockedNow = RecordAuthFailure(remoteIp, out var lockoutSeconds);
             if (lockedNow)
@@ -984,6 +998,66 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
 
         canonicalToken = raw;
         return true;
+    }
+
+    private string IssueSessionToken()
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        RandomNumberGenerator.Fill(bytes);
+        var sessionToken = Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var hashKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessionToken)));
+        var now = _timeProvider.GetUtcNow();
+
+        lock (_sessionGate)
+        {
+            if (_activeSessions.Count >= MaxActiveSessions)
+            {
+                string? oldestKey = null;
+                var oldestTs = DateTimeOffset.MaxValue;
+                foreach (var (k, ts) in _activeSessions)
+                {
+                    if (ts < oldestTs)
+                    {
+                        oldestTs = ts;
+                        oldestKey = k;
+                    }
+                }
+                if (oldestKey is not null) _activeSessions.Remove(oldestKey);
+            }
+            _activeSessions[hashKey] = now;
+        }
+
+        return sessionToken;
+    }
+
+    private bool VerifySessionToken(string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate)) return false;
+        var hashKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(candidate.Trim())));
+        lock (_sessionGate)
+        {
+            if (!_activeSessions.ContainsKey(hashKey)) return false;
+            _activeSessions[hashKey] = _timeProvider.GetUtcNow();
+            return true;
+        }
+    }
+
+    private void RevokeSessionToken(string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate)) return;
+        var hashKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(candidate.Trim())));
+        lock (_sessionGate)
+        {
+            _activeSessions.Remove(hashKey);
+        }
+    }
+
+    private void RevokeAllSessions()
+    {
+        lock (_sessionGate)
+        {
+            _activeSessions.Clear();
+        }
     }
 
     private bool IsRateLimited(string remoteIp, out int retryAfterSeconds)
@@ -1501,7 +1575,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         return true;
     }
 
-    private static string? ExtractAuthToken(HttpRequest req)
+    private static string? ExtractBearerToken(HttpRequest req)
     {
         if (req.Headers.TryGetValue("Authorization", out var authHeader) &&
             authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
@@ -1509,7 +1583,11 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             var token = authHeader["Bearer ".Length..].Trim();
             if (token.Length > 0) return token;
         }
+        return null;
+    }
 
+    private static string? ExtractSessionCookie(HttpRequest req)
+    {
         if (req.Headers.TryGetValue("Cookie", out var cookieHeader))
         {
             foreach (var segment in cookieHeader.Split(';', StringSplitOptions.RemoveEmptyEntries))
@@ -1525,7 +1603,6 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 }
             }
         }
-
         return null;
     }
 

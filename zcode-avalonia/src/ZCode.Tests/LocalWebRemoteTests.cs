@@ -247,9 +247,11 @@ public sealed class LocalWebRemoteTests
         AssertSecurityHeaders(pairRes);
         Assert.True(pairRes.Headers.TryGetValues("Set-Cookie", out var cookies));
         var setCookie = Assert.Single(cookies);
-        Assert.Contains($"{LocalWebRemoteServer.SessionCookieName}={token}", setCookie, StringComparison.Ordinal);
+        Assert.StartsWith($"{LocalWebRemoteServer.SessionCookieName}=", setCookie, StringComparison.Ordinal);
+        Assert.DoesNotContain(token, setCookie, StringComparison.Ordinal);
         Assert.Contains("HttpOnly", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("SameSite=Strict", setCookie, StringComparison.OrdinalIgnoreCase);
+        var pairCookiePair = setCookie.Split(';', 2)[0];
 
         // Root HTML page has strict CSP nonce and zero external CDN links
         var htmlRes = await http.GetAsync("/");
@@ -261,24 +263,35 @@ public sealed class LocalWebRemoteTests
         Assert.DoesNotContain("http://", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("__ZCODE_CSP_NONCE__", html, StringComparison.Ordinal);
 
-        // Cookie authenticates /api/state
+        // Opaque session cookie authenticates /api/state
         using var stateReq = new HttpRequestMessage(HttpMethod.Get, "/api/state");
-        stateReq.Headers.Add("Cookie", $"{LocalWebRemoteServer.SessionCookieName}={token}");
+        stateReq.Headers.Add("Cookie", pairCookiePair);
         var stateRes = await http.SendAsync(stateReq);
         Assert.Equal(HttpStatusCode.OK, stateRes.StatusCode);
 
-        // Login and logout endpoints manage the cookie cleanly
+        // Login issues a fresh opaque session cookie; logout clears AND revokes it server-side
         var loginBody = ZCodeJson.Serialize(new WebRemoteAuthLoginRequest { Token = token });
         var loginRes = await http.PostAsync("/api/auth/login",
             new StringContent(loginBody, Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
         Assert.True(loginRes.Headers.TryGetValues("Set-Cookie", out var loginCookies));
-        Assert.Contains("HttpOnly", Assert.Single(loginCookies), StringComparison.OrdinalIgnoreCase);
+        var loginSetCookie = Assert.Single(loginCookies);
+        Assert.Contains("HttpOnly", loginSetCookie, StringComparison.OrdinalIgnoreCase);
+        var loginCookiePair = loginSetCookie.Split(';', 2)[0];
 
-        var logoutRes = await http.PostAsync("/api/auth/logout", new StringContent(string.Empty));
+        using var logoutReq = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
+        logoutReq.Headers.Add("Cookie", loginCookiePair);
+        logoutReq.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+        var logoutRes = await http.SendAsync(logoutReq);
         Assert.Equal(HttpStatusCode.OK, logoutRes.StatusCode);
         Assert.True(logoutRes.Headers.TryGetValues("Set-Cookie", out var logoutCookies));
         Assert.Contains("Max-Age=0", Assert.Single(logoutCookies), StringComparison.OrdinalIgnoreCase);
+
+        // Reusing the logged-out session cookie must be rejected with 401
+        using var revokedReq = new HttpRequestMessage(HttpMethod.Get, "/api/state");
+        revokedReq.Headers.Add("Cookie", loginCookiePair);
+        var revokedRes = await http.SendAsync(revokedReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, revokedRes.StatusCode);
     }
 
     [Fact]
@@ -758,11 +771,21 @@ public sealed class LocalWebRemoteTests
         Assert.Contains("400 Bad Request", badQuery, StringComparison.Ordinal);
         Assert.Contains("invalid_query", badQuery, StringComparison.Ordinal);
 
+        // Obtain a real opaque session cookie via /api/auth/login
+        using var http = new HttpClient(new HttpClientHandler { UseCookies = false })
+        {
+            BaseAddress = new Uri($"http://127.0.0.1:{port}"),
+        };
+        var loginRes = await http.PostAsync("/api/auth/login",
+            new StringContent(ZCodeJson.Serialize(new WebRemoteAuthLoginRequest { Token = token }), Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
+        var sessionCookie = Assert.Single(loginRes.Headers.GetValues("Set-Cookie")).Split(';', 2)[0];
+
         // 3. Cross-port same-site CSRF via Sec-Fetch-Site: same-site -> 403 Forbidden
         var sameSitePost = await SendRawHttpAsync(port,
             $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
             $"Host: 127.0.0.1:{port}\r\n" +
-            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            $"Cookie: {sessionCookie}\r\n" +
             "Sec-Fetch-Site: same-site\r\n" +
             "Content-Type: application/json\r\n" +
             "Content-Length: 2\r\n\r\n{}");
@@ -774,7 +797,7 @@ public sealed class LocalWebRemoteTests
             $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
             $"Host: 127.0.0.1:{port}\r\n" +
             $"Origin: http://127.0.0.1:{(port == 3000 ? 3001 : 3000)}\r\n" +
-            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            $"Cookie: {sessionCookie}\r\n" +
             "Content-Type: application/json\r\n" +
             "Content-Length: 2\r\n\r\n{}");
         Assert.Contains("403 Forbidden", crossPortOrigin, StringComparison.Ordinal);
@@ -785,7 +808,7 @@ public sealed class LocalWebRemoteTests
             $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
             $"Host: 127.0.0.1:{port}\r\n" +
             $"Origin: http://127.0.0.1:{port}\r\n" +
-            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            $"Cookie: {sessionCookie}\r\n" +
             "Content-Type: text/plain\r\n" +
             "Content-Length: 0\r\n\r\n");
         Assert.Contains("415 Unsupported Media Type", formPost, StringComparison.Ordinal);
@@ -796,7 +819,7 @@ public sealed class LocalWebRemoteTests
             $"Host: 127.0.0.1:{port}\r\n" +
             $"Origin: http://127.0.0.1:{port}\r\n" +
             "Sec-Fetch-Site: same-origin\r\n" +
-            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            $"Cookie: {sessionCookie}\r\n" +
             "Content-Type: application/json\r\n" +
             "Content-Length: 2\r\n\r\n{}");
         Assert.Contains("200 OK", okCookiePost, StringComparison.Ordinal);
