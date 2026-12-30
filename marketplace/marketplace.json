@@ -8,7 +8,6 @@
   "metadata": {
     "version": "1.0.0",
     "description": "Portable plugin catalog compatible with ZCode CLI and ZCode Avalonia (Skills, MCP, Subagents, Hooks, Commands).",
-    "pluginRoot": "./plugins",
     "homepage": "https://example.org/z-avalonia-marketplace"
   },
   "plugins": [

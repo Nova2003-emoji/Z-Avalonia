@@ -737,6 +737,109 @@ public sealed class LocalWebRemoteTests
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
+    [Fact]
+    public async Task Security_hardening_rejects_dns_rebinding_csrf_non_json_cookie_post_and_bad_query()
+    {
+        var bridge = new FakeWebRemoteBridge();
+        await using var server = new LocalWebRemoteServer(bridge);
+        var token = WebRemoteSettingsStore.GenerateAccessToken();
+        await server.StartAsync(IPAddress.Loopback, 0, token, allowEphemeralPort: true);
+        var port = server.BoundPort;
+
+        // 1. DNS rebinding / untrusted Host -> 403 Forbidden
+        var badHost = await SendRawHttpAsync(port,
+            $"GET /api/health HTTP/1.1\r\nHost: evil.attacker.example:{port}\r\n\r\n");
+        Assert.Contains("403 Forbidden", badHost, StringComparison.Ordinal);
+        Assert.Contains("invalid_host", badHost, StringComparison.Ordinal);
+
+        // 2. Malformed percent-encoding in query string -> 400 Bad Request (no abrupt drop)
+        var badQuery = await SendRawHttpAsync(port,
+            $"GET /?token=%ZZ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+        Assert.Contains("400 Bad Request", badQuery, StringComparison.Ordinal);
+        Assert.Contains("invalid_query", badQuery, StringComparison.Ordinal);
+
+        // 3. Cross-port same-site CSRF via Sec-Fetch-Site: same-site -> 403 Forbidden
+        var sameSitePost = await SendRawHttpAsync(port,
+            $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
+            $"Host: 127.0.0.1:{port}\r\n" +
+            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            "Sec-Fetch-Site: same-site\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Content-Length: 2\r\n\r\n{}");
+        Assert.Contains("403 Forbidden", sameSitePost, StringComparison.Ordinal);
+        Assert.Contains("csrf_rejected", sameSitePost, StringComparison.Ordinal);
+
+        // 4. Cross-port Origin mismatch -> 403 Forbidden
+        var crossPortOrigin = await SendRawHttpAsync(port,
+            $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
+            $"Host: 127.0.0.1:{port}\r\n" +
+            $"Origin: http://127.0.0.1:{(port == 3000 ? 3001 : 3000)}\r\n" +
+            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Content-Length: 2\r\n\r\n{}");
+        Assert.Contains("403 Forbidden", crossPortOrigin, StringComparison.Ordinal);
+        Assert.Contains("csrf_rejected", crossPortOrigin, StringComparison.Ordinal);
+
+        // 5. Cookie-authenticated POST with non-JSON Content-Type -> 415 Unsupported Media Type
+        var formPost = await SendRawHttpAsync(port,
+            $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
+            $"Host: 127.0.0.1:{port}\r\n" +
+            $"Origin: http://127.0.0.1:{port}\r\n" +
+            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            "Content-Type: text/plain\r\n" +
+            "Content-Length: 0\r\n\r\n");
+        Assert.Contains("415 Unsupported Media Type", formPost, StringComparison.Ordinal);
+
+        // 6. Cookie-authenticated same-origin JSON POST -> 200 OK
+        var okCookiePost = await SendRawHttpAsync(port,
+            $"POST /api/sessions/sess_1/interrupt HTTP/1.1\r\n" +
+            $"Host: 127.0.0.1:{port}\r\n" +
+            $"Origin: http://127.0.0.1:{port}\r\n" +
+            "Sec-Fetch-Site: same-origin\r\n" +
+            $"Cookie: {LocalWebRemoteServer.SessionCookieName}={token}\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Content-Length: 2\r\n\r\n{}");
+        Assert.Contains("200 OK", okCookiePost, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Sse_releases_short_http_slot_and_enforces_per_ip_sse_limit()
+    {
+        var bridge = new FakeWebRemoteBridge();
+        var options = new LocalWebRemoteServerOptions
+        {
+            MaxConcurrentConnections = 1,
+            MaxConcurrentConnectionsPerIp = 1,
+            MaxSseClients = 4,
+            MaxSseClientsPerIp = 1,
+        };
+        await using var server = new LocalWebRemoteServer(bridge, options);
+        var token = WebRemoteSettingsStore.GenerateAccessToken();
+        await server.StartAsync(IPAddress.Loopback, 0, token, allowEphemeralPort: true);
+
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.BoundPort}") };
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var sseCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var sseRes = await http.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, "/api/events"),
+            HttpCompletionOption.ResponseHeadersRead,
+            sseCts.Token);
+        Assert.Equal(HttpStatusCode.OK, sseRes.StatusCode);
+
+        await using var sseStream = await sseRes.Content.ReadAsStreamAsync(sseCts.Token);
+        using var reader = new StreamReader(sseStream, Encoding.UTF8);
+        Assert.Equal(": connected", await reader.ReadLineAsync(sseCts.Token));
+
+        // Even with MaxConcurrentConnections=1, regular HTTP requests still succeed because SSE released the short slot.
+        var healthRes = await http.GetAsync("/api/health", sseCts.Token);
+        Assert.Equal(HttpStatusCode.OK, healthRes.StatusCode);
+
+        // Second SSE from same IP is rejected by MaxSseClientsPerIp=1 even though MaxSseClients=4.
+        var secondSse = await http.GetAsync("/api/events", sseCts.Token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, secondSse.StatusCode);
+    }
+
     private sealed class FakeWebRemoteBridge : ILocalWebRemoteBridge
     {
         public event Action<WebRemoteSseEventDto>? EventRaised;

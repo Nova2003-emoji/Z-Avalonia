@@ -633,10 +633,17 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     // ── Per-session Input Queue ────────────────────────────────────────────────────────────
 
+    /// <summary>Upper bound on queued messages per session to prevent unbounded memory growth.</summary>
+    public const int MaxQueuedMessagesPerSession = 50;
+
     private string? ResolveActiveQueueSessionId() =>
         !string.IsNullOrWhiteSpace(_activeQueueSessionId)
             ? _activeQueueSessionId
             : _sessionId();
+
+    /// <summary>True when <paramref name="sessionId"/> has capacity for another queued message.</summary>
+    public bool CanEnqueueForSession(string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId) && GetQueuedCount(sessionId) < MaxQueuedMessagesPerSession;
 
     /// <summary>Switch the visible queue projection to <paramref name="sessionId"/> without losing other sessions' queues.</summary>
     public void SyncActiveSession(string? sessionId)
@@ -650,6 +657,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     {
         var targetSessionId = !string.IsNullOrWhiteSpace(sessionId) ? sessionId : ResolveActiveQueueSessionId();
         if (string.IsNullOrWhiteSpace(targetSessionId) || !CanSend) return null;
+        if (!CanEnqueueForSession(targetSessionId)) return null;
 
         var text = Text.Trim();
         var attachments = PendingAttachments.ToArray();
@@ -681,6 +689,11 @@ public sealed partial class ComposerViewModel : ObservableObject
         {
             state = new SessionQueueState();
             _queuesBySession[sessionId] = state;
+        }
+
+        if (state.Items.Count >= MaxQueuedMessagesPerSession)
+        {
+            throw new InvalidOperationException($"Queue limit ({MaxQueuedMessagesPerSession}) reached for session '{sessionId}'.");
         }
 
         var item = new QueuedMessageViewModel(sessionId, trimmed, attachments, reasoningLevel);
@@ -834,12 +847,48 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     /// <summary>
     /// Move a queued item back into the composer input, restoring its text, cloned attachments,
-    /// and reasoning level, and removing it from the queue.
+    /// and reasoning level, and removing it from the queue. If the composer already contains an
+    /// unsent draft, swap it back into the same queue slot so no draft content is silently lost.
     /// </summary>
     public bool EditQueuedMessage(QueuedMessageViewModel? item)
     {
         if (item is null) return false;
-        if (!RemoveQueuedMessage(item)) return false;
+        if (!_queuesBySession.TryGetValue(item.SessionId, out var state)) return false;
+
+        var index = state.Items.IndexOf(item);
+        if (index < 0) return false;
+
+        var existingDraftText = Text.Trim();
+        var existingDraftAttachments = PendingAttachments.ToArray();
+        var existingDraftReasoning = SelectedReasoningLevel;
+        var hasExistingDraft = existingDraftText.Length > 0 || existingDraftAttachments.Length > 0;
+
+        state.Items.RemoveAt(index);
+        if (hasExistingDraft)
+        {
+            var displaced = new QueuedMessageViewModel(
+                item.SessionId,
+                existingDraftText,
+                existingDraftAttachments,
+                existingDraftReasoning);
+            state.Items.Insert(index, displaced);
+        }
+
+        if (state.Items.Count == 0)
+        {
+            state.IsPaused = false;
+            state.PauseReason = null;
+            _queuesBySession.Remove(item.SessionId);
+        }
+        else
+        {
+            RefreshOrderIndices(state.Items);
+        }
+
+        if (IsActiveQueueSession(item.SessionId))
+        {
+            SyncActiveQueueProjection();
+        }
 
         Text = item.Text;
         PendingAttachments.Clear();

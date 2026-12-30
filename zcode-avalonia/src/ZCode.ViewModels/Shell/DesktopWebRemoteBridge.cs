@@ -498,13 +498,10 @@ public sealed class DesktopWebRemoteBridge : ILocalWebRemoteBridge, IDisposable
         EventRaised?.Invoke(dto);
     }
 
-    private Task<T> RunOnUiAsync<T>(Func<T> func, CancellationToken ct)
+    private async Task<T> RunOnUiAsync<T>(Func<T> func, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (ct.CanBeCanceled)
-        {
-            ct.Register(() => tcs.TrySetCanceled(ct));
-        }
+        using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
 
         _dispatcher.Post(() =>
         {
@@ -522,16 +519,13 @@ public sealed class DesktopWebRemoteBridge : ILocalWebRemoteBridge, IDisposable
                 tcs.TrySetException(ex);
             }
         });
-        return tcs.Task;
+        return await tcs.Task;
     }
 
-    private Task<T> RunOnUiTaskAsync<T>(Func<Task<T>> func, CancellationToken ct)
+    private async Task<T> RunOnUiTaskAsync<T>(Func<Task<T>> func, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (ct.CanBeCanceled)
-        {
-            ct.Register(() => tcs.TrySetCanceled(ct));
-        }
+        using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
 
         _dispatcher.Post(async () =>
         {
@@ -550,16 +544,13 @@ public sealed class DesktopWebRemoteBridge : ILocalWebRemoteBridge, IDisposable
                 tcs.TrySetException(ex);
             }
         });
-        return tcs.Task;
+        return await tcs.Task;
     }
 
-    private Task RunOnUiTaskAsync(Func<Task> func, CancellationToken ct)
+    private async Task RunOnUiTaskAsync(Func<Task> func, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (ct.CanBeCanceled)
-        {
-            ct.Register(() => tcs.TrySetCanceled(ct));
-        }
+        using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
 
         _dispatcher.Post(async () =>
         {
@@ -578,7 +569,7 @@ public sealed class DesktopWebRemoteBridge : ILocalWebRemoteBridge, IDisposable
                 tcs.TrySetException(ex);
             }
         });
-        return tcs.Task;
+        await tcs.Task;
     }
 
     private static WebRemotePendingPermissionDto ToPendingPermissionDto(PermissionRequest request) =>

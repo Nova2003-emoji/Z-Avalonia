@@ -161,8 +161,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnClientPluginStateChanged(string pluginId)
     {
+        if (Volatile.Read(ref _disposed) != 0) return;
         _dispatcher.Post(() =>
         {
+            if (Volatile.Read(ref _disposed) != 0) return;
             OnPropertyChanged(nameof(IsSystemMonitorActive));
             OnPropertyChanged(nameof(IsContextInsightsActive));
             OnPropertyChanged(nameof(IsAutonomousDecisionActive));

@@ -216,6 +216,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   let messages = [];
   let pendingPermissions = [];
   let sse = null;
+  let sseAuthProbing = false;
 
   function showLogin(errMsg) {
     closeSse();
@@ -451,6 +452,17 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
     sse.onerror = () => {
       connPill.textContent = '重连中…';
       connPill.className = 'pill warn';
+      if (!sseAuthProbing) {
+        sseAuthProbing = true;
+        fetch('/api/state', { credentials: 'same-origin' })
+          .then(res => {
+            if (res.status === 401) {
+              showLogin('访问令牌已失效或已重置，请重新验证');
+            }
+          })
+          .catch(() => {})
+          .finally(() => { setTimeout(() => { sseAuthProbing = false; }, 1500); });
+      }
     };
     const handle = (e) => {
       try { applySseEvent(JSON.parse(e.data)); } catch (_) {}
@@ -502,7 +514,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
   logoutBtn.addEventListener('click', async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
     } catch (_) {}
     showLogin('已退出登录');
   });
@@ -539,7 +556,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
     if (!activeSessionId) return;
     try {
       await api('/api/sessions/' + encodeURIComponent(activeSessionId) + '/interrupt', {
-        method: 'POST'
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
       });
       setStreaming(false);
     } catch (err) {

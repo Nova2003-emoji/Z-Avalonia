@@ -98,6 +98,9 @@ public sealed partial class PluginsViewModel
 
     public bool HasDetailError => !string.IsNullOrWhiteSpace(DetailError);
 
+    public bool ShowDetailEmptyComponents =>
+        SelectedDetail is { HasComponents: false } && !IsDetailLoading && !HasDetailError;
+
     public bool HasOfficialSyncStatus => !string.IsNullOrWhiteSpace(OfficialSyncStatusText);
 
     partial void OnMarketplaceSearchQueryChanged(string value) => ApplyMarketplaceFilter();
@@ -113,7 +116,17 @@ public sealed partial class PluginsViewModel
         ApplyMarketplaceFilter();
     }
 
-    partial void OnDetailErrorChanged(string? value) => OnPropertyChanged(nameof(HasDetailError));
+    partial void OnSelectedDetailChanged(PluginDetailViewModel? value) =>
+        OnPropertyChanged(nameof(ShowDetailEmptyComponents));
+
+    partial void OnIsDetailLoadingChanged(bool value) =>
+        OnPropertyChanged(nameof(ShowDetailEmptyComponents));
+
+    partial void OnDetailErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasDetailError));
+        OnPropertyChanged(nameof(ShowDetailEmptyComponents));
+    }
 
     partial void OnOfficialSyncStatusTextChanged(string value) => OnPropertyChanged(nameof(HasOfficialSyncStatus));
 
@@ -165,6 +178,8 @@ public sealed partial class PluginsViewModel
         _isSyncingOfficialCatalog = true;
         _lastOfficialSyncAttemptUtc = now;
         var agentUpdated = false;
+        var zAvaloniaAgentSynced = false;
+        var zcodeAgentSynced = false;
 
         try
         {
@@ -183,6 +198,7 @@ public sealed partial class PluginsViewModel
                             .AddMarketplaceAsync(OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource, _workspace?.Invoke(), ct)
                             .ConfigureAwait(true);
                         agentUpdated = true;
+                        zAvaloniaAgentSynced = true;
                     }
                     catch
                     {
@@ -197,6 +213,7 @@ public sealed partial class PluginsViewModel
                             .UpdateMarketplaceAsync(OfficialMarketplaceConstants.ZAvaloniaPluginsId, _workspace?.Invoke(), ct)
                             .ConfigureAwait(true);
                         agentUpdated = true;
+                        zAvaloniaAgentSynced = true;
                     }
                     catch
                     {
@@ -215,7 +232,7 @@ public sealed partial class PluginsViewModel
                         .UpdateMarketplaceAsync(OfficialMarketplaceConstants.ZcodeOfficialId, _workspace?.Invoke(), ct)
                         .ConfigureAwait(true);
                     agentUpdated = true;
-                    OfficialSyncStatusText = "官方与 Z-Avalonia 默认市场目录已同步";
+                    zcodeAgentSynced = true;
                 }
                 catch
                 {
@@ -225,8 +242,32 @@ public sealed partial class PluginsViewModel
 
             // 3. Fetch public default catalogs directly (ZCode official CDN + Z-Avalonia-Plugins GitHub raw)
             //    so browsing works even before the agent marketplace cache syncs.
-            await SyncOfficialCdnCatalogCoreAsync(force: true, ct).ConfigureAwait(true);
+            if (_officialCatalogClient is not null)
+            {
+                await SyncOfficialCdnCatalogCoreAsync(force: true, ct).ConfigureAwait(true);
+            }
+            else if (zAvaloniaAgentSynced || zcodeAgentSynced)
+            {
+                var synced = new List<string>(2);
+                if (zAvaloniaAgentSynced) synced.Add("Z-Avalonia 插件库");
+                if (zcodeAgentSynced) synced.Add("ZCode 官方市场");
+                OfficialSyncStatusText = $"已同步：{string.Join(" · ", synced)}";
+            }
             return agentUpdated;
+        }
+        finally
+        {
+            _isSyncingOfficialCatalog = false;
+        }
+    }
+
+    private async Task SyncOfficialCdnCatalogGuardedAsync(bool force, CancellationToken ct)
+    {
+        if (_isSyncingOfficialCatalog) return;
+        _isSyncingOfficialCatalog = true;
+        try
+        {
+            await SyncOfficialCdnCatalogCoreAsync(force, ct).ConfigureAwait(true);
         }
         finally
         {
@@ -387,6 +428,7 @@ public sealed partial class PluginsViewModel
             }
 
             detail.ApplyDescribeResult(described);
+            OnPropertyChanged(nameof(ShowDetailEmptyComponents));
         }
         catch (OperationCanceledException)
         {

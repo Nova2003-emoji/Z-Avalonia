@@ -18,12 +18,16 @@ public sealed record LocalWebRemoteServerOptions
     public int MaxHeaderBytes { get; init; } = 16 * 1024;
     public int MaxBodyBytes { get; init; } = 64 * 1024;
     public TimeSpan ReadTimeout { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan WriteTimeout { get; init; } = TimeSpan.FromSeconds(10);
     public int MaxConcurrentConnections { get; init; } = 16;
+    public int MaxConcurrentConnectionsPerIp { get; init; } = 8;
     public int MaxSseClients { get; init; } = 8;
+    public int MaxSseClientsPerIp { get; init; } = 4;
     public TimeSpan SseKeepAliveInterval { get; init; } = TimeSpan.FromSeconds(15);
     public int RateLimitMaxFailures { get; init; } = 10;
     public TimeSpan RateLimitWindow { get; init; } = TimeSpan.FromSeconds(60);
     public TimeSpan RateLimitLockout { get; init; } = TimeSpan.FromSeconds(60);
+    public int MaxRateLimitEntries { get; init; } = 1024;
 }
 
 /// <summary>
@@ -45,7 +49,10 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly Lock _stateGate = new();
     private readonly Lock _rateGate = new();
+    private readonly Lock _slotGate = new();
     private readonly Dictionary<string, IpRateState> _rateStates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _connectionsByIp = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _sseByIp = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<long, SseClient> _sseClients = new();
     private readonly SemaphoreSlim _connectionSlots;
 
@@ -279,13 +286,71 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 continue;
             }
 
+            var remoteIp = NormalizeRemoteIp(client.Client.RemoteEndPoint);
             if (!_connectionSlots.Wait(0))
             {
                 _ = RejectBusyClientAsync(client);
                 continue;
             }
 
-            _ = Task.Run(() => HandleClientWrapperAsync(client, ct), CancellationToken.None);
+            if (!TryAcquireIpConnectionSlot(remoteIp))
+            {
+                _connectionSlots.Release();
+                _ = RejectBusyClientAsync(client);
+                continue;
+            }
+
+            _ = Task.Run(() => HandleClientWrapperAsync(client, remoteIp, ct), CancellationToken.None);
+        }
+    }
+
+    private bool TryAcquireIpConnectionSlot(string remoteIp)
+    {
+        var limit = Math.Max(1, _options.MaxConcurrentConnectionsPerIp);
+        lock (_slotGate)
+        {
+            _connectionsByIp.TryGetValue(remoteIp, out var current);
+            if (current >= limit) return false;
+            _connectionsByIp[remoteIp] = current + 1;
+            return true;
+        }
+    }
+
+    private void ReleaseIpConnectionSlot(string remoteIp)
+    {
+        lock (_slotGate)
+        {
+            if (!_connectionsByIp.TryGetValue(remoteIp, out var current)) return;
+            if (current <= 1) _connectionsByIp.Remove(remoteIp);
+            else _connectionsByIp[remoteIp] = current - 1;
+        }
+    }
+
+    private bool TryAcquireSseSlot(string remoteIp)
+    {
+        var globalLimit = Math.Max(1, _options.MaxSseClients);
+        var perIpLimit = Math.Max(1, _options.MaxSseClientsPerIp);
+        lock (_slotGate)
+        {
+            var totalSse = 0;
+            foreach (var count in _sseByIp.Values) totalSse += count;
+            if (totalSse >= globalLimit) return false;
+
+            _sseByIp.TryGetValue(remoteIp, out var currentForIp);
+            if (currentForIp >= perIpLimit) return false;
+
+            _sseByIp[remoteIp] = currentForIp + 1;
+            return true;
+        }
+    }
+
+    private void ReleaseSseSlot(string remoteIp)
+    {
+        lock (_slotGate)
+        {
+            if (!_sseByIp.TryGetValue(remoteIp, out var current)) return;
+            if (current <= 1) _sseByIp.Remove(remoteIp);
+            else _sseByIp[remoteIp] = current - 1;
         }
     }
 
@@ -308,14 +373,24 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         }
     }
 
-    private async Task HandleClientWrapperAsync(TcpClient client, CancellationToken serverCt)
+    private async Task HandleClientWrapperAsync(TcpClient client, string remoteIp, CancellationToken serverCt)
     {
+        var shortSlotReleased = 0;
+        void ReleaseShortSlot()
+        {
+            if (Interlocked.Exchange(ref shortSlotReleased, 1) == 0)
+            {
+                ReleaseIpConnectionSlot(remoteIp);
+                _connectionSlots.Release();
+            }
+        }
+
         try
         {
             using (client)
             {
                 client.NoDelay = true;
-                await HandleClientAsync(client, serverCt).ConfigureAwait(false);
+                await HandleClientAsync(client, remoteIp, ReleaseShortSlot, serverCt).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
@@ -328,13 +403,16 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         }
         finally
         {
-            _connectionSlots.Release();
+            ReleaseShortSlot();
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client, CancellationToken serverCt)
+    private async Task HandleClientAsync(
+        TcpClient client,
+        string remoteIp,
+        Action releaseShortSlot,
+        CancellationToken serverCt)
     {
-        var remoteIp = NormalizeRemoteIp(client.Client.RemoteEndPoint);
         await using var stream = client.GetStream();
 
         var parsed = await ReadHttpRequestAsync(stream, serverCt).ConfigureAwait(false);
@@ -349,6 +427,25 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         var req = parsed.Request!;
         var method = req.Method;
         var path = req.Path;
+
+        if (!IsValidHostHeader(req, BoundAddress, BoundPort))
+        {
+            await WriteJsonResponseAsync(stream, 403, "Forbidden",
+                new WebRemoteErrorDto { Error = "非法的 Host 请求头", Code = "invalid_host" },
+                serverCt).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.Equals(method, "POST", StringComparison.Ordinal))
+        {
+            if (!IsSameOriginPostAllowed(req, BoundPort))
+            {
+                await WriteJsonResponseAsync(stream, 403, "Forbidden",
+                    new WebRemoteErrorDto { Error = "拒绝跨源或跨端口请求", Code = "csrf_rejected" },
+                    serverCt).ConfigureAwait(false);
+                return;
+            }
+        }
 
         // 1) Public health endpoint (zero sensitive information).
         if (string.Equals(path, "/api/health", StringComparison.Ordinal))
@@ -476,6 +573,14 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 return;
             }
 
+            if (HasCookieAuth(req) && !HasBearerAuth(req) && !HasJsonContentType(req))
+            {
+                await WriteJsonResponseAsync(stream, 415, "Unsupported Media Type",
+                    new WebRemoteErrorDto { Error = "Cookie 认证的 POST 请求必须使用 application/json Content-Type", Code = "unsupported_media_type" },
+                    serverCt).ConfigureAwait(false);
+                return;
+            }
+
             await WriteJsonResponseAsync(stream, 200, "OK",
                 new WebRemoteAuthStatusDto { Authenticated = false, Message = "已退出" },
                 serverCt,
@@ -530,6 +635,16 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
 
         ClearRateLimit(remoteIp);
 
+        if (string.Equals(method, "POST", StringComparison.Ordinal) &&
+            !HasBearerAuth(req) &&
+            !HasJsonContentType(req))
+        {
+            await WriteJsonResponseAsync(stream, 415, "Unsupported Media Type",
+                new WebRemoteErrorDto { Error = "Cookie 认证的 POST 请求必须使用 application/json Content-Type", Code = "unsupported_media_type" },
+                serverCt).ConfigureAwait(false);
+            return;
+        }
+
         // 6) SSE endpoint: GET /api/events
         if (string.Equals(path, "/api/events", StringComparison.Ordinal))
         {
@@ -539,7 +654,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 return;
             }
 
-            await HandleSseAsync(stream, serverCt).ConfigureAwait(false);
+            await HandleSseAsync(stream, remoteIp, releaseShortSlot, serverCt).ConfigureAwait(false);
             return;
         }
 
@@ -726,15 +841,23 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             serverCt).ConfigureAwait(false);
     }
 
-    private async Task HandleSseAsync(NetworkStream stream, CancellationToken serverCt)
+    private async Task HandleSseAsync(
+        NetworkStream stream,
+        string remoteIp,
+        Action releaseShortSlot,
+        CancellationToken serverCt)
     {
-        if (_sseClients.Count >= _options.MaxSseClients)
+        if (!TryAcquireSseSlot(remoteIp))
         {
             await WriteJsonResponseAsync(stream, 503, "Service Unavailable",
                 new WebRemoteErrorDto { Error = "实时事件订阅客户端数已达上限", Code = "too_many_sse_clients" },
                 serverCt).ConfigureAwait(false);
             return;
         }
+
+        // Promote from short-lived HTTP slot to dedicated SSE slot so SSE streams never starve
+        // regular API requests.
+        releaseShortSlot();
 
         var id = Interlocked.Increment(ref _nextSseId);
         using var clientCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt);
@@ -747,6 +870,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         var sseClient = new SseClient(channel, clientCts);
         if (!_sseClients.TryAdd(id, sseClient))
         {
+            ReleaseSseSlot(remoteIp);
             return;
         }
 
@@ -763,50 +887,56 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 "\r\n" +
                 ": connected\n\n";
             var headerBytes = Encoding.UTF8.GetBytes(headerText);
-            await stream.WriteAsync(headerBytes, clientCts.Token).ConfigureAwait(false);
-            await stream.FlushAsync(clientCts.Token).ConfigureAwait(false);
+            await WriteAndFlushWithTimeoutAsync(stream, headerBytes, clientCts.Token).ConfigureAwait(false);
 
             var keepAliveInterval = _options.SseKeepAliveInterval > TimeSpan.Zero
                 ? _options.SseKeepAliveInterval
                 : TimeSpan.FromSeconds(15);
             var pingBytes = ": ping\n\n"u8.ToArray();
 
+            Task<bool>? readWait = null;
             while (!clientCts.Token.IsCancellationRequested)
             {
-                Task<bool> readWait;
-                try
+                if (readWait is null)
                 {
-                    readWait = channel.Reader.WaitToReadAsync(clientCts.Token).AsTask();
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
+                    try
+                    {
+                        readWait = channel.Reader.WaitToReadAsync(clientCts.Token).AsTask();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                 }
 
-                var delayTask = Task.Delay(keepAliveInterval, clientCts.Token);
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(clientCts.Token);
+                var delayTask = Task.Delay(keepAliveInterval, delayCts.Token);
                 var completed = await Task.WhenAny(readWait, delayTask).ConfigureAwait(false);
 
                 if (ReferenceEquals(completed, readWait))
                 {
-                    if (!await readWait.ConfigureAwait(false)) break;
+                    delayCts.Cancel();
+                    var ready = await readWait.ConfigureAwait(false);
+                    readWait = null;
+                    if (!ready) break;
                     while (channel.Reader.TryRead(out var payload))
                     {
                         var data = Encoding.UTF8.GetBytes(payload);
-                        await stream.WriteAsync(data, clientCts.Token).ConfigureAwait(false);
+                        await WriteBytesWithTimeoutAsync(stream, data, clientCts.Token).ConfigureAwait(false);
                     }
-                    await stream.FlushAsync(clientCts.Token).ConfigureAwait(false);
+                    await FlushWithTimeoutAsync(stream, clientCts.Token).ConfigureAwait(false);
                 }
                 else
                 {
                     if (clientCts.Token.IsCancellationRequested) break;
-                    await stream.WriteAsync(pingBytes, clientCts.Token).ConfigureAwait(false);
-                    await stream.FlushAsync(clientCts.Token).ConfigureAwait(false);
+                    await WriteAndFlushWithTimeoutAsync(stream, pingBytes, clientCts.Token).ConfigureAwait(false);
                 }
             }
         }
         finally
         {
             _sseClients.TryRemove(id, out _);
+            ReleaseSseSlot(remoteIp);
             channel.Writer.TryComplete();
             StateChanged?.Invoke();
         }
@@ -885,9 +1015,15 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
 
         lock (_rateGate)
         {
+            var maxEntries = Math.Max(64, _options.MaxRateLimitEntries);
             if (_rateStates.Count > 256 && !_rateStates.ContainsKey(remoteIp))
             {
                 PruneRateStatesLocked(now);
+            }
+
+            if (!_rateStates.ContainsKey(remoteIp) && _rateStates.Count >= maxEntries)
+            {
+                EvictOldestRateStateLocked();
             }
 
             if (!_rateStates.TryGetValue(remoteIp, out var state))
@@ -895,6 +1031,8 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
                 state = new IpRateState();
                 _rateStates[remoteIp] = state;
             }
+
+            state.LastActivity = now;
 
             while (state.Failures.Count > 0 && state.Failures.Peek() < cutoff)
             {
@@ -911,6 +1049,24 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             }
 
             return false;
+        }
+    }
+
+    private void EvictOldestRateStateLocked()
+    {
+        string? oldestIp = null;
+        var oldestTs = DateTimeOffset.MaxValue;
+        foreach (var (ip, state) in _rateStates)
+        {
+            if (state.LastActivity < oldestTs)
+            {
+                oldestTs = state.LastActivity;
+                oldestIp = ip;
+            }
+        }
+        if (oldestIp is not null)
+        {
+            _rateStates.Remove(oldestIp);
         }
     }
 
@@ -1109,37 +1265,240 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             }
         }
 
-        var (path, query) = ParseTarget(rawTarget);
+        if (!TryParseTarget(rawTarget, out var path, out var query))
+        {
+            return HttpReadResult.Error(400, "查询参数编码无效", "invalid_query");
+        }
+
         return HttpReadResult.Ok(new HttpRequest(method, path, query, headers, body));
     }
 
-    private static (string Path, Dictionary<string, string> Query) ParseTarget(string rawTarget)
+    private static bool TryParseTarget(
+        string rawTarget,
+        out string path,
+        out Dictionary<string, string> query)
     {
-        var query = new Dictionary<string, string>(StringComparer.Ordinal);
+        query = new Dictionary<string, string>(StringComparer.Ordinal);
         var qIndex = rawTarget.IndexOf('?');
         if (qIndex < 0)
         {
-            return (rawTarget, query);
+            path = rawTarget;
+            return true;
         }
 
-        var path = rawTarget[..qIndex];
+        path = rawTarget[..qIndex];
         var queryStr = rawTarget[(qIndex + 1)..];
-        foreach (var part in queryStr.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        try
         {
-            var eq = part.IndexOf('=');
-            if (eq < 0)
+            foreach (var part in queryStr.Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
-                query[Uri.UnescapeDataString(part)] = string.Empty;
+                var eq = part.IndexOf('=');
+                if (eq < 0)
+                {
+                    if (HasInvalidPercentEncoding(part)) return false;
+                    query[Uri.UnescapeDataString(part)] = string.Empty;
+                }
+                else
+                {
+                    var rawK = part[..eq];
+                    var rawV = part[(eq + 1)..];
+                    if (HasInvalidPercentEncoding(rawK) || HasInvalidPercentEncoding(rawV)) return false;
+                    var k = Uri.UnescapeDataString(rawK);
+                    var v = Uri.UnescapeDataString(rawV.Replace('+', ' '));
+                    query[k] = v;
+                }
             }
-            else
+            return true;
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasInvalidPercentEncoding(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] != '%') continue;
+            if (i + 2 >= value.Length || !Uri.IsHexDigit(value[i + 1]) || !Uri.IsHexDigit(value[i + 2]))
             {
-                var k = Uri.UnescapeDataString(part[..eq]);
-                var v = Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '));
-                query[k] = v;
+                return true;
+            }
+            i += 2;
+        }
+        return false;
+    }
+
+    private static bool HasCookieAuth(HttpRequest req) =>
+        req.Headers.TryGetValue("Cookie", out var cookieHeader) &&
+        cookieHeader.Contains(SessionCookieName + "=", StringComparison.Ordinal);
+
+    private static bool HasBearerAuth(HttpRequest req) =>
+        req.Headers.TryGetValue("Authorization", out var authHeader) &&
+        authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) &&
+        authHeader["Bearer ".Length..].Trim().Length > 0;
+
+    private static bool HasJsonContentType(HttpRequest req)
+    {
+        if (!req.Headers.TryGetValue("Content-Type", out var contentType) ||
+            string.IsNullOrWhiteSpace(contentType))
+        {
+            return false;
+        }
+        var mediaType = contentType.Split(';', 2)[0].Trim();
+        return string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TrySplitHostAndPort(string rawHost, out string host, out int? port)
+    {
+        host = string.Empty;
+        port = null;
+        var trimmed = rawHost.Trim();
+        if (trimmed.Length == 0 || trimmed.IndexOfAny(['/', '\\', '@', ' ', '\t']) >= 0)
+        {
+            return false;
+        }
+
+        if (trimmed.StartsWith('['))
+        {
+            var close = trimmed.IndexOf(']');
+            if (close <= 1) return false;
+            host = trimmed[1..close];
+            if (close + 1 < trimmed.Length)
+            {
+                if (trimmed[close + 1] != ':') return false;
+                if (!int.TryParse(trimmed[(close + 2)..], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ||
+                    parsed is < 1 or > 65535)
+                {
+                    return false;
+                }
+                port = parsed;
+            }
+            return true;
+        }
+
+        var colon = trimmed.LastIndexOf(':');
+        if (colon > 0 && trimmed.IndexOf(':') == colon)
+        {
+            host = trimmed[..colon];
+            if (!int.TryParse(trimmed[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ||
+                parsed is < 1 or > 65535)
+            {
+                return false;
+            }
+            port = parsed;
+            return host.Length > 0;
+        }
+
+        host = trimmed;
+        return true;
+    }
+
+    private static bool IsValidHostHeader(HttpRequest req, IPAddress? boundAddress, int boundPort)
+    {
+        if (!req.Headers.TryGetValue("Host", out var rawHost) || string.IsNullOrWhiteSpace(rawHost))
+        {
+            // HTTP/1.1 without Host is already rejected with 400; disallow Host-less POST on HTTP/1.0 too.
+            return !string.Equals(req.Method, "POST", StringComparison.Ordinal);
+        }
+
+        if (!TrySplitHostAndPort(rawHost, out var host, out var port))
+        {
+            return false;
+        }
+
+        if (port is { } p && boundPort > 0 && p != boundPort)
+        {
+            return false;
+        }
+
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(host, out var parsedIp))
+        {
+            var normalized = parsedIp.IsIPv4MappedToIPv6 ? parsedIp.MapToIPv4() : parsedIp;
+            if (IPAddress.IsLoopback(normalized)) return true;
+            if (boundAddress is not null && normalized.Equals(boundAddress)) return true;
+            if (normalized.AddressFamily == AddressFamily.InterNetwork)
+            {
+                var b = normalized.GetAddressBytes();
+                var isRfc1918 = b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168);
+                var isTailscale = b[0] == 100 && b[1] is >= 64 and <= 127;
+                var isLinkLocal = b[0] == 169 && b[1] == 254;
+                return isRfc1918 || isTailscale || isLinkLocal;
+            }
+            return normalized.IsIPv6LinkLocal || normalized.IsIPv6SiteLocal || normalized.IsIPv6UniqueLocal;
+        }
+
+        // Allow Tailscale MagicDNS (*.ts.net) and local machine hostname / mDNS (.local).
+        if (host.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase) && host.Length > ".ts.net".Length)
+        {
+            return true;
+        }
+
+        var machine = Environment.MachineName;
+        if (!string.IsNullOrWhiteSpace(machine) &&
+            (string.Equals(host, machine, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(host, machine + ".local", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsSameOriginPostAllowed(HttpRequest req, int boundPort)
+    {
+        if (req.Headers.TryGetValue("Sec-Fetch-Site", out var fetchSite) &&
+            !string.IsNullOrWhiteSpace(fetchSite))
+        {
+            var normalizedSite = fetchSite.Trim();
+            if (!string.Equals(normalizedSite, "same-origin", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(normalizedSite, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
             }
         }
 
-        return (path, query);
+        if (req.Headers.TryGetValue("Origin", out var rawOrigin) &&
+            !string.IsNullOrWhiteSpace(rawOrigin))
+        {
+            if (string.Equals(rawOrigin.Trim(), "null", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!Uri.TryCreate(rawOrigin.Trim(), UriKind.Absolute, out var originUri) ||
+                (!string.Equals(originUri.Scheme, "http", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(originUri.Scheme, "https", StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            if (!req.Headers.TryGetValue("Host", out var rawHost) ||
+                !TrySplitHostAndPort(rawHost, out var hostName, out var hostPort))
+            {
+                return false;
+            }
+
+            var originHost = originUri.Host.Trim('[', ']');
+            if (!string.Equals(originHost, hostName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var expectedPort = hostPort ?? (boundPort > 0 ? boundPort : originUri.Port);
+            if (originUri.Port != expectedPort)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string? ExtractAuthToken(HttpRequest req)
@@ -1210,7 +1569,54 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         "Cache-Control: no-store\r\n" +
         $"Content-Security-Policy: {csp}\r\n";
 
-    private static async Task WriteRedirectAsync(
+    private async Task WriteBytesWithTimeoutAsync(
+        NetworkStream stream,
+        ReadOnlyMemory<byte> data,
+        CancellationToken ct)
+    {
+        if (_options.WriteTimeout <= TimeSpan.Zero)
+        {
+            await stream.WriteAsync(data, ct).ConfigureAwait(false);
+            return;
+        }
+
+        using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        writeCts.CancelAfter(_options.WriteTimeout);
+        await stream.WriteAsync(data, writeCts.Token).ConfigureAwait(false);
+    }
+
+    private async Task FlushWithTimeoutAsync(NetworkStream stream, CancellationToken ct)
+    {
+        if (_options.WriteTimeout <= TimeSpan.Zero)
+        {
+            await stream.FlushAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
+        using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        writeCts.CancelAfter(_options.WriteTimeout);
+        await stream.FlushAsync(writeCts.Token).ConfigureAwait(false);
+    }
+
+    private async Task WriteAndFlushWithTimeoutAsync(
+        NetworkStream stream,
+        ReadOnlyMemory<byte> data,
+        CancellationToken ct)
+    {
+        if (_options.WriteTimeout <= TimeSpan.Zero)
+        {
+            await stream.WriteAsync(data, ct).ConfigureAwait(false);
+            await stream.FlushAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
+        using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        writeCts.CancelAfter(_options.WriteTimeout);
+        await stream.WriteAsync(data, writeCts.Token).ConfigureAwait(false);
+        await stream.FlushAsync(writeCts.Token).ConfigureAwait(false);
+    }
+
+    private async Task WriteRedirectAsync(
         NetworkStream stream,
         string location,
         string setCookie,
@@ -1225,23 +1631,22 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             BuildSecurityHeaders(ApiCsp) +
             "\r\n";
         var bytes = Encoding.UTF8.GetBytes(response);
-        await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
-        await stream.FlushAsync(ct).ConfigureAwait(false);
+        await WriteAndFlushWithTimeoutAsync(stream, bytes, ct).ConfigureAwait(false);
     }
 
-    private static Task WriteMethodNotAllowedAsync(NetworkStream stream, string allow, CancellationToken ct) =>
+    private Task WriteMethodNotAllowedAsync(NetworkStream stream, string allow, CancellationToken ct) =>
         WriteJsonResponseAsync(stream, 405, "Method Not Allowed",
             new WebRemoteErrorDto { Error = "不支持的 HTTP 方法", Code = "method_not_allowed" },
             ct,
             extraHeaders: [$"Allow: {allow}"]);
 
-    private static Task WriteTooManyRequestsAsync(NetworkStream stream, int retryAfterSeconds, CancellationToken ct) =>
+    private Task WriteTooManyRequestsAsync(NetworkStream stream, int retryAfterSeconds, CancellationToken ct) =>
         WriteJsonResponseAsync(stream, 429, "Too Many Requests",
             new WebRemoteErrorDto { Error = $"认证失败次数过多，请在 {retryAfterSeconds} 秒后重试", Code = "rate_limited" },
             ct,
             extraHeaders: [$"Retry-After: {retryAfterSeconds.ToString(CultureInfo.InvariantCulture)}"]);
 
-    private static Task WriteJsonResponseAsync<T>(
+    private Task WriteJsonResponseAsync<T>(
         NetworkStream stream,
         int statusCode,
         string reason,
@@ -1254,7 +1659,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
             json, ApiCsp, extraHeaders, ct);
     }
 
-    private static async Task WriteTextResponseAsync(
+    private async Task WriteTextResponseAsync(
         NetworkStream stream,
         int statusCode,
         string reason,
@@ -1281,12 +1686,12 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
         sb.Append("\r\n");
 
         var headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
-        await stream.WriteAsync(headerBytes, ct).ConfigureAwait(false);
+        await WriteBytesWithTimeoutAsync(stream, headerBytes, ct).ConfigureAwait(false);
         if (bodyBytes.Length > 0)
         {
-            await stream.WriteAsync(bodyBytes, ct).ConfigureAwait(false);
+            await WriteBytesWithTimeoutAsync(stream, bodyBytes, ct).ConfigureAwait(false);
         }
-        await stream.FlushAsync(ct).ConfigureAwait(false);
+        await FlushWithTimeoutAsync(stream, ct).ConfigureAwait(false);
     }
 
     private static string GenerateCspNonce()
@@ -1337,10 +1742,12 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
     {
         400 => "Bad Request",
         401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         408 => "Request Timeout",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
         429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         503 => "Service Unavailable",
@@ -1359,6 +1766,7 @@ public sealed class LocalWebRemoteServer : IAsyncDisposable
     {
         public Queue<DateTimeOffset> Failures { get; } = new();
         public DateTimeOffset? LockedUntil { get; set; }
+        public DateTimeOffset LastActivity { get; set; }
     }
 
     private sealed class SseClient(Channel<string> channel, CancellationTokenSource cts)

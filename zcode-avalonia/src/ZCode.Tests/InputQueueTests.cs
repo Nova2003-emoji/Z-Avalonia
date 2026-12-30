@@ -697,6 +697,91 @@ public sealed class InputQueueTests
         Assert.True(main.Composer.IsQueuePaused);
     }
 
+    [Fact]
+    public async Task Switching_session_while_send_in_flight_does_not_stuck_idle_session_or_wipe_new_attachments()
+    {
+        var (stack, sessions, _, _, main) = await CreateHarnessAsync();
+        await using var _ = stack;
+        using var __ = main;
+
+        var sessionA = main.Session.SessionId!;
+
+        var attachSent = new AttachmentRefDto { Ref = "up-sent", FileName = "sent.txt", Mime = "text/plain", Bytes = 10 };
+        var attachFollowUp = new AttachmentRefDto { Ref = "up-followup", FileName = "followup.txt", Mime = "text/plain", Bytes = 20 };
+
+        var sendAGate = new TaskCompletionSource<SessionSendReceipt>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sessions.SendOverride = (sid, _, _) =>
+            sid == sessionA
+                ? sendAGate.Task
+                : Task.FromResult(new SessionSendReceipt("turn-b-1", true, "user-b-1"));
+
+        // Start direct send on Session A with attachSent -> attachSent is consumed synchronously.
+        main.Composer.AddAttachment(attachSent);
+        main.Composer.Text = "Message on A";
+        main.SendCommand.Execute(null);
+        Assert.True(main.IsSending);
+        Assert.Empty(main.Composer.PendingAttachments);
+
+        // User adds a new attachment while Session A's send RPC is still in flight.
+        main.Composer.AddAttachment(attachFollowUp);
+        Assert.Single(main.Composer.PendingAttachments);
+
+        // Switch to a brand-new idle Session B while Session A's send RPC is still in flight.
+        await main.NewSessionCommand.ExecuteAsync(null);
+        var sessionB = main.Session.SessionId!;
+        Assert.NotEqual(sessionA, sessionB);
+        Assert.False(main.IsSending);
+
+        // Sending on idle Session B must send immediately (NOT get stuck in queue!).
+        main.Composer.Text = "Immediate on B";
+        main.SendCommand.Execute(null);
+        await WaitUntilAsync(() => sessions.SentMessages.Any(m => m.SessionId == sessionB));
+
+        Assert.Equal(0, main.Composer.GetQueuedCount(sessionB));
+        Assert.Contains(sessions.SentMessages, m => m.SessionId == sessionB && m.Text == "Immediate on B");
+
+        // Complete Session A's in-flight send after adding a new attachment on Session B -> must NOT wipe it.
+        var attachNewOnB = new AttachmentRefDto { Ref = "up-b-new", FileName = "b.txt", Mime = "text/plain", Bytes = 30 };
+        main.Composer.AddAttachment(attachNewOnB);
+        sendAGate.SetResult(new SessionSendReceipt("turn-a-1", true, "user-a-1"));
+        await Task.Delay(30);
+
+        Assert.Single(main.Composer.PendingAttachments);
+        Assert.Equal("up-b-new", main.Composer.PendingAttachments[0].Ref);
+    }
+
+    [Fact]
+    public async Task EditQueuedMessage_swaps_existing_draft_losslessly_and_enforces_queue_cap()
+    {
+        var (stack, _, _, _, main) = await CreateHarnessAsync();
+        await using var _ = stack;
+        using var __ = main;
+
+        var sid = main.Session.SessionId!;
+        var q1 = main.Composer.EnqueueMessage(sid, "First queued");
+        main.Composer.EnqueueMessage(sid, "Second queued");
+
+        // Composer has an unsent draft when clicking Edit on q1 -> swap draft into slot 0 instead of dropping it.
+        main.Composer.Text = "Unsent draft";
+        Assert.True(main.Composer.EditQueuedMessage(q1));
+        Assert.Equal("First queued", main.Composer.Text);
+        Assert.Equal(2, main.Composer.QueuedCount);
+        Assert.Equal("Unsent draft", main.Composer.QueuedMessages[0].Text);
+        Assert.Equal("Second queued", main.Composer.QueuedMessages[1].Text);
+
+        // Fill up to MaxQueuedMessagesPerSession and verify cap enforcement.
+        while (main.Composer.GetQueuedCount(sid) < ComposerViewModel.MaxQueuedMessagesPerSession)
+        {
+            main.Composer.EnqueueMessage(sid, "Item " + main.Composer.GetQueuedCount(sid));
+        }
+
+        Assert.False(main.Composer.CanEnqueueForSession(sid));
+        main.Composer.Text = "Overflow draft";
+        Assert.Null(main.Composer.EnqueueCurrentInput(sid));
+        Assert.Equal("Overflow draft", main.Composer.Text);
+        Assert.Throws<InvalidOperationException>(() => main.Composer.EnqueueMessage(sid, "Too many"));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 3000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);

@@ -219,28 +219,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>True while a <c>session.send</c> RPC is actively in flight.</summary>
-    public bool IsSending => _isSending;
+    private bool IsSessionSending(string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId) && _sendingSessions.Contains(sessionId);
+
+    /// <summary>True while a <c>session.send</c> RPC is actively in flight for the active session.</summary>
+    public bool IsSending => IsSessionSending(Session.SessionId);
 
     /// <summary>True when the user can append the current composer draft to the active session's queue.</summary>
     public bool CanQueueCurrentInput => Session.HasSession && Composer.CanSend;
 
     /// <summary>True when the active session is idle and has queued messages ready to dispatch.</summary>
     public bool CanResumeInputQueue =>
-        Session.HasSession && Composer.HasQueuedMessages && !Session.IsStreaming && !_isSending;
+        Session.HasSession && Composer.HasQueuedMessages && !Session.IsStreaming && !IsSessionSending(Session.SessionId);
 
     /// <summary>Context-aware input placeholder reminding the user they can queue while streaming.</summary>
     public string ComposerPlaceholder => Session.IsStreaming
         ? "回复生成中，可直接输入下一条消息按 Enter 排队…（Shift+Enter 换行）"
         : "向 ZCode 提问，或输入 / 命令、@ 文件…（Shift+Enter 换行）";
 
-    private void SetIsSending(bool value)
+    private void SetSessionSending(string sessionId, bool value)
     {
-        if (_isSending == value) return;
-        _isSending = value;
-        OnPropertyChanged(nameof(IsSending));
-        OnPropertyChanged(nameof(CanQueueCurrentInput));
-        OnPropertyChanged(nameof(CanResumeInputQueue));
+        if (string.IsNullOrWhiteSpace(sessionId)) return;
+        var changed = value ? _sendingSessions.Add(sessionId) : _sendingSessions.Remove(sessionId);
+        if (!changed) return;
+        if (string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(IsSending));
+            OnPropertyChanged(nameof(CanQueueCurrentInput));
+            OnPropertyChanged(nameof(CanResumeInputQueue));
+        }
     }
 
     /// <summary>Bound to the send button / Enter: sends immediately when idle, or queues while streaming/paused.</summary>
@@ -257,10 +264,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!Composer.CanEnqueueForSession(sessionId))
+        {
+            StatusText = $"待发送队列已达上限（最多 {ComposerViewModel.MaxQueuedMessagesPerSession} 条）";
+            return;
+        }
+
         var queued = Composer.EnqueueCurrentInput(sessionId);
         if (queued is null) return;
 
-        if (!Session.IsStreaming && !_isSending)
+        if (!Session.IsStreaming && !IsSessionSending(sessionId))
         {
             Composer.ResumeQueue(sessionId);
             _ = TryDispatchNextQueuedMessageAsync(sessionId);
@@ -279,7 +292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Composer.GetQueuedCount(sessionId) == 0) return;
 
         Composer.ResumeQueue(sessionId);
-        if (!Session.IsStreaming && !_isSending)
+        if (!Session.IsStreaming && !IsSessionSending(sessionId))
         {
             _ = TryDispatchNextQueuedMessageAsync(sessionId);
         }
@@ -451,28 +464,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var attachments = Composer.PendingAttachments.ToArray();
         var reasoningLevel = Composer.SelectedReasoningLevel;
 
-        if (Session.HasSession && Session.SessionId is { Length: > 0 } sessionId)
+        if (!Session.HasSession || Session.SessionId is not { Length: > 0 } sessionId)
         {
-            var shouldQueue = Session.IsStreaming || _isSending || Composer.HasQueuedMessages;
-            if (shouldQueue)
-            {
-                Composer.ClearAttachments();
-                Composer.EnqueueMessage(sessionId, text, attachments, reasoningLevel);
-                if (!Session.IsStreaming && !_isSending)
-                {
-                    // Idle & paused (or idle with pending queue items): resume and immediately
-                    // dispatch the FIFO head item so ordering is strictly preserved.
-                    Composer.ResumeQueue(sessionId);
-                    _ = TryDispatchNextQueuedMessageAsync(sessionId);
-                }
-                else
-                {
-                    StatusText = $"已加入待发送队列（共 {Composer.QueuedCount} 条）";
-                }
-                return;
-            }
+            StatusText = "没有活动会话";
+            return;
         }
 
+        var isThisSessionSending = IsSessionSending(sessionId);
+        var shouldQueue = Session.IsStreaming || isThisSessionSending || Composer.HasQueuedMessages;
+        if (shouldQueue)
+        {
+            if (!Composer.CanEnqueueForSession(sessionId))
+            {
+                if (string.IsNullOrEmpty(Composer.Text) && !string.IsNullOrEmpty(text))
+                {
+                    Composer.Text = text;
+                }
+                StatusText = $"待发送队列已达上限（最多 {ComposerViewModel.MaxQueuedMessagesPerSession} 条）";
+                return;
+            }
+
+            foreach (var a in attachments)
+            {
+                Composer.RemoveAttachment(a);
+            }
+            Composer.EnqueueMessage(sessionId, text, attachments, reasoningLevel);
+            if (!Session.IsStreaming && !isThisSessionSending)
+            {
+                // Idle & paused (or idle with pending queue items): resume and immediately
+                // dispatch the FIFO head item so ordering is strictly preserved.
+                Composer.ResumeQueue(sessionId);
+                _ = TryDispatchNextQueuedMessageAsync(sessionId);
+            }
+            else
+            {
+                StatusText = $"已加入待发送队列（共 {Composer.QueuedCount} 条）";
+            }
+            return;
+        }
+
+        // Remove only the exact attachments snapshot synchronously before any await so attachments
+        // added to a follow-up draft or after switching sessions are never wiped.
+        foreach (var a in attachments)
+        {
+            Composer.RemoveAttachment(a);
+        }
         _ = SendTextAsync(text, attachments, reasoningLevel);
     }
 
@@ -514,8 +550,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        SetIsSending(true);
-        _pendingAutoDispatchSessionId = null;
+        SetSessionSending(sessionId, true);
+        _pendingAutoDispatchSessions.Remove(sessionId);
         try
         {
             await ApplyReasoningLevelIfNeededAsync(sessionId, reasoningLevel);
@@ -527,7 +563,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var receipt = await Session.SendAsync(text, attachments);
             if (receipt.Accepted)
             {
-                Composer.ClearAttachments();
                 ScheduleSidebarRefresh("session.send");
             }
             else if (Composer.GetQueuedCount(sessionId) > 0)
@@ -565,18 +600,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            SetIsSending(false);
+            SetSessionSending(sessionId, false);
         }
 
-        if (string.Equals(_pendingAutoDispatchSessionId, sessionId, StringComparison.Ordinal))
+        if (_pendingAutoDispatchSessions.Remove(sessionId))
         {
-            _pendingAutoDispatchSessionId = null;
             await TryDispatchNextQueuedMessageAsync(sessionId);
         }
     }
 
-    private void OnSessionCleared(string sessionId) =>
+    private void OnSessionCleared(string sessionId)
+    {
+        _pendingAutoDispatchSessions.Remove(sessionId);
         Composer.RemoveSessionQueue(sessionId);
+    }
 
     private void OnSessionTurnEnded(string sessionId, TurnEndReason reason)
     {
@@ -612,9 +649,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal)) return;
         if (Composer.IsSessionQueuePaused(sessionId) || Composer.GetQueuedCount(sessionId) == 0) return;
 
-        if (_isDispatchingQueue || _isSending)
+        if (_dispatchingQueueSessions.Contains(sessionId) || IsSessionSending(sessionId))
         {
-            _pendingAutoDispatchSessionId = sessionId;
+            _pendingAutoDispatchSessions.Add(sessionId);
             return;
         }
 
@@ -625,15 +662,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         while (true)
         {
-            if (_isDispatchingQueue || _isSending) return;
+            if (_dispatchingQueueSessions.Contains(sessionId) || IsSessionSending(sessionId)) return;
             if (!Session.HasSession || !string.Equals(Session.SessionId, sessionId, StringComparison.Ordinal)) return;
             if (Session.IsStreaming) return;
             if (Composer.IsSessionQueuePaused(sessionId)) return;
             if (!Composer.TryDequeueForSession(sessionId, out var next)) return;
 
-            _pendingAutoDispatchSessionId = null;
-            _isDispatchingQueue = true;
-            SetIsSending(true);
+            _pendingAutoDispatchSessions.Remove(sessionId);
+            _dispatchingQueueSessions.Add(sessionId);
+            SetSessionSending(sessionId, true);
             try
             {
                 await ApplyReasoningLevelIfNeededAsync(sessionId, next.ReasoningLevel);
@@ -690,13 +727,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             finally
             {
-                SetIsSending(false);
-                _isDispatchingQueue = false;
+                SetSessionSending(sessionId, false);
+                _dispatchingQueueSessions.Remove(sessionId);
             }
 
-            if (string.Equals(_pendingAutoDispatchSessionId, sessionId, StringComparison.Ordinal))
+            if (_pendingAutoDispatchSessions.Remove(sessionId))
             {
-                _pendingAutoDispatchSessionId = null;
                 continue;
             }
 

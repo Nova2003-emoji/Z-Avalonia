@@ -107,11 +107,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly System.ComponentModel.PropertyChangedEventHandler _onContextPropertyChanged;
 
-    private bool _isSending;
+    private int _disposed;
 
-    private bool _isDispatchingQueue;
+    private readonly HashSet<string> _sendingSessions = new(StringComparer.Ordinal);
 
-    private string? _pendingAutoDispatchSessionId;
+    private readonly HashSet<string> _dispatchingQueueSessions = new(StringComparer.Ordinal);
+
+    private readonly HashSet<string> _pendingAutoDispatchSessions = new(StringComparer.Ordinal);
 
     private string? _lastSearch;
 
@@ -612,6 +614,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (args.PropertyName == nameof(SessionViewModel.SessionId))
             {
                 Composer.SyncActiveSession(Session.SessionId);
+                OnPropertyChanged(nameof(IsSending));
                 OnPropertyChanged(nameof(CanQueueCurrentInput));
                 OnPropertyChanged(nameof(CanResumeInputQueue));
                 RecordSessionVisit(Session.SessionId);
@@ -938,6 +941,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _sessions.DeltaReceived -= _onDelta;
         _sessions.RowReceived -= _onRow;
         _sessions.SnapshotReceived -= _onSnapshot;

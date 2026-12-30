@@ -548,11 +548,11 @@
                                              Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <StackPanel Grid.Column="1" Spacing="4">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold"
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                          <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold"
                                      Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                          <TextBlock Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                        </StackPanel>
+                          <TextBlock Grid.Column="1" Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        </Grid>
                         <WrapPanel Orientation="Horizontal" ItemSpacing="5" LineSpacing="4">
                           <Border CornerRadius="5" Padding="6,1" Background="{DynamicResource BgElevated}"
                                   BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
@@ -734,7 +734,8 @@
             </ItemsControl>
 
             <TextBlock Text="暂无已声明的 Skills / MCP / Subagents / Hooks / Commands 组件明细。" FontSize="12"
-                       Foreground="{DynamicResource TextMuted}" IsVisible="{Binding !HasComponents}"/>
+                       Foreground="{DynamicResource TextMuted}"
+                       IsVisible="{Binding $parent[UserControl].((shell:MainViewModel)DataContext).Settings.Plugins.ShowDetailEmptyComponents}"/>
           </StackPanel>
         </StackPanel>
       </Border>

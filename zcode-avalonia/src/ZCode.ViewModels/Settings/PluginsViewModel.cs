@@ -632,7 +632,8 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
         {
             var result = await _plugins.RemoveMarketplaceAsync(marketplace.Id, _workspace?.Invoke(), ct)
                 .ConfigureAwait(true);
-            if (string.Equals(marketplace.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
+            if (result.Diagnostics.Length == 0 &&
+                string.Equals(marketplace.Id, OfficialMarketplaceConstants.ZAvaloniaPluginsId, StringComparison.OrdinalIgnoreCase))
             {
                 _zAvaloniaSourceRemovedByUser = true;
                 _zAvaloniaCommunityEntries.Clear();
@@ -670,7 +671,7 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
                 StatusText = "已刷新可用市场（Claude 官方 GitHub 源当前不可达，已静默跳过）";
             }
         }, ct).ConfigureAwait(true);
-        await SyncOfficialCdnCatalogCoreAsync(force: true, ct).ConfigureAwait(true);
+        await SyncOfficialCdnCatalogGuardedAsync(force: true, ct).ConfigureAwait(true);
         await LoadAsync(ct).ConfigureAwait(true);
     }
 
