@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.RenameSessionWindow"
         x:DataType="local:RenameSessionWindow"
         Title="重命名会话"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="520" Height="220"
         CanResize="False"
         Background="{DynamicResource BgSurface}"

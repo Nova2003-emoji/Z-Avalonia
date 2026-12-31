@@ -264,13 +264,10 @@
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
       <!-- Row 0: Brand Badge + Session History Navigation -->
       <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" Height="36" Margin="12,8,10,4">
-        <Border Grid.Column="0" Width="22" Height="22" CornerRadius="5"
-                Background="{DynamicResource PrimaryCtaBg}"
-                VerticalAlignment="Center" Margin="0,0,10,0">
-          <TextBlock Text="Z" FontSize="{DynamicResource FontSizeSm}" FontWeight="Bold"
-                     Foreground="{DynamicResource PrimaryCtaFg}"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
+        <Image Grid.Column="0" Width="22" Height="22"
+               Source="avares://ZCode.App/Assets/icon.png"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
+               VerticalAlignment="Center" Margin="0,0,10,0"/>
         <Button Grid.Column="1" Classes="ghostIcon"
                 Command="{Binding NavigateSessionBackCommand}"
                 ToolTip.Tip="{DynamicResource Str_Sidebar_Back}" Margin="0,0,2,0">

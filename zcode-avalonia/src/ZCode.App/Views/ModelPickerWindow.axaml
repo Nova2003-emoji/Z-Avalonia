@@ -6,6 +6,7 @@
         x:Class="ZCode.App.Views.ModelPickerWindow"
         x:DataType="vm:ComposerViewModel"
         Title="选择模型"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="520" Height="520"
         MinWidth="420" MinHeight="420"
         Background="{DynamicResource BgSurface}"

@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.WorkflowsWindow"
         x:DataType="vm:WorkflowsViewModel"
         Title="动态工作流 · 保存 / 运行 / 产物 / 策略"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="980" Height="720"
         MinWidth="760" MinHeight="560"
         Background="{DynamicResource BgSurface}"

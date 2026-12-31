@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.ConfirmActionWindow"
         x:DataType="local:ConfirmActionWindow"
         Title="确认操作"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="440" Height="220"
         CanResize="False"
         WindowStartupLocation="CenterOwner"

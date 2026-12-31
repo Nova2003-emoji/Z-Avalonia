@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.TrustWindow"
         x:DataType="vm:TrustViewModel"
         Title="工作区信任 · Hooks / MCP"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="880" Height="700"
         MinWidth="720" MinHeight="540"
         Background="{DynamicResource BgSurface}"

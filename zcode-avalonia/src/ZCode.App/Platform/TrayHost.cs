@@ -67,9 +67,19 @@ public static class TrayHost
         }
     }
 
-    /// <summary>16×16 solid accent icon generated in code (no asset/IO dependency for AOT).</summary>
+    /// <summary>Loads the bundled app icon (AOT-safe embedded resource), falling back to a procedural icon.</summary>
     private static WindowIcon? BuildIcon()
     {
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri("avares://ZCode.App/Assets/icon.png"));
+            return new WindowIcon(stream);
+        }
+        catch
+        {
+            // Fall through to procedural fallback below.
+        }
+
         try
         {
             const int size = 16;

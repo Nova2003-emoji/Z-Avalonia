@@ -6,6 +6,7 @@
         x:Class="ZCode.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="ZCode"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="1440" Height="920"
         MinWidth="1080" MinHeight="680"
         Background="{DynamicResource BgCanvas}"

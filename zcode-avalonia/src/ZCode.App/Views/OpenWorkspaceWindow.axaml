@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.OpenWorkspaceWindow"
         x:DataType="local:OpenWorkspaceWindow"
         Title="打开工作区"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="560" Height="250"
         CanResize="False"
         Background="{DynamicResource BgSurface}"

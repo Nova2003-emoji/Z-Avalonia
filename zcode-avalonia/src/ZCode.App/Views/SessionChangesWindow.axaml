@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.SessionChangesWindow"
         x:DataType="local:SessionChangesWindow"
         Title="会话文件"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="560" Height="460"
         CanResize="True"
         WindowStartupLocation="CenterOwner"

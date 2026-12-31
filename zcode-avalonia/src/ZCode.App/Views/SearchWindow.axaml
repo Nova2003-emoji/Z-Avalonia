@@ -4,6 +4,7 @@
         x:Class="ZCode.App.Views.SearchWindow"
         x:DataType="local:SearchWindow"
         Title="搜索会话"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="560" Height="230"
         CanResize="False"
         Background="{DynamicResource BgSurface}"

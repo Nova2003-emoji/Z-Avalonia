@@ -5,6 +5,7 @@
         x:Class="ZCode.App.Views.PermissionWindow"
         x:DataType="vmi:PermissionDialogViewModel"
         Title="{Binding Title}"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="600" Height="420"
         MinWidth="520" MinHeight="300"
         CanResize="False"

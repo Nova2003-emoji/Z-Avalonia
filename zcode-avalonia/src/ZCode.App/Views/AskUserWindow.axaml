@@ -5,6 +5,7 @@
         x:Class="ZCode.App.Views.AskUserWindow"
         x:DataType="vmi:AskUserViewModel"
         Title="需要你的输入"
+        Icon="avares://ZCode.App/Assets/icon.png"
         Width="600" Height="460"
         MinWidth="520" MinHeight="320"
         CanResize="False"
