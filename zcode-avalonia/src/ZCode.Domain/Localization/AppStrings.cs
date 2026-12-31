@@ -208,6 +208,14 @@ public static class AppStrings
         ["Str_Composer_Goal"] = ("会话目标（/goal）", "Session goal (/goal)"),
         ["Str_Composer_SendTip"] = ("发送 (Enter · Shift+Enter 换行)", "Send (Enter · Shift+Enter for newline)"),
         ["Str_Composer_Queue"] = ("排队", "Queue"),
+
+        // ── Context Window Popover ───────────────────────────────────────────────
+        ["Str_Context_Title"] = ("上下文窗口", "Context Window"),
+        ["Str_Context_RefreshTip"] = ("刷新上下文占用", "Refresh context usage"),
+        ["Str_Context_EmptyHint"] = ("发送一条消息后可查看上下文构成", "Send a message to inspect context breakdown"),
+        ["Str_Context_BreakdownHeader"] = ("构成明细", "Breakdown"),
+        ["Str_Context_CompactAction"] = ("压缩上下文 (/compact)", "Compact Context (/compact)"),
+        ["Str_Context_Compacting"] = ("正在压缩…", "Compacting…"),
         ["Str_Composer_QueueTip"] = ("加入待发送队列 (Enter · Shift+Enter 换行)", "Add to send queue (Enter · Shift+Enter for newline)"),
         ["Str_Composer_StopTip"] = ("停止当前回合", "Stop current turn"),
         ["Str_Composer_ResumeQueue"] = ("继续发送", "Resume"),

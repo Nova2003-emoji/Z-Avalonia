@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
@@ -68,7 +69,13 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
+    public partial bool IsPopoverOpen { get; set; }
+
+    [ObservableProperty]
     public partial string StatusText { get; set; } = "上下文未加载";
+
+    [ObservableProperty]
+    public partial string ActionFeedback { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string CompactInstructions { get; set; } = string.Empty;
@@ -78,15 +85,68 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            if (!IsAvailable) return "上下文 —";
+            var prefix = AppStrings.Pick("上下文", "Context");
+            if (!IsAvailable) return $"{prefix} —";
             var total = ContextWindow is > 0 ? FormatTokens(ContextWindow.Value) : "?";
-            return $"上下文 {FormatTokens(UsedTokens)} / {total}";
+            return $"{prefix} {FormatTokens(UsedTokens)} / {total}";
         }
     }
+
+    public string UsedVsTotalLabel
+    {
+        get
+        {
+            if (!IsAvailable) return "—";
+            var total = ContextWindow is > 0 ? FormatTokens(ContextWindow.Value) : "?";
+            return $"{FormatTokens(UsedTokens)} / {total}";
+        }
+    }
+
+    public string RemainingLabel
+    {
+        get
+        {
+            if (!IsAvailable) return string.Empty;
+            var free = FreeTokens ?? (ContextWindow is > 0 ? Math.Max(0L, ContextWindow.Value - UsedTokens) : (long?)null);
+            if (free is null) return string.Empty;
+            var formatted = FormatTokens(Math.Max(0L, free.Value));
+            return AppStrings.Pick($"剩余 {formatted}", $"{formatted} free");
+        }
+    }
+
+    public bool HasRemainingLabel => !string.IsNullOrEmpty(RemainingLabel);
+
+    public bool HasModelLabel => IsAvailable && !string.IsNullOrWhiteSpace(ModelLabel) && ModelLabel != "—";
+
+    public bool HasCategories => Categories.Count > 0;
+
+    public bool HasActionFeedback => !string.IsNullOrWhiteSpace(ActionFeedback);
+
+    /// <summary>Human-readable localized badge replacing raw protocol tokens like <c>draft-preview</c>.</summary>
+    public string PhaseBadge
+    {
+        get
+        {
+            if (!IsAvailable) return AppStrings.Pick("未加载", "Idle");
+            return Phase switch
+            {
+                "draft-preview" => AppStrings.Pick("预估", "Estimated"),
+                "request" => AppStrings.Pick("实测", "Measured"),
+                "" or "—" => AppStrings.Pick("未加载", "Idle"),
+                _ => Phase,
+            };
+        }
+    }
+
+    public string CompactButtonText => IsBusy
+        ? AppStrings.Get("Str_Context_Compacting")
+        : AppStrings.Get("Str_Context_CompactAction");
 
     public double UsageRatio => ContextWindow is > 0
         ? Math.Clamp((double)UsedTokens / ContextWindow.Value, 0, 1)
         : 0;
+
+    public double UsagePercentValue => Math.Clamp(UsageRatio * 100.0, 0.0, 100.0);
 
     /// <summary>ZCodeBox-style percent capsule next to the ring (`42%`).</summary>
     public string UsagePercentLabel => IsAvailable && ContextWindow is > 0
@@ -108,23 +168,18 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
 
     public bool IsRingDanger => RingLevel == "danger";
 
-    /// <summary>Tooltip with the occupancy plus the largest composition categories.</summary>
+    /// <summary>Concise hover summary on the ring button (full breakdown lives in the popover).</summary>
     public string ContextTooltip
     {
         get
         {
-            if (!IsAvailable) return StatusText;
+            if (!IsAvailable)
+                return AppStrings.Pick("上下文窗口 · 点击查看详情", "Context window · Click to inspect");
             var total = ContextWindow is > 0 ? FormatTokens(ContextWindow.Value) : "?";
-            var builder = new System.Text.StringBuilder();
-            builder.Append($"{Phase} · {FormatTokens(UsedTokens)} / {total} ({UsagePercentLabel})");
-            foreach (var category in Categories.Take(6))
-            {
-                builder.Append('\n').Append(category.Label).Append(" · ")
-                    .Append(FormatTokens(category.Tokens));
-            }
-
-            builder.Append('\n').Append("点击 → 压缩上下文（/compact）");
-            return builder.ToString();
+            var used = FormatTokens(UsedTokens);
+            return AppStrings.Pick(
+                $"上下文 {used} / {total} ({UsagePercentLabel}) · 点击查看详情",
+                $"Context {used} / {total} ({UsagePercentLabel}) · Click to inspect");
         }
     }
 
@@ -132,19 +187,58 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
 
     partial void OnUsedTokensChanged(long value) => RaiseUsage();
 
+    partial void OnFreeTokensChanged(long? value) => RaiseUsage();
+
     partial void OnContextWindowChanged(long? value) => RaiseUsage();
 
+    partial void OnPhaseChanged(string value) => OnPropertyChanged(nameof(PhaseBadge));
+
+    partial void OnModelLabelChanged(string value) => OnPropertyChanged(nameof(HasModelLabel));
+
     partial void OnIsAvailableChanged(bool value) => RaiseUsage();
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanCompact));
+        OnPropertyChanged(nameof(CompactButtonText));
+    }
+
+    partial void OnActionFeedbackChanged(string value) => OnPropertyChanged(nameof(HasActionFeedback));
+
+    [RelayCommand]
+    private void TogglePopover()
+    {
+        IsPopoverOpen = !IsPopoverOpen;
+        if (IsPopoverOpen && _context is not null && !IsBusy)
+        {
+            _ = RefreshAsync();
+        }
+    }
+
+    public void RefreshLocalizedLabels()
+    {
+        foreach (var category in Categories) category.RefreshLocalizedLabels();
+        RaiseUsage();
+        OnPropertyChanged(nameof(PhaseBadge));
+        OnPropertyChanged(nameof(CompactButtonText));
+    }
 
     private void RaiseUsage()
     {
         OnPropertyChanged(nameof(UsageLabel));
+        OnPropertyChanged(nameof(UsedVsTotalLabel));
+        OnPropertyChanged(nameof(RemainingLabel));
+        OnPropertyChanged(nameof(HasRemainingLabel));
+        OnPropertyChanged(nameof(HasModelLabel));
+        OnPropertyChanged(nameof(HasCategories));
         OnPropertyChanged(nameof(UsageRatio));
+        OnPropertyChanged(nameof(UsagePercentValue));
         OnPropertyChanged(nameof(UsagePercentLabel));
         OnPropertyChanged(nameof(RingLevel));
         OnPropertyChanged(nameof(IsRingSky));
         OnPropertyChanged(nameof(IsRingWarning));
         OnPropertyChanged(nameof(IsRingDanger));
+        OnPropertyChanged(nameof(PhaseBadge));
         OnPropertyChanged(nameof(ContextTooltip));
         OnPropertyChanged(nameof(CanCompact));
     }
@@ -171,7 +265,9 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
         catch (Exception ex)
         {
             if (!string.Equals(_sessionId(), sessionId, StringComparison.Ordinal)) return;
-            Reset("上下文读取失败：" + ex.Message);
+            var err = AppStrings.Pick("上下文读取失败：", "Failed to read context: ") + ex.Message;
+            Reset(err);
+            ActionFeedback = err;
         }
         finally
         {
@@ -186,18 +282,22 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
         if (_context is null || IsBusy) return;
         if (_sessionId() is not { Length: > 0 } sessionId) return;
         IsBusy = true;
+        ActionFeedback = string.Empty;
         try
         {
             var result = await _context.CompactAsync(sessionId, CompactInstructions, ct)
                 .ConfigureAwait(true);
             StatusText = result.AlreadyRunning
-                ? "压缩已在进行中，等待完成"
-                : "已请求压缩上下文（结果会写入时间线）";
+                ? AppStrings.Pick("压缩已在进行中，等待完成", "Compaction is already running")
+                : AppStrings.Pick("已请求压缩上下文（结果会写入时间线）", "Context compaction requested (result will appear in chat)");
+            ActionFeedback = StatusText;
+            IsPopoverOpen = false;
             OnPropertyChanged(nameof(CanCompact));
         }
         catch (Exception ex)
         {
-            StatusText = "压缩失败：" + ex.Message;
+            StatusText = AppStrings.Pick("压缩失败：", "Compaction failed: ") + ex.Message;
+            ActionFeedback = StatusText;
         }
         finally
         {
@@ -210,7 +310,7 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
         var composition = result.Composition;
         if (composition is null)
         {
-            Reset("上下文尚未测量（发一条消息后可用）");
+            Reset(AppStrings.Pick("上下文尚未测量（发一条消息后可用）", "Context not measured yet (send a message first)"));
             return;
         }
 
@@ -228,15 +328,21 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
         Categories.Clear();
         if (composition.Categories is { Length: > 0 } rawCategories)
         {
-            foreach (var category in rawCategories
-                         .Where(category => category is not null)
-                         .OrderByDescending(category => category.Tokens))
+            var ordered = rawCategories
+                .Where(category => category is not null && category.Tokens > 0)
+                .OrderByDescending(category => category.Tokens)
+                .ToArray();
+            var shareDenominator = Math.Max(1L, Math.Max(UsedTokens, ordered.Sum(c => c.Tokens)));
+            foreach (var category in ordered)
             {
-                Categories.Add(new ContextCategoryViewModel(category));
+                Categories.Add(new ContextCategoryViewModel(category, shareDenominator));
             }
         }
 
-        StatusText = $"{Phase} · {Categories.Count} 类 · 估算 {FormatTokens(composition.EstimatedTokens)}";
+        ActionFeedback = string.Empty;
+        StatusText = AppStrings.Pick(
+            $"{PhaseBadge} · {Categories.Count} 类 · 估算 {FormatTokens(composition.EstimatedTokens)}",
+            $"{PhaseBadge} · {Categories.Count} groups · est. {FormatTokens(composition.EstimatedTokens)}");
         RaiseUsage();
     }
 
@@ -247,7 +353,9 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
         FreeTokens = null;
         ContextWindow = null;
         Phase = "—";
+        ModelLabel = "—";
         Categories.Clear();
+        ActionFeedback = string.Empty;
         StatusText = status;
         RaiseUsage();
     }
@@ -273,12 +381,15 @@ public sealed partial class ContextPanelViewModel : ObservableObject, IDisposabl
 /// <summary>One context category row (tokens + share).</summary>
 public sealed partial class ContextCategoryViewModel : ObservableObject
 {
-    public ContextCategoryViewModel(ContextCompositionCategoryDto category)
+    private readonly long _totalTokens;
+
+    public ContextCategoryViewModel(ContextCompositionCategoryDto category, long totalTokens = 0)
     {
         Id = category.Id;
         Tokens = category.Tokens;
         Chars = category.Chars;
         ItemCount = category.Items?.Length ?? 0;
+        _totalTokens = totalTokens > 0 ? totalTokens : Math.Max(1L, category.Tokens);
     }
 
     public string Id { get; }
@@ -289,21 +400,64 @@ public sealed partial class ContextCategoryViewModel : ObservableObject
 
     public int ItemCount { get; }
 
+    public bool HasItemCount => ItemCount > 0;
+
+    public string ItemCountLabel => ItemCount > 0
+        ? AppStrings.Pick($"{ItemCount} 项", $"{ItemCount}")
+        : string.Empty;
+
+    public string TokensLabel => ContextPanelViewModel.FormatTokens(Tokens);
+
+    public double ShareRatio => Math.Clamp((double)Tokens / _totalTokens, 0.0, 1.0);
+
+    public double SharePercentValue => Math.Clamp(ShareRatio * 100.0, 0.0, 100.0);
+
+    public string SharePercentLabel
+    {
+        get
+        {
+            if (Tokens <= 0) return "0%";
+            var pct = SharePercentValue;
+            if (pct < 1.0) return "<1%";
+            return $"{Math.Round(pct, MidpointRounding.AwayFromZero):0}%";
+        }
+    }
+
+    public string Tone => Id switch
+    {
+        "messages" or "compact_summary" => "accent",
+        "system_tool_schemas" or "mcp_tool_schemas" or "app_tool_schemas" or "deferred_tool_schemas" or "tool_prompt" => "warning",
+        "skills" => "success",
+        _ => "muted",
+    };
+
+    public bool IsToneAccent => Tone == "accent";
+    public bool IsToneWarning => Tone == "warning";
+    public bool IsToneSuccess => Tone == "success";
+    public bool IsToneMuted => Tone == "muted";
+
     public string Label => Id switch
     {
-        "system_prompt" => "系统提示",
-        "meta_user_context" => "用户上下文",
-        "skills" => "技能",
-        "tool_prompt" => "工具说明",
-        "system_tool_schemas" => "内置工具 schema",
-        "mcp_tool_schemas" => "MCP 工具 schema",
-        "app_tool_schemas" => "应用工具 schema",
-        "deferred_tool_schemas" => "延迟加载 schema",
-        "reminders" => "提醒",
-        "compact_summary" => "压缩摘要",
-        "messages" => "消息历史",
+        "system_prompt" => AppStrings.Pick("系统提示", "System prompt"),
+        "meta_user_context" => AppStrings.Pick("环境上下文", "User context"),
+        "skills" => AppStrings.Pick("技能", "Skills"),
+        "tool_prompt" => AppStrings.Pick("工具说明", "Tool instructions"),
+        "system_tool_schemas" => AppStrings.Pick("内置工具", "Built-in tools"),
+        "mcp_tool_schemas" => AppStrings.Pick("MCP 工具", "MCP tools"),
+        "app_tool_schemas" => AppStrings.Pick("应用工具", "App tools"),
+        "deferred_tool_schemas" => AppStrings.Pick("按需工具", "Deferred tools"),
+        "reminders" => AppStrings.Pick("系统提醒", "Reminders"),
+        "compact_summary" => AppStrings.Pick("压缩摘要", "Compact summary"),
+        "messages" => AppStrings.Pick("对话历史", "Conversation"),
         _ => Id,
     };
 
-    public string ValueLabel => $"{ContextPanelViewModel.FormatTokens(Tokens)} · {ItemCount} 项";
+    public string ValueLabel => $"{TokensLabel} · {ItemCount} {AppStrings.Pick("项", "items")}";
+
+    public void RefreshLocalizedLabels()
+    {
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(ItemCountLabel));
+        OnPropertyChanged(nameof(ValueLabel));
+    }
 }

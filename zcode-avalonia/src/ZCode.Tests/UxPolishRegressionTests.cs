@@ -310,6 +310,66 @@ public sealed class UxPolishRegressionTests : IDisposable
     }
 
     [Fact]
+    public void ContextPanelViewModel_localizes_phase_and_categories_with_clean_shares()
+    {
+        var previousMode = ZCode.Domain.Localization.AppStrings.Mode;
+        try
+        {
+            ZCode.Domain.Localization.AppStrings.SetMode(ZCode.Domain.Localization.AppStrings.ZhCn);
+            using var panel = new ContextPanelViewModel(null, () => "s1");
+            panel.Apply(new SessionContextCompositionResult
+            {
+                SessionId = "s1",
+                Composition = new ContextCompositionDto
+                {
+                    SessionId = "s1",
+                    Phase = "draft-preview",
+                    EstimatedTokens = 48_900,
+                    FreeTokens = 951_100,
+                    Model = new ContextCompositionModelDto
+                    {
+                        ProviderId = "deepseek",
+                        ModelId = "v4.1",
+                        ContextWindow = 1_000_000,
+                    },
+                    Categories =
+                    [
+                        new ContextCompositionCategoryDto { Id = "system_tool_schemas", Tokens = 30_600 },
+                        new ContextCompositionCategoryDto { Id = "mcp_tool_schemas", Tokens = 11_800 },
+                        new ContextCompositionCategoryDto { Id = "skills", Tokens = 3_200 },
+                        new ContextCompositionCategoryDto { Id = "system_prompt", Tokens = 2_000 },
+                        new ContextCompositionCategoryDto { Id = "reminders", Tokens = 1_200 },
+                    ],
+                },
+            });
+
+            Assert.Equal("预估", panel.PhaseBadge);
+            Assert.Equal("48.9k / 1M", panel.UsedVsTotalLabel);
+            Assert.Equal("剩余 951.1k", panel.RemainingLabel);
+            Assert.Equal("5%", panel.UsagePercentLabel);
+            Assert.Equal(5, panel.Categories.Count);
+            Assert.Equal("内置工具", panel.Categories[0].Label);
+            Assert.DoesNotContain("schema", panel.Categories[0].Label, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("30.6k", panel.Categories[0].TokensLabel);
+            Assert.Equal("63%", panel.Categories[0].SharePercentLabel);
+            Assert.False(panel.IsPopoverOpen);
+            panel.TogglePopoverCommand.Execute(null);
+            Assert.True(panel.IsPopoverOpen);
+
+            ZCode.Domain.Localization.AppStrings.SetMode(ZCode.Domain.Localization.AppStrings.EnUs);
+            panel.RefreshLocalizedLabels();
+            Assert.Equal("Estimated", panel.PhaseBadge);
+            Assert.Equal("951.1k free", panel.RemainingLabel);
+            Assert.Equal("Built-in tools", panel.Categories[0].Label);
+            Assert.Contains("Click to inspect", panel.ContextTooltip);
+        }
+        finally
+        {
+            ZCode.Domain.Localization.AppStrings.SetMode(previousMode);
+        }
+    }
+
+    [Fact]
     public void ComposerViewModel_reasoning_popover_lists_options_and_selects_level()
     {
         var composer = new ComposerViewModel();

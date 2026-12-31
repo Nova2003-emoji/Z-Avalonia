@@ -830,6 +830,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         foreach (var tab in OpenRightDrawerTabs) tab.RefreshLocalizedTitle();
         Composer.RefreshLocalizedLabels();
+        Context.RefreshLocalizedLabels();
         Session.RefreshLocalizedLabels();
         Settings.RefreshLocalizedLabels();
         OnPropertyChanged(nameof(AccountDisplayName));

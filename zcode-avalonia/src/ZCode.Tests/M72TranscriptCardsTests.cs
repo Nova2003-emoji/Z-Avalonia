@@ -292,7 +292,9 @@ public sealed class M72TranscriptCardsTests
         Assert.Equal(level == "sky", context.IsRingSky);
         Assert.Equal(level == "warning", context.IsRingWarning);
         Assert.Equal(level == "danger", context.IsRingDanger);
-        Assert.Contains("点击 → 压缩上下文", context.ContextTooltip);
+        Assert.Contains("点击查看详情", context.ContextTooltip);
+        Assert.DoesNotContain("draft-preview", context.ContextTooltip);
+        Assert.Equal("实测", context.PhaseBadge);
     }
 
     [Fact]

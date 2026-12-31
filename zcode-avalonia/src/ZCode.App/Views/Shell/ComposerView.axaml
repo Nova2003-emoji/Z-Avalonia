@@ -555,28 +555,229 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Classes="ghost" Command="{Binding CompactContextCommand}" Padding="5,2"
-                  ToolTip.Tip="{Binding Context.ContextTooltip}" ToolTip.Placement="Top">
-            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Grid Width="16" Height="16" VerticalAlignment="Center">
-                <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
-                                      Stroke="{DynamicResource AccentPrimary}"
-                                      Track="{DynamicResource BorderSubtle}"
-                                      IsVisible="{Binding Context.IsRingSky}"/>
-                <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
-                                      Stroke="{DynamicResource StatusWarning}"
-                                      Track="{DynamicResource BorderSubtle}"
-                                      IsVisible="{Binding Context.IsRingWarning}"/>
-                <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
-                                      Stroke="{DynamicResource StatusDanger}"
-                                      Track="{DynamicResource BorderSubtle}"
-                                      IsVisible="{Binding Context.IsRingDanger}"/>
-              </Grid>
-              <TextBlock Text="{Binding Context.UsagePercentLabel}"
-                         FontSize="{DynamicResource FontSizeXs}" FontFamily="{DynamicResource MonoFontFamily}"
-                         Foreground="{DynamicResource TextMuted}"/>
-            </StackPanel>
-          </Button>
+          <Panel>
+            <Button x:Name="ContextRingButton" Classes="ghost"
+                    AutomationProperties.AutomationId="ContextRingButton"
+                    Command="{Binding Context.TogglePopoverCommand}"
+                    Padding="6,3" CornerRadius="8"
+                    ToolTip.Tip="{Binding Context.ContextTooltip}" ToolTip.Placement="Top">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <Grid Width="16" Height="16" VerticalAlignment="Center">
+                  <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
+                                        Stroke="{DynamicResource AccentPrimary}"
+                                        Track="{DynamicResource BorderSubtle}"
+                                        IsVisible="{Binding Context.IsRingSky}"/>
+                  <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
+                                        Stroke="{DynamicResource StatusWarning}"
+                                        Track="{DynamicResource BorderSubtle}"
+                                        IsVisible="{Binding Context.IsRingWarning}"/>
+                  <controls:ContextRing Ratio="{Binding Context.UsageRatio}"
+                                        Stroke="{DynamicResource StatusDanger}"
+                                        Track="{DynamicResource BorderSubtle}"
+                                        IsVisible="{Binding Context.IsRingDanger}"/>
+                </Grid>
+                <TextBlock Text="{Binding Context.UsagePercentLabel}"
+                           FontSize="{DynamicResource FontSizeXs}" FontFamily="{DynamicResource MonoFontFamily}"
+                           Foreground="{DynamicResource TextMuted}"/>
+              </StackPanel>
+            </Button>
+
+            <Popup x:Name="ContextInspectorPopup"
+                   PlacementTarget="{Binding #ContextRingButton}"
+                   Placement="TopEdgeAlignedRight"
+                   VerticalOffset="-8"
+                   IsLightDismissEnabled="True"
+                   IsOpen="{Binding Context.IsPopoverOpen, Mode=TwoWay}">
+              <Border Classes="popoverCard" Width="336" Padding="14,12" Margin="4,4,4,8"
+                      AutomationProperties.AutomationId="ContextInspectorCard">
+                <StackPanel Spacing="10">
+                  <!-- Header: Title + Phase Badge + Refresh -->
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="{DynamicResource Str_Context_Title}"
+                               FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <Border Grid.Column="1" Background="{DynamicResource BgHover}"
+                            CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Context.PhaseBadge}"
+                                 FontSize="{DynamicResource FontSizeXs}" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextSecondary}"/>
+                    </Border>
+                    <Button Grid.Column="3" Classes="ghost-icon" Width="24" Height="24"
+                            Command="{Binding Context.RefreshCommand}"
+                            ToolTip.Tip="{DynamicResource Str_Context_RefreshTip}">
+                      <controls:LucideIcon Data="{StaticResource IconRefreshCw}" Width="12" Height="12"
+                                           Foreground="{DynamicResource TextSecondary}"/>
+                    </Button>
+                  </Grid>
+
+                  <!-- Hero Usage + Progress Bar (when available) -->
+                  <StackPanel Spacing="6" IsVisible="{Binding Context.IsAvailable}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Grid.Column="0" Text="{Binding Context.UsedVsTotalLabel}"
+                                 FontSize="{DynamicResource FontSizeLg}" FontWeight="SemiBold"
+                                 FontFamily="{DynamicResource MonoFontFamily}"
+                                 Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                      <Panel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Context.UsagePercentLabel}"
+                                   FontSize="{DynamicResource FontSizeLg}" FontWeight="Bold"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   Foreground="{DynamicResource AccentPrimary}"
+                                   IsVisible="{Binding Context.IsRingSky}"/>
+                        <TextBlock Text="{Binding Context.UsagePercentLabel}"
+                                   FontSize="{DynamicResource FontSizeLg}" FontWeight="Bold"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   Foreground="{DynamicResource StatusWarning}"
+                                   IsVisible="{Binding Context.IsRingWarning}"/>
+                        <TextBlock Text="{Binding Context.UsagePercentLabel}"
+                                   FontSize="{DynamicResource FontSizeLg}" FontWeight="Bold"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   Foreground="{DynamicResource StatusDanger}"
+                                   IsVisible="{Binding Context.IsRingDanger}"/>
+                      </Panel>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Grid.Column="0" Text="{Binding Context.ModelLabel}"
+                                 IsVisible="{Binding Context.HasModelLabel}"
+                                 FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Context.RemainingLabel}"
+                                 IsVisible="{Binding Context.HasRemainingLabel}"
+                                 FontSize="{DynamicResource FontSizeXs}" FontFamily="{DynamicResource MonoFontFamily}"
+                                 Foreground="{DynamicResource TextMuted}"/>
+                    </Grid>
+
+                    <Panel Height="6">
+                      <ProgressBar Minimum="0" Maximum="100" Value="{Binding Context.UsagePercentValue}"
+                                   MinWidth="0" MinHeight="6" Height="6" CornerRadius="3"
+                                   Background="{DynamicResource BgHover}"
+                                   Foreground="{DynamicResource AccentPrimary}"
+                                   IsVisible="{Binding Context.IsRingSky}"/>
+                      <ProgressBar Minimum="0" Maximum="100" Value="{Binding Context.UsagePercentValue}"
+                                   MinWidth="0" MinHeight="6" Height="6" CornerRadius="3"
+                                   Background="{DynamicResource BgHover}"
+                                   Foreground="{DynamicResource StatusWarning}"
+                                   IsVisible="{Binding Context.IsRingWarning}"/>
+                      <ProgressBar Minimum="0" Maximum="100" Value="{Binding Context.UsagePercentValue}"
+                                   MinWidth="0" MinHeight="6" Height="6" CornerRadius="3"
+                                   Background="{DynamicResource BgHover}"
+                                   Foreground="{DynamicResource StatusDanger}"
+                                   IsVisible="{Binding Context.IsRingDanger}"/>
+                    </Panel>
+                  </StackPanel>
+
+                  <!-- Unavailable placeholder -->
+                  <Border IsVisible="{Binding !Context.IsAvailable}"
+                          Background="{DynamicResource BgHover}" CornerRadius="8" Padding="12,14">
+                    <TextBlock Text="{DynamicResource Str_Context_EmptyHint}"
+                               FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"
+                               HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                  </Border>
+
+                  <!-- Category Breakdown -->
+                  <StackPanel Spacing="6" IsVisible="{Binding Context.HasCategories}">
+                    <Border Height="1" Background="{DynamicResource BorderSubtle}"/>
+                    <TextBlock Text="{DynamicResource Str_Context_BreakdownHeader}"
+                               FontSize="{DynamicResource FontSizeXs}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextMuted}"/>
+                    <ScrollViewer MaxHeight="208" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                      <ItemsControl ItemsSource="{Binding Context.Categories}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="session:ContextCategoryViewModel">
+                            <StackPanel Spacing="3" Margin="0,0,0,7">
+                              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                                <Panel Grid.Column="0" Width="6" Height="6" VerticalAlignment="Center">
+                                  <Border Width="6" Height="6" CornerRadius="3"
+                                          Background="{DynamicResource AccentPrimary}"
+                                          IsVisible="{Binding IsToneAccent}"/>
+                                  <Border Width="6" Height="6" CornerRadius="3"
+                                          Background="{DynamicResource StatusWarning}"
+                                          IsVisible="{Binding IsToneWarning}"/>
+                                  <Border Width="6" Height="6" CornerRadius="3"
+                                          Background="{DynamicResource StatusSuccess}"
+                                          IsVisible="{Binding IsToneSuccess}"/>
+                                  <Border Width="6" Height="6" CornerRadius="3"
+                                          Background="{DynamicResource TextMuted}"
+                                          IsVisible="{Binding IsToneMuted}"/>
+                                </Panel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding Label}"
+                                             FontSize="{DynamicResource FontSizeSm}"
+                                             Foreground="{DynamicResource TextPrimary}"
+                                             TextTrimming="CharacterEllipsis"/>
+                                  <TextBlock Text="{Binding ItemCountLabel}"
+                                             IsVisible="{Binding HasItemCount}"
+                                             FontSize="{DynamicResource FontSizeXs}"
+                                             Foreground="{DynamicResource TextMuted}"
+                                             VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding TokensLabel}"
+                                           FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
+                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="{Binding SharePercentLabel}"
+                                           Width="34" TextAlignment="Right"
+                                           FontSize="{DynamicResource FontSizeXs}"
+                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                           Foreground="{DynamicResource TextMuted}"
+                                           VerticalAlignment="Center"/>
+                              </Grid>
+                              <Panel Height="3" Margin="13,0,0,0">
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercentValue}"
+                                             MinWidth="0" MinHeight="3" Height="3" CornerRadius="1.5"
+                                             Background="{DynamicResource BgHover}"
+                                             Foreground="{DynamicResource AccentPrimary}"
+                                             IsVisible="{Binding IsToneAccent}"/>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercentValue}"
+                                             MinWidth="0" MinHeight="3" Height="3" CornerRadius="1.5"
+                                             Background="{DynamicResource BgHover}"
+                                             Foreground="{DynamicResource StatusWarning}"
+                                             IsVisible="{Binding IsToneWarning}"/>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercentValue}"
+                                             MinWidth="0" MinHeight="3" Height="3" CornerRadius="1.5"
+                                             Background="{DynamicResource BgHover}"
+                                             Foreground="{DynamicResource StatusSuccess}"
+                                             IsVisible="{Binding IsToneSuccess}"/>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercentValue}"
+                                             MinWidth="0" MinHeight="3" Height="3" CornerRadius="1.5"
+                                             Background="{DynamicResource BgHover}"
+                                             Foreground="{DynamicResource TextMuted}"
+                                             IsVisible="{Binding IsToneMuted}"/>
+                              </Panel>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </StackPanel>
+
+                  <!-- Footer: Optional Feedback + Explicit Compact Action -->
+                  <Border Height="1" Background="{DynamicResource BorderSubtle}"/>
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding Context.ActionFeedback}"
+                               IsVisible="{Binding Context.HasActionFeedback}"
+                               FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                               TextWrapping="Wrap"/>
+                    <Button Classes="secondary" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" Padding="10,7" CornerRadius="8"
+                            AutomationProperties.AutomationId="CompactContextPopoverButton"
+                            Command="{Binding CompactContextCommand}"
+                            IsEnabled="{Binding Context.CanCompact}">
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="13" Height="13"
+                                             Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Context.CompactButtonText}"
+                                   FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Panel>
 
           <Button Width="28" Height="28" Padding="0" CornerRadius="14"
                   Background="{DynamicResource AccentPrimary}"
