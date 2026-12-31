@@ -109,40 +109,41 @@ dotnet run --project src/ZCode.App -c Release
 | 任务 | 操作 |
 | --- | --- |
 | 管理会话 | 按项目浏览嵌套会话，切换置顶、时间线和未读视图。用 **Ctrl + N** 新建会话，**Ctrl + F** 搜索会话内容，支持一键导出 Markdown |
-| 阅读与编辑 | 分开查看思考内容、正文与工具调用，向上加载历史消息，支持单条回复回退/分叉与流中断恢复提示；支持拖拽文件或图片到窗口直接附加 |
-| 外观与代码 | 在「设置 → 外观与工作台」调节界面字号、代码字号、10 套浅/深色代码高亮主题、显示行号与长行自动换行，带浅/深色双卡片实时预览 |
-| 模型与预设 | 内置 14 个主流供应商一键预设、`models.dev` + `zcode-builtin.json` 智能模型匹配、完整模型能力编辑、输入框推理强度切换与官方 Coding Plan 额度展示 |
-| 审阅改动 | 在 Git 面板查看差异、暂存或提交文件，使用 Worktree 隔离并行任务 |
+| 阅读与审批 | 连续思考过程与工具调用自动聚合为折叠卡片，自动提炼可读工具摘要；发送消息即时反馈并附带实时活动状态条，支持单条回复回退/分叉、流中断恢复、拖拽文件/图片附加，以及带完整命令预览的本地化单卡权限审批 |
+| 外观与多语言 | 在「设置 → 外观与工作台」支持 **简体中文 / English / 跟随系统** 实时热切换（无需重启），并可调节界面字号、代码字号、10 套浅/深色代码高亮主题、显示行号与长行自动换行（带浅/深色双卡片实时预览） |
+| 模型与预设 | 内置 14 个主流供应商一键预设、`models.dev` + `zcode-builtin.json` 智能模型匹配、完整模型能力编辑、输入框自主模式与推理深度弹出选项卡，以及官方 OAuth 账号与 Coding Plan 实时额度展示 |
+| 文件与审阅 | 右侧抽屉提供 Antigravity 风格工作区文件树（原位展开目录、文件类型语义图标、实时筛选/全文搜索与全高文件查看/编辑）、无抖动平滑面板分隔栏，以及 Git 差异、暂存、提交与 Worktree 并行隔离 |
 | 验证结果 | 用 **Ctrl + J** 打开内置终端，在当前项目中运行构建和测试命令 |
-| 管理扩展 | 在扩展中心管理插件、MCP 服务器（结构化表单 / Raw JSON 双模式）和技能，在自动化页面配置定时任务 |
+| 扩展与远程 | 在扩展中心管理插件（预置官方插件市场源，支持系统资源监控、上下文洞察与自主模式决策路由器等插件一键安装）、MCP 服务器（结构化表单 / Raw JSON 双模式）和技能；在自动化页面配置定时任务；支持本机/局域网 Web 远程控制与审批 |
 | 观察用量 | 查看首字延迟、生成速度和上下文占用，按模型或项目分析用量，导出 CSV 或 JSON。费用为估算值 |
 
 按 **Ctrl + K** 打开命令面板，**Ctrl + B** 切换侧栏，**Ctrl + Alt + B** 切换右抽屉，**Ctrl + Shift + L** 切换明暗主题；所有全局快捷键均可在「设置 → 快捷键」自定义。可在「设置 → 诊断与日志」手动检查 GitHub Releases 更新。
 
 ## 性能基线
 
-以下数据由仓库内置的可复现基线脚本 [perf-baseline.mjs](zcode-avalonia/tools/e2e/perf-baseline.mjs) 对同提交（`15a73f0`）的 **NativeAOT** 产物重复采样测得，进程树采样从 `ZCode.App` PID 遍历全部后代进程。
+以下数据由仓库内置的可复现基线脚本 [perf-baseline.mjs](zcode-avalonia/tools/e2e/perf-baseline.mjs) 对同提交（`cc2a21b`）的 **NativeAOT** 产物重复采样测得，进程树采样从 `ZCode.App` PID 遍历全部后代进程。
 
 - **Linux x64**：20 核 CPU / 15.3 GB RAM，内存口径为 `/proc/<pid>/smaps_rollup` 的 **PSS**（无则回退 `VmRSS`），`N = 5`（多工作区 `N = 3`）。
 - **Windows 11 x64**：20 核 CPU / 31.8 GB RAM，内存口径为 `Win32_Process.PrivatePageCount`（私有提交/私有工作集），`N = 3`（多工作区 `N = 2`，含随包 `zcode-agent.exe`）。
 
 | 场景与指标 | Linux NativeAOT (p50 / p95) | Windows NativeAOT (p50 / p95) |
 | --- | ---: | ---: |
-| **冷启动首帧** (`first-frame`) | 200 ms / 200 ms | 374 ms / 391 ms |
-| **空闲 UI 内存**（客户端 + 进程内宿主） | 194.8 MB / 195.1 MB | 211.5 MB / 212.3 MB |
-| **1,000 行历史 + 流式每批更新处理耗时**（模拟数据） | 0.22 ms / 0.23 ms | 0.19 ms / 0.22 ms |
-| **流式后常驻行数**（滑动窗口上限 300） | 300 / 300 | 300 / 300 |
-| **连续切换 50 次，单次耗时**（模拟数据） | 20.6 ms / 39.3 ms | 11.2 ms / 22.8 ms |
+| **冷启动首帧** (`first-frame`) | 286 ms / 383 ms | 418 ms / 694 ms |
+| **空闲 UI 内存**（客户端 + 进程内宿主） | 226.4 MB / 228.0 MB | 214.9 MB / 217.1 MB |
+| **1,000 行历史 + 流式每批更新处理耗时**（模拟数据） | 0.10 ms / 0.18 ms | 0.08 ms / 0.09 ms |
+| **流式后常驻行数**（滑动窗口上限 300） | 206 / 206 | 206 / 206 |
+| **连续切换 50 次，单次耗时**（模拟数据） | 19.0 ms / 39.7 ms | 13.2 ms / 24.4 ms |
 | **50 次切换后活跃订阅 / 行映射缓存** | 1 → 1 / 200 → 200 | 1 → 1 / 200 → 200 |
-| **多工作区空闲回收** (`idleTtl = 3s`) | 2.27 s / 2.27 s | 2.84 s / 3.16 s |
+| **多工作区空闲回收** (`idleTtl = 3s`) | 2.18 s / 2.18 s | 2.37 s / 2.80 s |
 | **退出后残留子进程**（含 Agent 整树） | 0 / 0 | 0 / 0 |
 
-> 注：在 Windows 实机加载随包 `zcode-agent.exe` 时，外部 Agent 自身会按需拉起其内置插件/MCP 子进程（整树内存约 1.4–2.5 GB），在空闲回收或退出客户端后由 Windows Job Object 完整回收，退出残留始终为 `0`。
+> 注：在 Windows 实机加载随包 `zcode-agent.exe` 时，外部 Agent 自身会按需拉起其内置插件/MCP 子进程（整树内存约 2.4–2.6 GB），在空闲回收或退出客户端后由 Windows Job Object 完整回收，退出残留始终为 `0`。首轮冷启动的 p95 包含系统首次冷缓存/杀毒扫描开销，后续热缓存启动稳定在约 284 ms（Linux）/ 410 ms（Windows）。
 
-可在发布 NativeAOT 二进制后自行复测：
+可在发布带压测 Harness 的 NativeAOT 二进制（`-p:ZCodeIncludeDevHarnesses=true`，正式发布包默认裁剪）后自行复测：
 
 ```sh
 cd zcode-avalonia
+dotnet publish src/ZCode.App/ZCode.App.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true -p:ZCodeIncludeDevHarnesses=true -o artifacts/linux-aot
 node tools/e2e/perf-baseline.mjs --app artifacts/linux-aot/ZCode.App --runs 5 --build-mode nativeaot
 ```
 
