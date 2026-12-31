@@ -218,8 +218,27 @@ public sealed partial class MockHostTransport : IHostTransport
                 ? """
                   # ZCode Avalonia
 
-                  M7.0 UI scaffolding: Neutral + Sky themes, persisted workbench layout and the
-                  seven-region shell split.
+                  原生跨平台桌面客户端（**.NET 10 NativeAOT + Avalonia 11**），提供低延迟流式会话与独立多标签文件工作台。
+
+                  ## 核心特性
+
+                  - **Quiet Precision 设计系统**：浅色 / 深色双主题统一表面层级与无跳动交互
+                  - **独立文件标签页**：点击目录树中的任意文件直接打开独立标签，保留目录树上下文
+                  - **原生 Markdown 渲染**：支持标题、列表、表格、引用与语法高亮代码块，可一键切换 `预览 / 源码`
+
+                  > [!TIP]
+                  > 在源码模式下按 `Ctrl+S` 即可直接保存修改回工作区。
+
+                  | 指标 | Linux x64 | Windows 11 x64 |
+                  | :--- | ---: | ---: |
+                  | 冷启动首帧 | 286 ms | 418 ms |
+                  | 空闲内存 | 226.4 MB | 214.9 MB |
+                  | 1k 历史流式刷新 | 0.10 ms | 0.08 ms |
+
+                  ```csharp
+                  // 点击文件即可打开独立标签页，Markdown 默认进入渲染预览
+                  await viewModel.Files.OpenFileAsync("README.md");
+                  ```
                   """
                 : """
                   namespace ZCode.App.Views.Shell;

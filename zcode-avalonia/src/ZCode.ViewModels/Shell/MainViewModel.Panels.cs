@@ -565,9 +565,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Point every right-column panel at one persisted drawer tab.</summary>
+    /// <summary>Point every right-column panel at one persisted drawer tab or an open file tab.</summary>
     private void ApplyRightDrawerTab(string tab)
     {
+        if (RightDrawerTabItem.ExtractFilePath(tab) is { Length: > 0 } filePath)
+        {
+            var openTab = Files.SelectFileTab(filePath);
+            if (openTab is null)
+            {
+                tab = "files";
+            }
+            else
+            {
+                IsHomePanelVisible = false;
+                IsGitPanelVisible = false;
+                IsFilesPanelVisible = false;
+                IsPlansPanelVisible = false;
+                IsBackgroundPanelVisible = false;
+                IsWorkflowsPanelVisible = false;
+                IsToolPanelVisible = false;
+                ActiveFileTab = openTab;
+                IsFileViewerPanelVisible = true;
+                EnsureRightDrawerTabOpen(openTab.TabKey);
+                OnFileTabDirtyChanged(openTab);
+                return;
+            }
+        }
+
+        IsFileViewerPanelVisible = false;
         IsHomePanelVisible = tab == "home";
         IsGitPanelVisible = tab == "git";
         IsFilesPanelVisible = tab == "files";
@@ -576,6 +601,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsWorkflowsPanelVisible = tab == "workflows";
         IsToolPanelVisible = tab == "tool";
         EnsureRightDrawerTabOpen(tab);
+    }
+
+    private void OnFileTabOpened(OpenFileTabViewModel tab)
+    {
+        ActiveFileTab = tab;
+        Layout.RightDrawerOpen = true;
+        ApplyRightDrawerTab(tab.TabKey);
+    }
+
+    private void OnFileTabDirtyChanged(OpenFileTabViewModel tab)
+    {
+        foreach (var item in OpenRightDrawerTabs)
+        {
+            if (string.Equals(item.Key, tab.TabKey, StringComparison.Ordinal))
+            {
+                item.IsDirty = tab.IsDirty;
+                break;
+            }
+        }
+    }
+
+    private void OnWorkspaceFileTabsCleared()
+    {
+        for (var i = OpenRightDrawerTabs.Count - 1; i >= 0; i--)
+        {
+            if (OpenRightDrawerTabs[i].IsFileTab)
+            {
+                OpenRightDrawerTabs.RemoveAt(i);
+            }
+        }
+
+        ActiveFileTab = null;
+        if (IsFileViewerPanelVisible)
+        {
+            ApplyRightDrawerTab("files");
+        }
     }
 
     private void EnsureRightDrawerTabOpen(string tab)
@@ -616,7 +677,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var target = string.IsNullOrWhiteSpace(key) ? "home" : key;
         Layout.RightDrawerOpen = true;
-        Layout.RightDrawerTab = target;
+        if (!RightDrawerTabItem.IsFileTabKey(target))
+        {
+            Layout.RightDrawerTab = target;
+        }
         ApplyRightDrawerTab(target);
     }
 
@@ -638,6 +702,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var wasActive = OpenRightDrawerTabs[index].IsActive;
         OpenRightDrawerTabs.RemoveAt(index);
 
+        if (RightDrawerTabItem.ExtractFilePath(key) is { Length: > 0 } rel)
+        {
+            Files.CloseFileTab(rel);
+            if (ReferenceEquals(ActiveFileTab?.RelativePath, rel) ||
+                string.Equals(ActiveFileTab?.RelativePath, rel, StringComparison.Ordinal))
+            {
+                ActiveFileTab = Files.ActiveFileTab;
+            }
+        }
+
         if (OpenRightDrawerTabs.Count == 0)
         {
             if (string.Equals(key, "home", StringComparison.Ordinal))
@@ -657,7 +731,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (wasActive)
         {
             var next = OpenRightDrawerTabs[Math.Clamp(index - 1, 0, OpenRightDrawerTabs.Count - 1)];
-            Layout.RightDrawerTab = next.Key;
+            if (!next.IsFileTab)
+            {
+                Layout.RightDrawerTab = next.Key;
+            }
             ApplyRightDrawerTab(next.Key);
         }
     }
@@ -689,8 +766,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (item is null) return;
         Layout.RightDrawerOpen = true;
-        Layout.RightDrawerTab = "files";
-        ApplyRightDrawerTab("files");
         if (HasFiles)
         {
             if (Files.Entries.Count == 0)

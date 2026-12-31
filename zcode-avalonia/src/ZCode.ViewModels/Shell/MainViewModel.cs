@@ -297,6 +297,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial bool IsFilesPanelVisible { get; set; }
 
     [ObservableProperty]
+    public partial bool IsFileViewerPanelVisible { get; set; }
+
+    [ObservableProperty]
+    public partial OpenFileTabViewModel? ActiveFileTab { get; set; }
+
+    [ObservableProperty]
     public partial bool IsPlansPanelVisible { get; set; }
 
     [ObservableProperty]
@@ -394,6 +400,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SystemMonitor = new SystemMonitorViewModel(() => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Terminal = new TerminalViewModel(workspace.Pty, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
         Files = new FileTreeViewModel(workspace.Fs, () => Projects.SelectedProject?.PrimaryRoot, _dispatcher);
+        Files.FileTabOpened += OnFileTabOpened;
+        Files.FileTabDirtyChanged += OnFileTabDirtyChanged;
+        Files.WorkspaceFileTabsCleared += OnWorkspaceFileTabsCleared;
         ProjectData = new ProjectDataViewModel(_projects, workspace.ProjectData);
         Automation = new AutomationOffPeakViewModel(workspace.AutomationOffPeak);
         Context = new ContextPanelViewModel(workspace.SessionContext, () => Session.SessionId, _dispatcher,
@@ -829,6 +838,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OnUiLanguageChanged(string _)
     {
         foreach (var tab in OpenRightDrawerTabs) tab.RefreshLocalizedTitle();
+        Files.RefreshLocalizedLabels();
         Composer.RefreshLocalizedLabels();
         Context.RefreshLocalizedLabels();
         StatusBar.RefreshLocalizedLabels();
@@ -915,7 +925,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             if (HasGit)
             {
-                if (!IsHomePanelVisible && !IsFilesPanelVisible && !IsPlansPanelVisible &&
+                if (!IsHomePanelVisible && !IsFilesPanelVisible && !IsFileViewerPanelVisible && !IsPlansPanelVisible &&
                     !IsBackgroundPanelVisible && !IsWorkflowsPanelVisible && !IsToolPanelVisible)
                 {
                     IsGitPanelVisible = true;
@@ -1016,6 +1026,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SystemMonitor.Dispose();
         StatusBar.Dispose();
         Terminal.Dispose();
+        Files.FileTabOpened -= OnFileTabOpened;
+        Files.FileTabDirtyChanged -= OnFileTabDirtyChanged;
+        Files.WorkspaceFileTabsCleared -= OnWorkspaceFileTabsCleared;
         Files.Dispose();
         Context.Dispose();
         Session.Dispose();

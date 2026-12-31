@@ -120,6 +120,30 @@ public sealed class ComposerDrawerAndTerminalGuiTests
         GuiTestHarness.PumpUi();
         Assert.DoesNotContain(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "git");
         Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.IsActive);
+
+        // Opening a Markdown file creates its own dedicated tab with rendered Markdown preview,
+        // while keeping the Files explorer tab open for one-click return.
+        await h.ViewModel.OpenFilesCommand.ExecuteAsync(null);
+        await h.ViewModel.Files.OpenFileAsync("README.md");
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsFileViewerPanelVisible);
+        Assert.False(h.ViewModel.IsFilesPanelVisible);
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "files" && !t.IsActive);
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "file:README.md" && t.IsActive && t.Title == "README.md");
+        Assert.NotNull(h.ViewModel.ActiveFileTab);
+        Assert.True(h.ViewModel.ActiveFileTab!.ShowMarkdownPreview);
+
+        // Closing the file tab removes it cleanly and falls back to an active drawer tab,
+        // and selecting the Files tab returns immediately to the directory explorer.
+        h.ViewModel.CloseRightDrawerTabCommand.Execute("file:README.md");
+        GuiTestHarness.PumpUi();
+        Assert.False(h.ViewModel.IsFileViewerPanelVisible);
+        Assert.DoesNotContain(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "file:README.md");
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.IsActive);
+
+        h.ViewModel.SelectRightDrawerTabCommand.Execute("files");
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsFilesPanelVisible);
     }
 
     [AvaloniaFact]

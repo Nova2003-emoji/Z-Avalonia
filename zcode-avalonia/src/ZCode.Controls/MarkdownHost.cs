@@ -21,6 +21,7 @@ public sealed class MarkdownHost : ContentControl
     private readonly MarkdownView _view;
     private bool _initialized;
     private bool _appearanceHooked;
+    private string _lastAppliedText = string.Empty;
     private CodeAppearanceSettings _appliedAppearance = ArcSyntaxHighlighting.CurrentAppearance;
 
     public MarkdownHost()
@@ -107,11 +108,13 @@ public sealed class MarkdownHost : ContentControl
         if (!_initialized)
         {
             _initialized = true;
+            _lastAppliedText = text;
             _view.Markdown = text;
             _view.ApplyLatest();
         }
-        else
+        else if (_lastAppliedText.Length > 0 && text.StartsWith(_lastAppliedText, StringComparison.Ordinal))
         {
+            _lastAppliedText = text;
             try
             {
                 _view.RefreshMarkdown(text);
@@ -123,6 +126,14 @@ public sealed class MarkdownHost : ContentControl
                 _view.Markdown = text;
                 _view.ApplyLatest();
             }
+        }
+        else
+        {
+            // Non-append replacement (e.g. switching files or editing source in the middle):
+            // reset the document cleanly so no stale blocks from the previous document remain.
+            _lastAppliedText = text;
+            _view.Markdown = text;
+            _view.ApplyLatest();
         }
 
         Dispatcher.UIThread.Post(ApplyCodeWrap, DispatcherPriority.Loaded);

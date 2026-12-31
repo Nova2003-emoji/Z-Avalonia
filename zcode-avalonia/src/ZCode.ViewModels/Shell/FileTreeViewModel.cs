@@ -23,8 +23,18 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, List<FsEntryDto>> _childrenByDir = new(StringComparer.Ordinal);
     private readonly HashSet<string> _expandedDirs = new(StringComparer.Ordinal);
     private string? _watchId;
+    private string? _loadedRoot;
     private bool _loadingPreview;
     private int _disposed;
+
+    [ObservableProperty]
+    public partial OpenFileTabViewModel? ActiveFileTab { get; set; }
+
+    public event Action<OpenFileTabViewModel>? FileTabOpened;
+
+    public event Action<OpenFileTabViewModel>? FileTabDirtyChanged;
+
+    public event Action? WorkspaceFileTabsCleared;
 
     [ObservableProperty]
     public partial string CurrentPath { get; set; } = string.Empty;
@@ -87,6 +97,8 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     public ObservableCollection<FileSearchResultViewModel> SearchResults { get; } = [];
 
     public ObservableCollection<RecentFileItem> RecentFiles { get; } = [];
+
+    public ObservableCollection<OpenFileTabViewModel> OpenFileTabs { get; } = [];
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
 
@@ -247,10 +259,30 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
                 Error = ex.Message;
             }
         }
-        CurrentPath = string.Empty;
-        _childrenByDir.Clear();
-        _expandedDirs.Clear();
-        IsViewingFile = false;
+        var rootChanged = !string.Equals(_loadedRoot, root, StringComparison.OrdinalIgnoreCase);
+        _loadedRoot = root;
+        if (rootChanged)
+        {
+            CurrentPath = string.Empty;
+            _childrenByDir.Clear();
+            _expandedDirs.Clear();
+            if (OpenFileTabs.Count > 0)
+            {
+                OpenFileTabs.Clear();
+                ActiveFileTab = null;
+                SelectedEntry = null;
+                SelectedFilePath = null;
+                SelectedFileBytes = 0;
+                _loadingPreview = true;
+                PreviewText = string.Empty;
+                _loadingPreview = false;
+                IsBinary = false;
+                IsTruncated = false;
+                IsDirty = false;
+                IsViewingFile = false;
+                WorkspaceFileTabsCleared?.Invoke();
+            }
+        }
         OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(WorkspaceName));
         OnPropertyChanged(nameof(HasExpandedDirectories));
@@ -422,39 +454,220 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var openTab = FindOpenFileTab(relative);
+        if (openTab is { IsDirty: true })
+        {
+            ActivateFileTab(openTab);
+            RecordRecentFile(openTab.RelativePath);
+            StatusText = $"{openTab.RelativePath} · 已修改（未保存）";
+            FileTabOpened?.Invoke(openTab);
+            return;
+        }
+
         IsBusy = true;
+        if (openTab is not null) openTab.IsBusy = true;
         Error = null;
         try
         {
             var read = await _fs.ReadAsync(relative, workspacePath: _root(), ct: ct);
-            SelectedEntry = Entries.FirstOrDefault(entry =>
-                string.Equals(NormalizeRelative(entry.RelativePath),
-                    NormalizeRelative(read.RelativePath), StringComparison.Ordinal));
-            SelectedFileBytes = read.TotalBytes;
-            _loadingPreview = true;
-            PreviewText = read.Content;
-            _loadingPreview = false;
-            IsBinary = read.IsBinary;
-            IsTruncated = read.Truncated;
-            IsDirty = false;
-            SelectedFilePath = NormalizeRelative(read.RelativePath);
-            IsViewingFile = true;
+            var normalized = NormalizeRelative(read.RelativePath);
+            openTab ??= FindOpenFileTab(normalized);
+            if (openTab is null)
+            {
+                openTab = new OpenFileTabViewModel(this, normalized);
+                OpenFileTabs.Add(openTab);
+            }
+
+            openTab.ApplyRead(read);
+            ActivateFileTab(openTab);
             StatusText = read.IsBinary
                 ? $"{SelectedFilePath} · 二进制文件（{read.TotalBytes} 字节）"
                 : $"{SelectedFilePath} · {read.TotalBytes} 字节"
                   + (read.Truncated ? "（预览已截断）" : string.Empty);
-            OnPropertyChanged(nameof(HasSelection));
-            OnPropertyChanged(nameof(PreviewLabel));
-            OnPropertyChanged(nameof(SelectedFileMetaLabel));
             RecordRecentFile(SelectedFilePath);
+            FileTabOpened?.Invoke(openTab);
         }
         catch (Exception ex)
         {
             Error = ex.Message;
+            if (openTab is not null) openTab.Error = ex.Message;
             StatusText = "读取文件失败：" + ex.Message;
         }
         finally
         {
+            if (openTab is not null) openTab.IsBusy = false;
+            IsBusy = false;
+        }
+    }
+
+    public OpenFileTabViewModel? FindOpenFileTab(string? relativePath)
+    {
+        var normalized = NormalizeRelative(relativePath);
+        if (normalized.Length == 0) return null;
+        foreach (var tab in OpenFileTabs)
+        {
+            if (string.Equals(tab.RelativePath, normalized, StringComparison.Ordinal))
+            {
+                return tab;
+            }
+        }
+        return null;
+    }
+
+    public OpenFileTabViewModel? SelectFileTab(string? relativePath)
+    {
+        var tab = FindOpenFileTab(relativePath);
+        if (tab is null) return null;
+        ActivateFileTab(tab);
+        return tab;
+    }
+
+    public void CloseFileTab(string? relativePath)
+    {
+        var tab = FindOpenFileTab(relativePath);
+        if (tab is null) return;
+        OpenFileTabs.Remove(tab);
+        if (ReferenceEquals(ActiveFileTab, tab))
+        {
+            if (OpenFileTabs.Count > 0)
+            {
+                ActivateFileTab(OpenFileTabs[^1]);
+            }
+            else
+            {
+                ActiveFileTab = null;
+                SelectedEntry = null;
+                SelectedFilePath = null;
+                SelectedFileBytes = 0;
+                _loadingPreview = true;
+                PreviewText = string.Empty;
+                _loadingPreview = false;
+                IsBinary = false;
+                IsTruncated = false;
+                IsDirty = false;
+                IsViewingFile = false;
+                OnPropertyChanged(nameof(HasSelection));
+                OnPropertyChanged(nameof(PreviewLabel));
+            }
+        }
+    }
+
+    public void RefreshLocalizedLabels()
+    {
+        foreach (var tab in OpenFileTabs)
+        {
+            tab.RefreshLocalizedLabels();
+        }
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
+    }
+
+    private void ActivateFileTab(OpenFileTabViewModel tab)
+    {
+        ActiveFileTab = tab;
+        SelectedEntry = Entries.FirstOrDefault(entry =>
+            string.Equals(NormalizeRelative(entry.RelativePath), tab.RelativePath, StringComparison.Ordinal));
+        SelectedFileBytes = tab.TotalBytes;
+        _loadingPreview = true;
+        PreviewText = tab.Content;
+        _loadingPreview = false;
+        IsBinary = tab.IsBinary;
+        IsTruncated = tab.IsTruncated;
+        IsDirty = tab.IsDirty;
+        SelectedFilePath = tab.RelativePath;
+        IsViewingFile = true;
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(PreviewLabel));
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
+    }
+
+    internal void OnTabContentEdited(OpenFileTabViewModel tab, string text)
+    {
+        if (!ReferenceEquals(ActiveFileTab, tab)) return;
+        _loadingPreview = true;
+        PreviewText = text;
+        _loadingPreview = false;
+        IsDirty = true;
+        OnPropertyChanged(nameof(PreviewLabel));
+        OnPropertyChanged(nameof(SelectedFileMetaLabel));
+    }
+
+    internal void NotifyFileTabDirtyChanged(OpenFileTabViewModel tab) => FileTabDirtyChanged?.Invoke(tab);
+
+    public async Task ReloadFileTabAsync(OpenFileTabViewModel tab, CancellationToken ct = default)
+    {
+        if (_fs is null || tab is null) return;
+        IsBusy = true;
+        tab.IsBusy = true;
+        Error = null;
+        try
+        {
+            var read = await _fs.ReadAsync(tab.RelativePath, workspacePath: _root(), ct: ct);
+            tab.ApplyRead(read);
+            if (ReferenceEquals(ActiveFileTab, tab))
+            {
+                ActivateFileTab(tab);
+            }
+            StatusText = $"已重新加载 {tab.RelativePath} · {read.TotalBytes} 字节";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            tab.Error = ex.Message;
+            StatusText = "读取文件失败：" + ex.Message;
+        }
+        finally
+        {
+            tab.IsBusy = false;
+            IsBusy = false;
+        }
+    }
+
+    public async Task SaveFileTabAsync(OpenFileTabViewModel tab, CancellationToken ct = default)
+    {
+        if (_fs is null || tab is null) return;
+
+        // Never let a lossy preview overwrite the real file on disk.
+        if (tab.IsBinary)
+        {
+            StatusText = "二进制文件不支持直接文本保存";
+            return;
+        }
+
+        if (tab.IsTruncated)
+        {
+            StatusText = "文件超过 256 KB 仅加载了前部预览，为防截断丢失已禁止直接保存";
+            return;
+        }
+
+        IsBusy = true;
+        tab.IsBusy = true;
+        Error = null;
+        try
+        {
+            var written = await _fs.WriteAsync(tab.RelativePath, tab.Content, _root(), ct);
+            tab.MarkSaved(written.BytesWritten);
+            if (ReferenceEquals(ActiveFileTab, tab))
+            {
+                SelectedFileBytes = written.BytesWritten;
+                IsDirty = false;
+                OnPropertyChanged(nameof(PreviewLabel));
+                OnPropertyChanged(nameof(SelectedFileMetaLabel));
+            }
+            await RefreshAsync(ct);
+            if (Error is null)
+            {
+                StatusText = $"已保存 {written.RelativePath} · {written.BytesWritten} 字节";
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            tab.Error = ex.Message;
+            StatusText = "保存失败：" + ex.Message;
+        }
+        finally
+        {
+            tab.IsBusy = false;
             IsBusy = false;
         }
     }
@@ -511,6 +724,17 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task SaveAsync(CancellationToken ct = default)
     {
+        if (ActiveFileTab is { } active &&
+            string.Equals(active.RelativePath, NormalizeRelative(SelectedFilePath), StringComparison.Ordinal))
+        {
+            if (!string.Equals(active.Content, PreviewText, StringComparison.Ordinal))
+            {
+                active.SetContentFromOwner(PreviewText, markDirty: false);
+            }
+            await SaveFileTabAsync(active, ct);
+            return;
+        }
+
         if (_fs is null || SelectedFilePath is not { Length: > 0 } path) return;
 
         // Never let a lossy preview overwrite the real file on disk.
@@ -613,6 +837,10 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
     {
         if (_loadingPreview) return;
         IsDirty = true;
+        if (ActiveFileTab is { } active && !string.Equals(active.Content, value, StringComparison.Ordinal))
+        {
+            active.SetContentFromOwner(value, markDirty: true);
+        }
         OnPropertyChanged(nameof(PreviewLabel));
         OnPropertyChanged(nameof(SelectedFileMetaLabel));
     }
@@ -700,7 +928,7 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
         return list;
     }
 
-    private static int CountLines(string text)
+    internal static int CountLines(string text)
     {
         if (string.IsNullOrEmpty(text)) return 0;
         var count = 1;

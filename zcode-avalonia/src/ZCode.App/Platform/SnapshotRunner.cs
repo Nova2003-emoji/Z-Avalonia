@@ -86,11 +86,31 @@ public static class SnapshotRunner
             await SettleAsync(900);
             Save(mainWindow, Path.Combine(directory, "main-dark-drawer-1600x960.png"));
 
-            // 3b) drawer-home-light-1600x960.png (wide 2-column New Tab launcher with recent file)
+            // 3b) file-tab-markdown-light/dark + source mode previews (dedicated file tabs + rendered Markdown)
+            await SetWindowSizeAsync(mainWindow, 1280, 800);
+            layout.ThemeMode = "light";
+            layout.RightDrawerWidth = 480;
+            layout.StatusBarStyle = "default";
+            await viewModel.Files.OpenFileAsync("src/ZCode.App/Views/Shell/TitleBarView.axaml.cs");
             await viewModel.Files.OpenFileAsync("README.md");
+            await SettleAsync(800);
+            Save(mainWindow, Path.Combine(directory, "file-tab-markdown-light-1280x800.png"));
+
+            layout.ThemeMode = "dark";
+            await SettleAsync(700);
+            Save(mainWindow, Path.Combine(directory, "file-tab-markdown-dark-1280x800.png"));
+
+            layout.ThemeMode = "light";
+            viewModel.ActiveFileTab?.SwitchToSourceCommand.Execute(null);
+            await SettleAsync(500);
+            Save(mainWindow, Path.Combine(directory, "file-tab-source-light-1280x800.png"));
+            viewModel.ActiveFileTab?.SwitchToPreviewCommand.Execute(null);
+
+            // 3c) drawer-home-light-1600x960.png (wide 2-column New Tab launcher with recent file)
+            await SetWindowSizeAsync(mainWindow, 1600, 960);
             layout.ThemeMode = "light";
             layout.RightDrawerWidth = 600;
-            layout.RightDrawerTab = "home";
+            viewModel.SelectRightDrawerTabCommand.Execute("home");
             await SettleAsync(700);
             Save(mainWindow, Path.Combine(directory, "drawer-home-light-1600x960.png"));
 

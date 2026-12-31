@@ -1,6 +1,11 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ZCode.ViewModels.Shell;
 
 namespace ZCode.App.Views.Shell;
@@ -8,13 +13,87 @@ namespace ZCode.App.Views.Shell;
 /// <summary>Right workbench panel: browser-style tab strip, New Tab launcher, and Git/Files/Plans/Workflows/Background/Tool views.</summary>
 public partial class RightDrawerView : UserControl
 {
+    private MainViewModel? _subscribedVm;
+
     public RightDrawerView()
     {
         InitializeComponent();
         SizeChanged += OnDrawerSizeChanged;
+        DataContextChanged += OnDrawerDataContextChanged;
+        AttachedToVisualTree += (_, _) => SubscribeViewModel(DataContext as MainViewModel);
+        DetachedFromVisualTree += (_, _) => UnsubscribeViewModel();
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+    private void OnDrawerDataContextChanged(object? sender, EventArgs e) =>
+        SubscribeViewModel(DataContext as MainViewModel);
+
+    private void SubscribeViewModel(MainViewModel? vm)
+    {
+        if (ReferenceEquals(_subscribedVm, vm)) return;
+        UnsubscribeViewModel();
+        if (vm is null) return;
+        _subscribedVm = vm;
+        vm.OpenRightDrawerTabs.CollectionChanged += OnOpenTabsCollectionChanged;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+        ScrollActiveTabIntoView();
+    }
+
+    private void UnsubscribeViewModel()
+    {
+        if (_subscribedVm is null) return;
+        _subscribedVm.OpenRightDrawerTabs.CollectionChanged -= OnOpenTabsCollectionChanged;
+        _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribedVm = null;
+    }
+
+    private void OnOpenTabsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        ScrollActiveTabIntoView();
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainViewModel.ActiveFileTab)
+            or nameof(MainViewModel.IsFileViewerPanelVisible)
+            or nameof(MainViewModel.IsFilesPanelVisible)
+            or nameof(MainViewModel.IsGitPanelVisible)
+            or nameof(MainViewModel.IsHomePanelVisible)
+            or nameof(MainViewModel.IsPlansPanelVisible)
+            or nameof(MainViewModel.IsBackgroundPanelVisible)
+            or nameof(MainViewModel.IsWorkflowsPanelVisible)
+            or nameof(MainViewModel.IsToolPanelVisible))
+        {
+            ScrollActiveTabIntoView();
+        }
+    }
+
+    private void ScrollActiveTabIntoView()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (TabStripItems is null || TabStripScrollViewer is null) return;
+            foreach (var border in TabStripItems.GetVisualDescendants().OfType<Border>())
+            {
+                if (border.Classes.Contains("tabPill") && border.Classes.Contains("active"))
+                {
+                    border.BringIntoView();
+                    break;
+                }
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnTabStripPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (TabStripScrollViewer is null) return;
+        var delta = e.Delta.X != 0 ? -e.Delta.X : -e.Delta.Y;
+        if (Math.Abs(delta) < 0.001) return;
+        var maxX = Math.Max(0, TabStripScrollViewer.Extent.Width - TabStripScrollViewer.Viewport.Width);
+        if (maxX <= 0) return;
+        var nextX = Math.Clamp(TabStripScrollViewer.Offset.X + delta * 48, 0, maxX);
+        TabStripScrollViewer.Offset = new Vector(nextX, TabStripScrollViewer.Offset.Y);
+        e.Handled = true;
+    }
 
     private void OnDrawerSizeChanged(object? sender, SizeChangedEventArgs e)
     {
@@ -64,7 +143,14 @@ public partial class RightDrawerView : UserControl
         if (e.Key != Key.S) return;
         if (!(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta))) return;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
-        if (ViewModel is not { } vm || !vm.Files.CanSave) return;
+        if (ViewModel is not { } vm) return;
+        if (vm.ActiveFileTab is { CanSave: true } tab)
+        {
+            e.Handled = true;
+            tab.SaveCommand.Execute(null);
+            return;
+        }
+        if (!vm.Files.CanSave) return;
         e.Handled = true;
         vm.Files.SaveCommand.Execute(null);
     }

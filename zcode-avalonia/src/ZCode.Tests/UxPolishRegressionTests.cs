@@ -697,6 +697,87 @@ public sealed class UxPolishRegressionTests : IDisposable
         Assert.DoesNotContain("<shell:StatusBarView", mainWindow, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Opening_files_creates_dedicated_drawer_tabs_and_renders_markdown_by_default()
+    {
+        var fs = new TreeFakeFsService();
+        using var files = new FileTreeViewModel(fs, () => "/workspace/my-app");
+        OpenFileTabViewModel? opened = null;
+        files.FileTabOpened += tab => opened = tab;
+
+        await files.LoadAsync();
+        Assert.Empty(files.OpenFileTabs);
+
+        // Markdown file opens in its own tab and defaults to rendered Markdown preview.
+        await files.OpenFileAsync("README.md");
+        Assert.Single(files.OpenFileTabs);
+        Assert.NotNull(opened);
+        Assert.Equal("file:README.md", opened!.TabKey);
+        Assert.True(opened.IsMarkdownFile);
+        Assert.True(opened.CanPreviewMarkdown);
+        Assert.True(opened.ShowMarkdownPreview);
+        Assert.False(opened.ShowCodeEditor);
+        Assert.False(opened.ShowSaveButton);
+
+        // Switching to Source mode reveals editor + Save button; editing marks dirty without breaking preview toggle.
+        opened.SwitchToSourceCommand.Execute(null);
+        Assert.False(opened.ShowMarkdownPreview);
+        Assert.True(opened.ShowCodeEditor);
+        Assert.True(opened.ShowSaveButton);
+
+        opened.Content = "# Updated heading\n\nBody";
+        Assert.True(opened.IsDirty);
+        opened.SwitchToPreviewCommand.Execute(null);
+        Assert.True(opened.ShowMarkdownPreview);
+        Assert.True(opened.ShowSaveButton); // stays visible while dirty
+
+        // Opening a non-Markdown code file adds a second independent tab in code editor mode.
+        await files.OpenFileAsync("src/App.cs");
+        Assert.Equal(2, files.OpenFileTabs.Count);
+        var csTab = files.ActiveFileTab;
+        Assert.NotNull(csTab);
+        Assert.Equal("file:src/App.cs", csTab!.TabKey);
+        Assert.False(csTab.IsMarkdownFile);
+        Assert.False(csTab.CanPreviewMarkdown);
+        Assert.False(csTab.ShowMarkdownPreview);
+        Assert.True(csTab.ShowCodeEditor);
+
+        // Re-opening dirty README.md focuses it WITHOUT clobbering unsaved edits.
+        await files.OpenFileAsync("README.md");
+        Assert.Same(opened, files.ActiveFileTab);
+        Assert.Equal("# Updated heading\n\nBody", opened.Content);
+        Assert.True(opened.IsDirty);
+
+        // Tab pill helper preserves filenames across language refreshes.
+        var mdPill = new RightDrawerTabItem(opened.TabKey, RightDrawerTabItem.TitleFor(opened.TabKey), isActive: true);
+        Assert.True(mdPill.IsFileTab);
+        Assert.Equal("README.md", mdPill.Title);
+        Assert.Equal("README.md", mdPill.FileRelativePath);
+        Assert.Equal("IconFileText", mdPill.FileIconKey);
+        mdPill.RefreshLocalizedTitle();
+        Assert.Equal("README.md", mdPill.Title);
+
+        // Closing the active tab falls back cleanly to the remaining open file tab.
+        files.CloseFileTab("README.md");
+        Assert.Single(files.OpenFileTabs);
+        Assert.Same(csTab, files.ActiveFileTab);
+    }
+
+    [Fact]
+    public void RightDrawerView_hosts_markdown_renderer_and_dedicated_file_tab_viewer()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "ZCode.App")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var drawer = File.ReadAllText(Path.Combine(dir!.FullName, "src", "ZCode.App", "Views", "Shell", "RightDrawerView.axaml"));
+
+        Assert.Contains("IsFileViewerPanelVisible", drawer, StringComparison.Ordinal);
+        Assert.Contains("<controls:MarkdownHost Markdown=\"{Binding Content}\"/>", drawer, StringComparison.Ordinal);
+        Assert.Contains("SwitchToPreviewCommand", drawer, StringComparison.Ordinal);
+        Assert.Contains("SwitchToSourceCommand", drawer, StringComparison.Ordinal);
+    }
+
     private sealed class StubTelemetryService(UsageDetailResult detail) : ITelemetryService
     {
         public event Action<TurnMetricsDto>? TurnMetricsReceived { add { } remove { } }
