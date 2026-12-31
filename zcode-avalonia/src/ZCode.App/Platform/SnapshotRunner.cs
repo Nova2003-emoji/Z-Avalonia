@@ -111,10 +111,15 @@ public static class SnapshotRunner
             viewModel.CommandPalette.Close();
             await SettleAsync(200);
 
-            // 5-6) settings-dark-1280x800.png + settings-stats-dark-1280x800.png (inline in MainWindow).
+            // 5-6) settings-light-1280x800.png + settings-dark-1280x800.png + plugins-light-1280x800.png
             await SetWindowSizeAsync(mainWindow, 1280, 800);
+            layout.ThemeMode = "light";
             await viewModel.OpenSettingsAtCommand.ExecuteAsync("basics");
-            await SettleAsync(1200);
+            await SettleAsync(1000);
+            Save(mainWindow, Path.Combine(directory, "settings-light-1280x800.png"));
+
+            layout.ThemeMode = "dark";
+            await SettleAsync(700);
             Save(mainWindow, Path.Combine(directory, "settings-dark-1280x800.png"));
 
             // 6) settings-stats-dark-1280x800.png (usage + statistics detail center).
@@ -128,8 +133,16 @@ public static class SnapshotRunner
                 Console.Error.WriteLine("[snapshot] usage detail refresh failed: " + ex.Message);
             }
 
-            await SettleAsync(1200);
+            await SettleAsync(1000);
             Save(mainWindow, Path.Combine(directory, "settings-stats-dark-1280x800.png"));
+            viewModel.CloseSettings();
+            await SettleAsync(200);
+
+            // 6b) plugins-light-1280x800.png (unified Extensions Center workspace)
+            layout.ThemeMode = "light";
+            await viewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+            await SettleAsync(800);
+            Save(mainWindow, Path.Combine(directory, "plugins-light-1280x800.png"));
             viewModel.CloseSettings();
             await SettleAsync(200);
 

@@ -8,27 +8,10 @@
              Background="{DynamicResource BgCanvas}">
   <UserControl.Styles>
     <Style Selector="Border.kpiCard">
-      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="10"/>
       <Setter Property="Padding" Value="16,14"/>
     </Style>
     <Style Selector="Border.breakdownCard">
-      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="10"/>
       <Setter Property="Padding" Value="14,12"/>
-    </Style>
-    <Style Selector="Button.subtleAction">
-      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="Padding" Value="12,5"/>
-      <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     </Style>
   </UserControl.Styles>
 

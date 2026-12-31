@@ -396,6 +396,22 @@ public sealed partial class GitFileViewModel : ObservableObject
     public string DiffStat => Model.Added == 0 && Model.Removed == 0
         ? string.Empty
         : $"+{Model.Added} / -{Model.Removed}";
+
+    public bool HasAdded => Model.Added > 0;
+
+    public bool HasRemoved => Model.Removed > 0;
+
+    public string AddedLabel => Model.Added > 0 ? $"+{Model.Added}" : string.Empty;
+
+    public string RemovedLabel => Model.Removed > 0 ? $"-{Model.Removed}" : string.Empty;
+
+    public bool IsStagedBadge => string.Equals(Model.Section, "staged", StringComparison.Ordinal);
+
+    public bool IsUntrackedBadge => string.Equals(Model.Section, "untracked", StringComparison.Ordinal);
+
+    public bool IsConflictedBadge => string.Equals(Model.Section, "conflicted", StringComparison.Ordinal);
+
+    public bool IsUnstagedBadge => !IsStagedBadge && !IsUntrackedBadge && !IsConflictedBadge;
 }
 
 public sealed record WorktreeViewModel(WorktreeInfo Model)

@@ -63,10 +63,10 @@
 
       <!-- Center: sleek Ctrl+K command center pill -->
       <Button Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-              MaxWidth="290" Height="28" Padding="10,0"
-              Background="{DynamicResource BgElevated}"
+              MaxWidth="310" Height="28" Padding="11,0,6,0"
+              Background="{DynamicResource BgSurface}"
               BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
-              CornerRadius="7"
+              CornerRadius="9"
               AutomationProperties.AutomationId="CommandPaletteButton"
               Command="{Binding CommandPalette.OpenCommand}"
               ToolTip.Tip="{Binding Settings.Shortcuts.CommandPaletteTooltip}">
@@ -77,11 +77,12 @@
                      FontSize="{DynamicResource FontSizeSm}"
                      Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" MaxLines="1"/>
-          <Border Grid.Column="2" Background="{DynamicResource BgSurface}"
-                  BorderThickness="0"
-                  CornerRadius="4" Padding="5,1"
+          <Border Grid.Column="2" Background="{DynamicResource BgElevated}"
+                  BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                  CornerRadius="5" Padding="5,1"
                   VerticalAlignment="Center">
             <TextBlock Text="{Binding Settings.Shortcuts.CommandPaletteGesture}" FontSize="{DynamicResource FontSizeXs}"
+                       FontFamily="{DynamicResource MonoFontFamily}"
                        Foreground="{DynamicResource TextMuted}"/>
           </Border>
         </Grid>

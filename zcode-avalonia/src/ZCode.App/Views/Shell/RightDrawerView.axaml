@@ -21,8 +21,9 @@
       <Setter Property="Background" Value="{DynamicResource BgHover}"/>
     </Style>
     <Style Selector="Border.tabPill.active">
-      <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+      <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowChip}"/>
     </Style>
     <Style Selector="Button.tabBody">
       <Setter Property="Background" Value="Transparent"/>
@@ -143,7 +144,7 @@
     <Grid RowDefinitions="Auto,*">
       <!-- Top browser-style tab strip -->
       <Border Grid.Row="0" Height="40" Padding="8,0"
-              Background="{DynamicResource BgSurface}"
+              Background="{DynamicResource BgSidebar}"
               BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
           <Button Grid.Column="0" Classes="ghost-icon" Width="26" Height="26"
@@ -422,11 +423,8 @@
         <Grid Margin="12,10,12,12" IsVisible="{Binding !IsHomePanelVisible}">
           <!-- Git / 审查 panel: clean sub-tab split between 变更与提交 | 工作树 -->
           <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsGitPanelVisible}">
-            <Border Grid.Row="0" Margin="0,0,0,8" Padding="2"
-                    Background="{DynamicResource BgElevated}"
-                    BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
-                    CornerRadius="7" Height="28">
-              <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+            <Border Grid.Row="0" Classes="segmentedTrack" Margin="0,0,0,10" Height="30">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="3">
                 <ToggleButton Grid.Column="0" x:Name="GitChangesTabBtn" Classes="seg" IsChecked="True"
                               Content="变更与提交" Click="OnGitChangesTabClick"/>
                 <ToggleButton Grid.Column="1" x:Name="GitWorktreesTabBtn" Classes="seg" IsChecked="False"
@@ -461,37 +459,65 @@
 
               <ListBox Grid.Row="1" ItemsSource="{Binding Git.Files}"
                        SelectedItem="{Binding Git.SelectedFile, Mode=TwoWay}"
-                       Background="Transparent" BorderBrush="{DynamicResource BorderSubtle}"
-                       BorderThickness="1" CornerRadius="6"
-                       MinHeight="110" Padding="2" Margin="0,0,0,6" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                       Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}"
+                       BorderThickness="1" CornerRadius="10"
+                       MinHeight="110" Padding="4" Margin="0,0,0,8" ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="git:GitFileViewModel">
-                    <StackPanel Spacing="1" Margin="2,1">
-                      <TextBlock Text="{Binding RepoRelativePath}" FontSize="{DynamicResource FontSizeSm}"
-                                 Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
-                                 MaxLines="1"/>
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding SectionLabel}" FontSize="{DynamicResource FontSizeXs}"
-                                   Foreground="{DynamicResource TextSecondary}"/>
-                        <TextBlock Text="{Binding KindLabel}" FontSize="{DynamicResource FontSizeXs}"
-                                   Foreground="{DynamicResource TextMuted}"/>
-                        <TextBlock Text="{Binding DiffStat}" FontSize="{DynamicResource FontSizeXs}"
-                                   FontFamily="{DynamicResource MonoFontFamily}"
-                                   Foreground="{DynamicResource TextMuted}"/>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="2,2">
+                      <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconFileText}" Width="14" Height="14"
+                                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                      <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock Text="{Binding RepoRelativePath}" FontSize="{DynamicResource FontSizeSm}"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                   MaxLines="1"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Border Background="{DynamicResource StatusSuccessBg}" CornerRadius="4" Padding="5,0.5"
+                                  IsVisible="{Binding IsStagedBadge}">
+                            <TextBlock Text="{Binding SectionLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                       Foreground="{DynamicResource StatusSuccess}"/>
+                          </Border>
+                          <Border Background="{DynamicResource AccentSoft}" CornerRadius="4" Padding="5,0.5"
+                                  IsVisible="{Binding IsUntrackedBadge}">
+                            <TextBlock Text="{Binding SectionLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                       Foreground="{DynamicResource AccentPrimary}"/>
+                          </Border>
+                          <Border Background="{DynamicResource StatusDangerBg}" CornerRadius="4" Padding="5,0.5"
+                                  IsVisible="{Binding IsConflictedBadge}">
+                            <TextBlock Text="{Binding SectionLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                       Foreground="{DynamicResource StatusDanger}"/>
+                          </Border>
+                          <Border Background="{DynamicResource BgElevated}" CornerRadius="4" Padding="5,0.5"
+                                  IsVisible="{Binding IsUnstagedBadge}">
+                            <TextBlock Text="{Binding SectionLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                       Foreground="{DynamicResource TextSecondary}"/>
+                          </Border>
+                          <TextBlock Text="{Binding KindLabel}" FontSize="{DynamicResource FontSizeXs}"
+                                     Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding AddedLabel}" IsVisible="{Binding HasAdded}"
+                                     FontSize="{DynamicResource FontSizeXs}" FontWeight="Medium"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     Foreground="{DynamicResource StatusSuccess}" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding RemovedLabel}" IsVisible="{Binding HasRemoved}"
+                                     FontSize="{DynamicResource FontSizeXs}" FontWeight="Medium"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     Foreground="{DynamicResource StatusDanger}" VerticalAlignment="Center"/>
+                        </StackPanel>
                       </StackPanel>
-                    </StackPanel>
+                    </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
 
-              <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
-                <Button Classes="ghost" Content="暂存" FontSize="{DynamicResource FontSizeSm}" Padding="7,3" Margin="0,0,2,0"
+              <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10">
+                <Button Classes="ghost" Content="暂存" FontSize="{DynamicResource FontSizeSm}" Padding="8,4" Margin="0,0,4,0"
                         Command="{Binding Git.StageCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
-                <Button Classes="ghost" Content="取消暂存" FontSize="{DynamicResource FontSizeSm}" Padding="7,3" Margin="0,0,2,0"
+                <Button Classes="ghost" Content="取消暂存" FontSize="{DynamicResource FontSizeSm}" Padding="8,4" Margin="0,0,4,0"
                         Command="{Binding Git.UnstageCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
-                <Button Classes="danger-ghost" Content="丢弃" FontSize="{DynamicResource FontSizeSm}" Padding="7,3" Margin="0,0,2,0"
+                <Button Classes="danger-ghost" Content="丢弃" FontSize="{DynamicResource FontSizeSm}" Padding="8,4" Margin="0,0,4,0"
                         Command="{Binding Git.DiscardCommand}" CommandParameter="{Binding Git.SelectedFile}"/>
-                <Button Classes="pill" Content="全部暂存" FontSize="{DynamicResource FontSizeXs}" Padding="7,2"
+                <Button Classes="secondary" Content="全部暂存" FontSize="{DynamicResource FontSizeXs}" Padding="9,4" MinHeight="26"
                         Command="{Binding Git.StageAllCommand}"/>
               </WrapPanel>
 
@@ -499,10 +525,8 @@
               <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="4" Margin="0,0,0,8">
                 <TextBlock Grid.Row="0" Text="{Binding Git.DiffLabel}" FontSize="{DynamicResource FontSizeXs}"
                            Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
-                <Border Grid.Row="1" IsVisible="{Binding !Git.HasDiff}"
-                        Background="{DynamicResource BgElevated}"
-                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
-                        CornerRadius="6" MinHeight="120">
+                <Border Grid.Row="1" Classes="emptyStateCard" IsVisible="{Binding !Git.HasDiff}"
+                        MinHeight="120">
                   <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="18" Height="18"
                                          Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
@@ -519,22 +543,22 @@
               </Grid>
 
               <!-- Compact commit box -->
-              <StackPanel Grid.Row="4" Spacing="6">
+              <StackPanel Grid.Row="4" Spacing="8">
                 <TextBox Text="{Binding Git.CommitMessage, Mode=TwoWay}" MinHeight="56" MaxHeight="110"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          AcceptsReturn="True" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeSm}"
                          PlaceholderText="提交信息（可先让 AI 生成）"/>
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                  <Button Grid.Column="1" Classes="pill" FontSize="{DynamicResource FontSizeSm}" Padding="9,3"
+                  <Button Grid.Column="1" Classes="secondary" FontSize="{DynamicResource FontSizeSm}" Padding="10,4"
                           Command="{Binding Git.GenerateCommitMessageCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                      <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="11" Height="11"
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="12" Height="12"
                                            Foreground="{DynamicResource TextSecondary}"/>
                       <TextBlock Text="AI 生成"/>
                     </StackPanel>
                   </Button>
                   <Button Grid.Column="2" Classes="primary" Content="提交" FontSize="{DynamicResource FontSizeSm}"
-                          Padding="12,3" Command="{Binding Git.CommitCommand}"/>
+                          Padding="14,4" Command="{Binding Git.CommitCommand}"/>
                 </Grid>
               </StackPanel>
             </Grid>

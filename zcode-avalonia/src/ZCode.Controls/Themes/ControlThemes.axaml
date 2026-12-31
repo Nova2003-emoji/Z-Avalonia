@@ -237,11 +237,11 @@
 
   <!-- ── Button.pill: subtle rounded surface pill ────────────────────────────── -->
   <Style Selector="Button.pill">
-    <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="6"/>
-    <Setter Property="Padding" Value="8,3"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="9,4"/>
     <Setter Property="MinHeight" Value="26"/>
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
@@ -255,6 +255,50 @@
   </Style>
   <Style Selector="Button.pill:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+  </Style>
+
+  <!-- ── Button.secondary / subtleAction: elevated calm neutral button ──────── -->
+  <Style Selector="Button.secondary, Button.subtleAction">
+    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="11,5"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.subtleAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+  </Style>
+  <Style Selector="Button.secondary:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.subtleAction:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.45"/>
+  </Style>
+
+  <!-- ── Button.ghostIcon: alias matching Button.ghost-icon across workspaces ─ -->
+  <Style Selector="Button.ghostIcon">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.ghostIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
   </Style>
 
   <!-- ── ToggleButton.pill: checked state accent for "高级" style expanders ─── -->
@@ -283,42 +327,46 @@
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
   </Style>
 
-  <!-- ── Button.primary: crisp high-contrast CTA ────────────────────────────── -->  <Style Selector="Button.primary">
+  <!-- ── Button.primary / primaryAction: crisp high-contrast CTA ────────────── -->
+  <Style Selector="Button.primary, Button.primaryAction">
     <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
     <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="CornerRadius" Value="7"/>
-    <Setter Property="Padding" Value="10,4"/>
-    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="12,5"/>
+    <Setter Property="MinHeight" Value="28"/>
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
   </Style>
-  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primaryAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
     <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
     <Setter Property="Opacity" Value="0.88"/>
   </Style>
-  <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.primaryAction:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PrimaryCtaBg}"/>
     <Setter Property="Foreground" Value="{DynamicResource PrimaryCtaFg}"/>
     <Setter Property="Opacity" Value="0.4"/>
   </Style>
 
-  <!-- ── Button.danger-ghost: subtle destructive action ─────────────────────── -->
-  <Style Selector="Button.danger-ghost">
+  <!-- ── Button.danger-ghost / dangerAction: quiet destructive action ───────── -->
+  <Style Selector="Button.danger-ghost, Button.dangerAction">
     <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="CornerRadius" Value="6"/>
-    <Setter Property="Padding" Value="6,3"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Padding" Value="9,4"/>
     <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
     <Setter Property="Foreground" Value="{DynamicResource StatusDanger}"/>
   </Style>
-  <Style Selector="Button.danger-ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.danger-ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.dangerAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource StatusDangerBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerBg}"/>
     <Setter Property="Foreground" Value="{DynamicResource StatusDanger}"/>
   </Style>
 
@@ -428,13 +476,13 @@
     </Style.Animations>
   </Style>
 
-  <!-- ── De-boxed Thinking / Tool / ToolGroup rows ──────────────────────────── -->
+  <!-- ── Calm Thinking / Tool / ToolGroup rows (quiet pill card, zero hover shift) ─ -->
   <Style Selector="Border.traceRow">
-    <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="8"/>
-    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="CornerRadius" Value="9"/>
+    <Setter Property="Padding" Value="10,6"/>
     <Setter Property="Transitions">
       <Transitions>
         <BrushTransition Property="Background" Duration="0:0:0.15"/>
@@ -443,42 +491,49 @@
     </Setter>
   </Style>
   <Style Selector="Border.traceRow:pointerover">
-    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
   </Style>
   <Style Selector="Border.traceRow.expanded">
     <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="CornerRadius" Value="9"/>
     <Setter Property="Padding" Value="10,7"/>
   </Style>
   <Style Selector="Border.traceRow.running">
-    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
   </Style>
 
-  <!-- ── Floating Composer card (elevation defined here to avoid hex in Views) ─ -->
+  <!-- ── Floating Composer card (quiet neutral hairline + layered ambient shadow) ─ -->
   <Style Selector="Border.composerCard">
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="16"/>
     <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-    <Setter Property="BoxShadow" Value="0 6 20 0 #14000000"/>
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowComposer}"/>
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
+      </Transitions>
+    </Setter>
   </Style>
   <Style Selector="Border.composerCard.focused">
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowComposerFocus}"/>
   </Style>
   <Style Selector="Border.composerCard:focus-within">
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowComposerFocus}"/>
   </Style>
 
-  <!-- ── Elevated popover card (used by mode picker Popup; avoids hex in Views) ─ -->
+  <!-- ── Elevated popover card (Mode / Reasoning / Context / System Monitor) ── -->
   <Style Selector="Border.popoverCard">
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="12"/>
     <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-    <Setter Property="BoxShadow" Value="0 8 24 0 #24000000"/>
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowPopover}"/>
   </Style>
 
   <!-- ── ListBoxItem: clean rounded row, full-stretch content ───────────────── -->
@@ -635,25 +690,68 @@
     <Setter Property="RenderTransform" Value="translateX(13px)"/>
   </Style>
 
-  <!-- Reusable official ZCode resource cards, hairline rows, and badges -->
-  <Style Selector="Border.resourceCard">
+  <!-- ── Unified Quiet Precision cards, segmented controls, and badges ──────── -->
+  <Style Selector="Border.resourceCard, Border.card, Border.rowCard, Border.kpiCard, Border.breakdownCard">
     <Setter Property="CornerRadius" Value="12"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
     <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowCard}"/>
+  </Style>
+  <Style Selector="Border.resourceCard">
     <Setter Property="ClipToBounds" Value="True"/>
+  </Style>
+  <Style Selector="Border.emptyStateCard">
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+  </Style>
+  <Style Selector="Border.segmentedTrack">
+    <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="3"/>
+  </Style>
+  <Style Selector="Button.segPill">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Padding" Value="11,5"/>
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeSm}"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.segPill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+  </Style>
+  <Style Selector="Button.segPill.active">
+    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.segPill.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
   </Style>
   <Style Selector="Border.resourceRow">
     <Setter Property="BorderThickness" Value="0,0,0,1"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-    <Setter Property="Padding" Value="14,10"/>
+    <Setter Property="Padding" Value="14,11"/>
     <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style Selector="Border.resourceRow:pointerover">
     <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
   </Style>
   <Style Selector="Border.badgeChip">
-    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="CornerRadius" Value="6"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
     <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
@@ -665,7 +763,7 @@
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
     <Setter Property="Background" Value="{DynamicResource BgElevated}"/>
-    <Setter Property="Padding" Value="6,1"/>
+    <Setter Property="Padding" Value="7,1"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 </Styles>
