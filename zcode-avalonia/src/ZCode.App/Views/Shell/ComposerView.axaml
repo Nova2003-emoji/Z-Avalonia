@@ -38,9 +38,10 @@
     </Style>
   </UserControl.Styles>
 
-  <!-- Single floating Composer card centered to align with the 780px transcript reading column. -->
+  <!-- Single floating Composer card + live telemetry footer strip aligned to the 780px reading column. -->
+  <StackPanel MaxWidth="780" HorizontalAlignment="Stretch" Spacing="6">
   <Border x:Name="ComposerCard" Classes="composerCard"
-          MaxWidth="780" HorizontalAlignment="Stretch"
+          HorizontalAlignment="Stretch"
           Padding="16,12,12,10">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto">
       <StackPanel Grid.Row="0" Spacing="6">
@@ -833,4 +834,210 @@
       </Grid>
     </Grid>
   </Border>
+
+  <!-- Live Git & Telemetry Footer Strip directly below the Composer input box -->
+  <Grid x:Name="ComposerMetricsStrip"
+        AutomationProperties.AutomationId="ComposerMetricsStrip"
+        IsVisible="{Binding Layout.StatusBarVisible}"
+        Margin="6,0,6,0" MinHeight="22">
+
+    <!-- default style -->
+    <Grid IsVisible="{Binding Layout.IsDefaultStatusBar}" ColumnDefinitions="Auto,*,Auto"
+          ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                    ToolTip.Tip="{Binding AgentStatusText}">
+          <Grid Width="6" Height="6" VerticalAlignment="Center">
+            <Border Width="6" Height="6" CornerRadius="3"
+                    Background="{DynamicResource AccentPrimary}"
+                    IsVisible="{Binding Session.IsStreaming}"/>
+            <Border Width="6" Height="6" CornerRadius="3"
+                    Background="{DynamicResource StatusSuccess}"
+                    IsVisible="{Binding !Session.IsStreaming}"/>
+          </Grid>
+          <TextBlock Text="{DynamicResource Str_Common_Generating}" FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextMuted}"
+                     IsVisible="{Binding Session.IsStreaming}"/>
+          <TextBlock Text="{DynamicResource Str_Common_Ready}" FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextMuted}"
+                     IsVisible="{Binding !Session.IsStreaming}"/>
+        </StackPanel>
+
+        <Button Classes="ghost" Padding="4,1" MinHeight="0" CornerRadius="6"
+                Command="{Binding SelectRightDrawerTabCommand}" CommandParameter="git"
+                ToolTip.Tip="{Binding StatusText}">
+          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="11" Height="11"
+                                 Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock Text="{Binding StatusBar.GitBranchLabel}" FontSize="{DynamicResource FontSizeXs}"
+                       Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="·" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource TextMuted}"
+                       IsVisible="{Binding StatusBar.GitCountLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <TextBlock Text="{Binding StatusBar.GitCountLabel}" FontSize="{DynamicResource FontSizeXs}"
+                       Foreground="{DynamicResource TextMuted}"
+                       IsVisible="{Binding StatusBar.GitCountLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding StatusText}">
+        <Button Classes="ghost" Padding="3,1" MinHeight="0" CornerRadius="5"
+                Command="{Binding Context.TogglePopoverCommand}"
+                ToolTip.Tip="{Binding Context.ContextTooltip}">
+          <TextBlock Text="{Binding StatusBar.ContextLabel}" FontSize="{DynamicResource FontSizeXs}"
+                     FontFamily="{DynamicResource MonoFontFamily}"
+                     Foreground="{DynamicResource TextSecondary}"/>
+        </Button>
+        <TextBlock Text="·" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource BorderStrong}" VerticalAlignment="Center"/>
+        <TextBlock Text="{Binding StatusBar.TokenRateLabel}" FontSize="{DynamicResource FontSizeXs}"
+                   FontFamily="{DynamicResource MonoFontFamily}"
+                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+        <TextBlock Text="·" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource BorderStrong}" VerticalAlignment="Center"
+                   IsVisible="{Binding !IsNarrowShell}"/>
+        <TextBlock Text="{Binding StatusBar.TtftLabel}" FontSize="{DynamicResource FontSizeXs}"
+                   FontFamily="{DynamicResource MonoFontFamily}"
+                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                   IsVisible="{Binding !IsNarrowShell}"/>
+        <TextBlock Text="·" FontSize="{DynamicResource FontSizeXs}" Foreground="{DynamicResource BorderStrong}" VerticalAlignment="Center"
+                   IsVisible="{Binding !IsNarrowShell}"/>
+        <TextBlock Text="{Binding StatusBar.SessionTokensLabel}" FontSize="{DynamicResource FontSizeXs}"
+                   FontFamily="{DynamicResource MonoFontFamily}"
+                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                   IsVisible="{Binding !IsNarrowShell}"/>
+        <Button Classes="ghost" Content="{Binding StatusBar.EstimatedCostLabel}" FontSize="{DynamicResource FontSizeXs}"
+                FontFamily="{DynamicResource MonoFontFamily}"
+                Padding="3,1" MinHeight="0" Foreground="{DynamicResource TextSecondary}"
+                Command="{Binding StatusBar.ToggleCurrencyCommand}"
+                ToolTip.Tip="{DynamicResource Str_StatusBar_ToggleCurrencyTip}"/>
+        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+          <TextBlock Text="{Binding StatusBar.ToolCallsLabel}" FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextSecondary}"/>
+          <controls:LucideIcon Data="{StaticResource IconAlertTriangle}" Width="11" Height="11"
+                               Foreground="{DynamicResource StatusDanger}"
+                               IsVisible="{Binding StatusBar.HasToolErrors}"/>
+        </StackPanel>
+        <Button Classes="ghost" Content="{Binding Layout.StatusBarStyleLabel}" FontSize="{DynamicResource FontSizeXs}"
+                Padding="4,1" MinHeight="0" Foreground="{DynamicResource TextMuted}"
+                Command="{Binding Layout.CycleStatusBarStyleCommand}"
+                ToolTip.Tip="{DynamicResource Str_StatusBar_StyleTip}"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- pill style -->
+    <Grid IsVisible="{Binding Layout.IsPillStatusBar}" ColumnDefinitions="Auto,*,Auto"
+          ColumnSpacing="8">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="999" Padding="7,1"
+                ToolTip.Tip="{Binding AgentStatusText}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Border Width="6" Height="6" CornerRadius="3"
+                    Background="{DynamicResource AccentPrimary}"
+                    IsVisible="{Binding Session.IsStreaming}" VerticalAlignment="Center"/>
+            <Border Width="6" Height="6" CornerRadius="3"
+                    Background="{DynamicResource StatusSuccess}"
+                    IsVisible="{Binding !Session.IsStreaming}" VerticalAlignment="Center"/>
+            <TextBlock Text="{DynamicResource Str_Common_Generating}" FontSize="{DynamicResource FontSizeXs}"
+                       Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding Session.IsStreaming}"/>
+            <TextBlock Text="{DynamicResource Str_Common_Ready}" FontSize="{DynamicResource FontSizeXs}"
+                       Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding !Session.IsStreaming}"/>
+          </StackPanel>
+        </Border>
+        <Button Classes="ghost" Padding="0" MinHeight="0"
+                Command="{Binding SelectRightDrawerTabCommand}" CommandParameter="git">
+          <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1" CornerRadius="999" Padding="7,1">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <controls:LucideIcon Data="{StaticResource IconGitBranch}" Width="10" Height="10"
+                                   Foreground="{DynamicResource TextMuted}"/>
+              <TextBlock Text="{Binding StatusBar.GitBranchLabel}" FontSize="{DynamicResource FontSizeXs}"
+                         Foreground="{DynamicResource TextSecondary}"/>
+            </StackPanel>
+          </Border>
+        </Button>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+        <Button Classes="ghost" Padding="0" MinHeight="0"
+                Command="{Binding Context.TogglePopoverCommand}"
+                ToolTip.Tip="{Binding Context.ContextTooltip}">
+          <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1" CornerRadius="999" Padding="7,1">
+            <TextBlock Text="{Binding StatusBar.ContextLabel}" FontSize="{DynamicResource FontSizeXs}"
+                       FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextSecondary}"/>
+          </Border>
+        </Button>
+        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="999" Padding="7,1">
+          <TextBlock Text="{Binding StatusBar.TokenRateLabel}" FontSize="{DynamicResource FontSizeXs}"
+                     FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextSecondary}"/>
+        </Border>
+        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="999" Padding="7,1"
+                IsVisible="{Binding !IsNarrowShell}">
+          <TextBlock Text="{Binding StatusBar.TtftLabel}" FontSize="{DynamicResource FontSizeXs}"
+                     FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
+        </Border>
+        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="999" Padding="7,1">
+          <Button Classes="ghost" Content="{Binding StatusBar.EstimatedCostLabel}" FontSize="{DynamicResource FontSizeXs}"
+                  FontFamily="{DynamicResource MonoFontFamily}"
+                  Padding="0" MinHeight="0" Foreground="{DynamicResource TextSecondary}"
+                  Command="{Binding StatusBar.ToggleCurrencyCommand}"
+                  ToolTip.Tip="{DynamicResource Str_StatusBar_ToggleCurrencyTip}"/>
+        </Border>
+        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="999" Padding="7,1">
+          <StackPanel Orientation="Horizontal" Spacing="3">
+            <TextBlock Text="{Binding StatusBar.ToolCallsLabel}" FontSize="{DynamicResource FontSizeXs}"
+                       Foreground="{DynamicResource TextSecondary}"/>
+            <controls:LucideIcon Data="{StaticResource IconAlertTriangle}" Width="10" Height="10"
+                                 Foreground="{DynamicResource StatusDanger}"
+                                 IsVisible="{Binding StatusBar.HasToolErrors}"/>
+          </StackPanel>
+        </Border>
+        <Button Classes="ghost" Content="{Binding Layout.StatusBarStyleLabel}" FontSize="{DynamicResource FontSizeXs}"
+                Padding="5,1" MinHeight="0" Foreground="{DynamicResource TextMuted}"
+                Command="{Binding Layout.CycleStatusBarStyleCommand}"
+                ToolTip.Tip="{DynamicResource Str_StatusBar_StyleTip}"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- compact style -->
+    <Grid IsVisible="{Binding Layout.IsCompactStatusBar}" ColumnDefinitions="Auto,*,Auto"
+          ColumnSpacing="10">
+      <Button Grid.Column="0" Classes="ghost" Padding="3,1" MinHeight="0"
+              Command="{Binding SelectRightDrawerTabCommand}" CommandParameter="git"
+              ToolTip.Tip="{Binding AgentStatusText}">
+        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Border Width="5" Height="5" CornerRadius="3"
+                  Background="{DynamicResource StatusSuccess}" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding StatusBar.GitBranchLabel}" FontSize="{DynamicResource FontSizeXs}"
+                     Foreground="{DynamicResource TextSecondary}"/>
+        </StackPanel>
+      </Button>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="ghost" Padding="2,1" MinHeight="0"
+                Command="{Binding Context.TogglePopoverCommand}">
+          <TextBlock Text="{Binding StatusBar.ContextLabel}" FontSize="{DynamicResource FontSizeXs}"
+                     FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"/>
+        </Button>
+        <TextBlock Text="{Binding StatusBar.TokenRateLabel}" FontSize="{DynamicResource FontSizeXs}"
+                   FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextMuted}"
+                   VerticalAlignment="Center"/>
+        <Button Classes="ghost" Content="{Binding StatusBar.EstimatedCostLabel}" FontSize="{DynamicResource FontSizeXs}"
+                FontFamily="{DynamicResource MonoFontFamily}"
+                Padding="2,1" MinHeight="0" Foreground="{DynamicResource TextMuted}"
+                Command="{Binding StatusBar.ToggleCurrencyCommand}"/>
+        <controls:LucideIcon Data="{StaticResource IconAlertTriangle}" Width="10" Height="10"
+                             Foreground="{DynamicResource StatusDanger}"
+                             IsVisible="{Binding StatusBar.HasToolErrors}"/>
+        <Button Classes="ghost" Content="{Binding Layout.StatusBarStyleLabel}" FontSize="{DynamicResource FontSizeXs}"
+                Padding="4,1" MinHeight="0" Foreground="{DynamicResource TextMuted}"
+                Command="{Binding Layout.CycleStatusBarStyleCommand}"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+  </StackPanel>
 </UserControl>

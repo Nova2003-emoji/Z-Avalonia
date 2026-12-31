@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZCode.Domain.Localization;
 using ZCode.Domain.Rpc;
 using ZCode.Services;
 
@@ -27,8 +28,13 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
     private TurnMetricsDto? _active;
     private long _sessionTokens;
     private long _projectTokens;
+    private long _sessionToolCalls;
+    private long _sessionToolErrors;
+    private double _sessionAvgTokPerSec;
+    private double _sessionAvgTtftMs;
     private double _sessionCostUsd;
     private double _sessionCostCny;
+    private bool _hasSessionUsage;
     private int _usageRefreshRunning;
     private string? _usageSessionId;
 
@@ -114,17 +120,49 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
         LastMetrics = null;
         _sessionTokens = 0;
         _projectTokens = 0;
+        _sessionToolCalls = 0;
+        _sessionToolErrors = 0;
+        _sessionAvgTokPerSec = 0;
+        _sessionAvgTtftMs = 0;
         _sessionCostUsd = 0;
         _sessionCostCny = 0;
+        _hasSessionUsage = false;
         _usageSessionId = null;
         TokenRateLabel = "— tok/s";
         TtftLabel = "TTFT —";
-        TurnTokensLabel = "本轮 —";
-        SessionTokensLabel = "会话 —";
-        ProjectTokensLabel = "项目 —";
+        TurnTokensLabel = $"{AppStrings.Pick("本轮", "Turn")} —";
+        SessionTokensLabel = $"{AppStrings.Pick("会话", "Session")} —";
+        ProjectTokensLabel = $"{AppStrings.Pick("项目", "Project")} —";
         EstimatedCostLabel = $"≈ {CurrencySymbol}—";
-        ToolCallsLabel = "工具 —";
+        ToolCallsLabel = $"{AppStrings.Pick("工具", "Tools")} —";
         ToolErrors = 0;
+    }
+
+    /// <summary>Refresh localized prefixes when UI language changes at runtime.</summary>
+    public void RefreshLocalizedLabels()
+    {
+        if (LastMetrics is { } m)
+        {
+            TurnTokensLabel = $"{AppStrings.Pick("本轮", "Turn")} {FormatTokens(m.OutputTokens)}";
+            ToolCallsLabel = $"{AppStrings.Pick("工具", "Tools")} {FormatTokens(m.ToolCalls)}";
+        }
+        else if (_hasSessionUsage)
+        {
+            TurnTokensLabel = $"{AppStrings.Pick("本轮", "Turn")} —";
+            ToolCallsLabel = $"{AppStrings.Pick("工具", "Tools")} {FormatTokens(_sessionToolCalls)}";
+        }
+        else
+        {
+            TurnTokensLabel = $"{AppStrings.Pick("本轮", "Turn")} —";
+            ToolCallsLabel = $"{AppStrings.Pick("工具", "Tools")} —";
+        }
+
+        SessionTokensLabel = _hasSessionUsage
+            ? $"{AppStrings.Pick("会话", "Session")} {FormatTokens(_sessionTokens)}"
+            : $"{AppStrings.Pick("会话", "Session")} —";
+        ProjectTokensLabel = _projectTokens > 0
+            ? $"{AppStrings.Pick("项目", "Project")} {FormatTokens(_projectTokens)}"
+            : $"{AppStrings.Pick("项目", "Project")} —";
     }
 
     /// <summary>Fold one <c>evt.session.turnMetrics</c> or <c>session.turnMetrics</c> entry.</summary>
@@ -139,10 +177,14 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
         }
 
         LastMetrics = metrics;
-        TokenRateLabel = $"{metrics.TokPerSec:0.0} tok/s";
-        TtftLabel = metrics.TtftMs is { } ttft ? $"TTFT {ttft / 1000.0:0.0}s" : "TTFT —";
-        TurnTokensLabel = $"本轮 {FormatTokens(metrics.OutputTokens)}";
-        ToolCallsLabel = $"工具 {FormatTokens(metrics.ToolCalls)}";
+        TokenRateLabel = metrics.TokPerSec > 0 || metrics.OutputTokens > 0 || metrics.DurationMs > 0
+            ? $"{metrics.TokPerSec:0.0} tok/s"
+            : _sessionAvgTokPerSec > 0 ? $"{_sessionAvgTokPerSec:0.0} tok/s" : "— tok/s";
+        TtftLabel = metrics.TtftMs is { } ttft
+            ? $"TTFT {ttft / 1000.0:0.0}s"
+            : _sessionAvgTtftMs > 0 ? $"TTFT {_sessionAvgTtftMs / 1000.0:0.0}s" : "TTFT —";
+        TurnTokensLabel = $"{AppStrings.Pick("本轮", "Turn")} {FormatTokens(metrics.OutputTokens)}";
+        ToolCallsLabel = $"{AppStrings.Pick("工具", "Tools")} {FormatTokens(metrics.ToolCalls)}";
         ToolErrors = metrics.ToolErrors;
         if (metrics.IsRunning) _active = metrics;
         else _active = null;
@@ -194,7 +236,27 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
             _sessionTokens = session.Overview.TotalTokens;
             _sessionCostUsd = session.Overview.CostUsd;
             _sessionCostCny = session.Overview.CostCny;
-            SessionTokensLabel = $"会话 {FormatTokens(_sessionTokens)}";
+            _sessionToolCalls = session.Overview.ToolCalls;
+            _sessionToolErrors = session.Overview.ToolErrors;
+            _sessionAvgTokPerSec = session.Overview.AvgTokPerSec;
+            _sessionAvgTtftMs = session.Overview.AvgTtftMs;
+            _hasSessionUsage = true;
+            SessionTokensLabel = $"{AppStrings.Pick("会话", "Session")} {FormatTokens(_sessionTokens)}";
+
+            // Historical sessions (no live/in-memory turn yet) or idle fallback: surface real DB stats
+            // instead of leaving tok/s, TTFT, and tool count stuck at dashes/zeros.
+            if (_active is null)
+            {
+                if ((LastMetrics is null || LastMetrics.TokPerSec <= 0) && _sessionAvgTokPerSec > 0)
+                    TokenRateLabel = $"{_sessionAvgTokPerSec:0.0} tok/s";
+                if (LastMetrics?.TtftMs is null && _sessionAvgTtftMs > 0)
+                    TtftLabel = $"TTFT {_sessionAvgTtftMs / 1000.0:0.0}s";
+                if (LastMetrics is null && (_sessionToolCalls > 0 || session.Overview.Turns > 0))
+                {
+                    ToolCallsLabel = $"{AppStrings.Pick("工具", "Tools")} {FormatTokens(_sessionToolCalls)}";
+                    ToolErrors = _sessionToolErrors;
+                }
+            }
 
             var projectId = _projectId?.Invoke();
             if (!string.IsNullOrEmpty(projectId))
@@ -208,7 +270,7 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
                     TzOffsetMinutes = LocalOffsetMinutes(),
                 }, ct).ConfigureAwait(true);
                 _projectTokens = project.Overview.TotalTokens;
-                ProjectTokensLabel = $"项目 {FormatTokens(_projectTokens)}";
+                ProjectTokensLabel = $"{AppStrings.Pick("项目", "Project")} {FormatTokens(_projectTokens)}";
             }
 
             RenderCost();

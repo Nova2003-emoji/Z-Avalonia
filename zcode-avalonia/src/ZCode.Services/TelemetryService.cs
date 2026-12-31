@@ -55,7 +55,13 @@ public sealed class RpcTelemetryService : ITelemetryService
         if (parameters is not { } json) return;
         try
         {
-            var dto = JsonSerializer.Deserialize(json, ZCodeJson.Info<TurnMetricsDto>());
+            // Accept both flattened TurnMetricsDto (standard) and legacy nested `{ metrics: { ... } }`.
+            var target = json.ValueKind == JsonValueKind.Object &&
+                         json.TryGetProperty("metrics", out var nested) &&
+                         nested.ValueKind == JsonValueKind.Object
+                ? nested
+                : json;
+            var dto = JsonSerializer.Deserialize(target, ZCodeJson.Info<TurnMetricsDto>());
             if (dto is not null) TurnMetricsReceived?.Invoke(dto);
         }
         catch (JsonException ex)

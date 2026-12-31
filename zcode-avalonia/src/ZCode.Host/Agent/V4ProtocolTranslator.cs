@@ -661,8 +661,10 @@ public sealed class V4ProtocolTranslator
             RecordProjection(sessionId, payload?["snapshot"]);
         }
 
-        // Scan deltas for control.phase transitions
+        // Scan deltas for control.phase transitions and live turn activity
+        bool turnStarted = false;
         bool turnCompleted = false;
+        bool turnCompletedSuccess = false;
         if (payload?["deltas"] is JsonArray deltas)
         {
             foreach (var d in deltas)
@@ -674,12 +676,33 @@ public sealed class V4ProtocolTranslator
                     EmitStreamRecovery(sessionId, dObj["payload"] as JsonObject ?? dObj);
                     continue;
                 }
+                if (op is "row.appended" or "row.upserted" && dObj["row"] is JsonObject row)
+                {
+                    var rowKind = row["kind"]?.GetValue<string>();
+                    if (rowKind is "assistantText" or "reasoning" or "toolCall" or "subagent")
+                        turnStarted = true;
+                    continue;
+                }
+                if (string.Equals(op, "row.delta", StringComparison.Ordinal))
+                {
+                    turnStarted = true;
+                    continue;
+                }
                 if (!string.Equals(op, "state.updated", StringComparison.Ordinal))
                     continue;
-                var phase = dObj["patch"]?["control"]?["phase"]?.GetValue<string>();
-                if (phase is null) continue;
-                if (phase == "running")
+                if (dObj["patch"]?["control"] is not JsonObject control)
+                    continue;
+
+                var phase = control["phase"]?.GetValue<string>();
+                var stopState = control["stopState"]?.GetValue<string>();
+                var canStop = control["canStop"] is JsonValue csVal && csVal.TryGetValue<bool>(out var cs) ? cs : (bool?)null;
+                var sessionEnded = control["sessionEnded"] is JsonValue seVal && seVal.TryGetValue<bool>(out var se) && se;
+
+                if (phase is "running" or "prewarming" or "streaming" or "starting"
+                    || canStop == true
+                    || string.Equals(stopState, "stoppable", StringComparison.Ordinal))
                 {
+                    turnStarted = true;
                     _supervisor.MarkBusy();
                 }
                 else if (phase is "" or "draft")
@@ -689,10 +712,15 @@ public sealed class V4ProtocolTranslator
                 else if (phase == "completedSuccess")
                 {
                     turnCompleted = true;
+                    turnCompletedSuccess = true;
                     _supervisor.MarkIdle();
                 }
-                else
+                else if (phase is "completedError" or "stopped" or "cancelled" or "failed" or "idle"
+                    || canStop == false
+                    || string.Equals(stopState, "idle", StringComparison.Ordinal)
+                    || sessionEnded)
                 {
+                    turnCompleted = true;
                     _supervisor.MarkIdle();
                 }
             }
@@ -701,12 +729,12 @@ public sealed class V4ProtocolTranslator
         // Observe turn metrics
         if (!string.IsNullOrEmpty(sessionId))
         {
-            ObserveTurnMetrics(sessionId, payload, turnCompleted);
+            ObserveTurnMetrics(sessionId, payload, turnStarted, turnCompleted);
         }
 
         EmitSessionFrame(topic, subscriptionId, fromSeq, toSeq, deliveryKind, payload);
 
-        if (turnCompleted && !string.IsNullOrEmpty(sessionId))
+        if (turnCompletedSuccess && !string.IsNullOrEmpty(sessionId))
         {
             var title = GetTitle(sessionId) ?? "ZCode";
             _notifications.EmitTaskNotification(
@@ -751,12 +779,19 @@ public sealed class V4ProtocolTranslator
         return node is JsonValue jv && jv.TryGetValue(out value) && value >= 0;
     }
 
-    private void ObserveTurnMetrics(string sessionId, JsonNode? payload, bool forceComplete)
+    private void ObserveTurnMetrics(string sessionId, JsonNode? payload, bool turnStarted, bool forceComplete)
     {
         TurnMetricsSnapshot? toEmit = null;
         lock (_gate)
         {
-            if (_activeTrackers.TryGetValue(sessionId, out var tracker))
+            if (!_activeTrackers.TryGetValue(sessionId, out var tracker) && turnStarted)
+            {
+                var turnId = $"turn_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+                tracker = new TurnMetricsTracker(sessionId, turnId, modelId: null);
+                _activeTrackers[sessionId] = tracker;
+            }
+
+            if (tracker is not null)
             {
                 toEmit = tracker.ObservePayload(payload, forceComplete);
                 if (tracker.IsCompleted)
@@ -778,13 +813,8 @@ public sealed class V4ProtocolTranslator
 
         if (toEmit is not null)
         {
-            _events.Emit(DomainProtocol.Events.SessionTurnMetrics, w =>
-            {
-                w.WriteString("sessionId", toEmit.SessionId);
-                w.WriteString("turnId", toEmit.TurnId);
-                w.WritePropertyName("metrics");
-                toEmit.WriteJson(w);
-            });
+            // Emit flattened TurnMetricsDto properties inside the HostEventBus params envelope.
+            _events.Emit(DomainProtocol.Events.SessionTurnMetrics, w => toEmit.WriteJsonProperties(w));
         }
     }
 

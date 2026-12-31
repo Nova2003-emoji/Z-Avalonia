@@ -37,6 +37,12 @@ public sealed class TurnMetricsSnapshot
     public void WriteJson(Utf8JsonWriter w)
     {
         w.WriteStartObject();
+        WriteJsonProperties(w);
+        w.WriteEndObject();
+    }
+
+    public void WriteJsonProperties(Utf8JsonWriter w)
+    {
         w.WriteString("sessionId", SessionId);
         w.WriteString("turnId", TurnId);
         w.WriteString("status", Status);
@@ -69,7 +75,6 @@ public sealed class TurnMetricsSnapshot
         w.WriteNumber("inputTokens", InputTokens);
         w.WriteNumber("cacheReadTokens", CacheReadTokens);
         w.WriteNumber("cacheWriteTokens", CacheWriteTokens);
-        w.WriteEndObject();
     }
 }
 
@@ -88,6 +93,8 @@ public sealed class TurnMetricsTracker
     private readonly TimeProvider _timeProvider;
     private readonly long _startedAt;
     private readonly Dictionary<string, int> _rowChars = new(StringComparer.Ordinal);
+    private readonly Dictionary<long, string> _rowKinds = new();
+    private readonly Dictionary<long, string> _rowKeyById = new();
     private readonly HashSet<string> _seenToolCalls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _seenToolErrors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TurnToolCategoryStats> _toolStats = new(StringComparer.Ordinal);
@@ -99,6 +106,7 @@ public sealed class TurnMetricsTracker
     private long _thinkingMs;
     private long _toolMs;
     private int _outputChars;
+    private long _reportedOutputTokens;
     private double _peakTokPerSec;
     private long _inputTokens;
     private long _cacheReadTokens;
@@ -138,16 +146,29 @@ public sealed class TurnMetricsTracker
             {
                 if (delta is not JsonObject dObj) continue;
                 var op = dObj["op"]?.GetValue<string>();
-                if (op is "row.upserted" or "row.inserted" or "row.updated" && dObj["row"] is JsonObject row)
+                if (op is "row.appended" or "row.upserted" or "row.inserted" or "row.updated" && dObj["row"] is JsonObject row)
                 {
                     ObserveRow(row, now);
                 }
+                else if (op == "row.delta")
+                {
+                    ObserveDelta(dObj, now);
+                }
                 else if (op == "state.updated")
                 {
-                    var phase = dObj["patch"]?["control"]?["phase"]?.GetValue<string>();
-                    if (phase is "completedSuccess" or "completedError" or "stopped" or "cancelled" or "failed" or "idle")
+                    if (dObj["patch"]?["control"] is JsonObject control)
                     {
-                        forceComplete = true;
+                        var phase = control["phase"]?.GetValue<string>();
+                        var stopState = control["stopState"]?.GetValue<string>();
+                        var canStopFalse = control["canStop"] is JsonValue csVal && csVal.TryGetValue<bool>(out var cs) && !cs;
+                        var sessionEnded = control["sessionEnded"] is JsonValue seVal && seVal.TryGetValue<bool>(out var se) && se;
+                        if (phase is "completedSuccess" or "completedError" or "stopped" or "cancelled" or "failed" or "idle"
+                            || canStopFalse
+                            || string.Equals(stopState, "idle", StringComparison.Ordinal)
+                            || sessionEnded)
+                        {
+                            forceComplete = true;
+                        }
                     }
 
                     if (dObj["patch"]?["usage"] is JsonObject usage)
@@ -178,11 +199,15 @@ public sealed class TurnMetricsTracker
     {
         long durationMs = Math.Max(1, _updatedAt - _startedAt);
         long? ttftMs = _firstTokenAt.HasValue ? Math.Max(0, _firstTokenAt.Value - _startedAt) : null;
-        int estTokens = Math.Max(0, (_outputChars + 3) / 4);
-        double elapsedSecs = durationMs / 1000.0;
-        double avgTokPerSec = elapsedSecs > 0 ? estTokens / elapsedSecs : 0;
-        if (avgTokPerSec > _peakTokPerSec)
-            _peakTokPerSec = avgTokPerSec;
+        int estTokens = (int)Math.Max(_reportedOutputTokens, Math.Max(0, (_outputChars + 3) / 4));
+        double totalSecs = durationMs / 1000.0;
+        double genSecs = _firstTokenAt.HasValue
+            ? Math.Max(0.05, (_updatedAt - _firstTokenAt.Value) / 1000.0)
+            : totalSecs;
+        double tokPerSec = estTokens > 0 && genSecs > 0 ? estTokens / genSecs : 0;
+        double avgTokPerSec = estTokens > 0 && totalSecs > 0 ? estTokens / totalSecs : 0;
+        if (tokPerSec > _peakTokPerSec)
+            _peakTokPerSec = tokPerSec;
 
         var statsCopy = new Dictionary<string, TurnToolCategoryStats>(StringComparer.Ordinal);
         int totalCalls = 0;
@@ -213,7 +238,7 @@ public sealed class TurnMetricsTracker
             ToolMs = _toolMs,
             OutputChars = _outputChars,
             OutputTokens = estTokens,
-            TokPerSec = avgTokPerSec,
+            TokPerSec = tokPerSec,
             PeakTokPerSec = _peakTokPerSec,
             AvgTokPerSec = avgTokPerSec,
             ToolCalls = totalCalls,
@@ -228,8 +253,15 @@ public sealed class TurnMetricsTracker
     private void ObserveRow(JsonObject row, long now)
     {
         var kind = row["kind"]?.GetValue<string>() ?? string.Empty;
+        var hasRowId = CasCommandRunner.TryGetInt64(row["rowId"], out var rid);
         var rowKey = row["entityId"]?.GetValue<string>()
-            ?? (CasCommandRunner.TryGetInt64(row["rowId"], out var rid) ? $"row-{rid}" : string.Empty);
+            ?? (hasRowId ? $"row-{rid}" : string.Empty);
+
+        if (hasRowId)
+        {
+            if (!string.IsNullOrEmpty(kind)) _rowKinds[rid] = kind;
+            if (!string.IsNullOrEmpty(rowKey)) _rowKeyById[rid] = rowKey;
+        }
 
         if (kind is "assistantText" or "reasoning")
         {
@@ -252,11 +284,17 @@ public sealed class TurnMetricsTracker
                     _rowChars[rowKey] = text.Length;
                 }
             }
+            else if (text.Length > 0)
+            {
+                _outputChars += text.Length;
+            }
         }
-        else if (kind == "toolCall")
+        else if (kind is "toolCall" or "subagent")
         {
             var toolId = row["toolCallId"]?.GetValue<string>() ?? rowKey;
-            var toolName = row["toolName"]?.GetValue<string>() ?? "other";
+            var toolName = row["toolName"]?.GetValue<string>()
+                ?? row["name"]?.GetValue<string>()
+                ?? (kind == "subagent" ? "subagent" : "other");
             var category = CategorizeTool(toolName);
             if (!_toolStats.TryGetValue(category, out var stat))
             {
@@ -275,8 +313,9 @@ public sealed class TurnMetricsTracker
                 _toolMs = _toolStats.Values.Sum(s => s.DurationMs);
             }
 
-            var status = row["status"]?.GetValue<string>() ?? string.Empty;
-            if (status.Equals("error", StringComparison.OrdinalIgnoreCase) &&
+            var status = row["status"]?.GetValue<string>() ?? row["state"]?.GetValue<string>() ?? string.Empty;
+            if ((status.Equals("error", StringComparison.OrdinalIgnoreCase) ||
+                 status.Equals("failed", StringComparison.OrdinalIgnoreCase)) &&
                 !string.IsNullOrEmpty(toolId) &&
                 _seenToolErrors.Add(toolId))
             {
@@ -285,9 +324,42 @@ public sealed class TurnMetricsTracker
         }
     }
 
+    private void ObserveDelta(JsonObject delta, long now)
+    {
+        var append = delta["append"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(append)) return;
+
+        var deltaPath = delta["path"]?.GetValue<string>() ?? "text";
+        if (deltaPath is not ("text" or "reasoning" or "summaryText")) return;
+
+        var hasRowId = CasCommandRunner.TryGetInt64(delta["rowId"], out var rid);
+        string? rowKind = null;
+        if (hasRowId) _rowKinds.TryGetValue(rid, out rowKind);
+        if (rowKind is "userInput" or "systemNote") return;
+
+        if (!_firstTokenAt.HasValue)
+            _firstTokenAt = now;
+
+        if (deltaPath == "reasoning" || rowKind == "reasoning")
+        {
+            _thinkingStartedAt ??= now;
+            _thinkingMs = Math.Max(_thinkingMs, now - _thinkingStartedAt.Value);
+        }
+
+        _outputChars += append.Length;
+        if (hasRowId)
+        {
+            var key = _rowKeyById.TryGetValue(rid, out var existingKey) ? existingKey : $"row-{rid}";
+            _rowChars.TryGetValue(key, out var prev);
+            _rowChars[key] = prev + append.Length;
+        }
+    }
+
     private void ObserveUsage(JsonObject usage)
     {
         if (CasCommandRunner.TryGetInt64(usage["inputTokens"], out var inp)) _inputTokens = inp;
+        if (CasCommandRunner.TryGetInt64(usage["outputTokens"], out var outp) && outp > _reportedOutputTokens)
+            _reportedOutputTokens = outp;
         if (CasCommandRunner.TryGetInt64(usage["cacheReadTokens"], out var cr)) _cacheReadTokens = cr;
         if (CasCommandRunner.TryGetInt64(usage["cacheWriteTokens"], out var cw)) _cacheWriteTokens = cw;
     }

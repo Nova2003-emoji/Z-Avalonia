@@ -63,6 +63,17 @@ public static class SnapshotRunner
             await SettleAsync(900);
             Save(mainWindow, Path.Combine(directory, "main-light-1280x800.png"));
 
+            // 1b) context-popover-light.png (real rendered ContextInspectorPopup card)
+            viewModel.Context.IsPopoverOpen = true;
+            await SettleAsync(450);
+            SaveControl(
+                mainWindow.FindControl<ZCode.App.Views.Shell.ComposerView>("Composer")
+                    ?.FindControl<Avalonia.Controls.Primitives.Popup>("ContextInspectorPopup")
+                    ?.Child,
+                Path.Combine(directory, "context-popover-light.png"));
+            viewModel.Context.IsPopoverOpen = false;
+            await SettleAsync(150);
+
             // 2) main-dark-1280x800.png
             layout.ThemeMode = "dark";
             await SettleAsync(700);
@@ -174,6 +185,20 @@ public static class SnapshotRunner
 
         using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
         bitmap.Render(window);
+        bitmap.Save(path, PngBitmapEncoderOptions.Default);
+        var bytes = new FileInfo(path).Length;
+        Console.Error.WriteLine($"[snapshot] {Path.GetFileName(path)} {width}x{height} {bytes} bytes");
+    }
+
+    private static void SaveControl(Control? control, string path)
+    {
+        if (control is null) return;
+        var width = Math.Max(1, (int)Math.Ceiling(control.Bounds.Width));
+        var height = Math.Max(1, (int)Math.Ceiling(control.Bounds.Height));
+        if (width <= 1 || height <= 1) return;
+
+        using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+        bitmap.Render(control);
         bitmap.Save(path, PngBitmapEncoderOptions.Default);
         var bytes = new FileInfo(path).Length;
         Console.Error.WriteLine($"[snapshot] {Path.GetFileName(path)} {width}x{height} {bytes} bytes");

@@ -1311,4 +1311,129 @@ public sealed class Phase3AgentAndProtocolTests : IDisposable
         Assert.Equal(4200, composition.GetProperty("estimatedTokens").GetInt64());
         Assert.Equal(1, composition.GetProperty("categories").GetArrayLength());
     }
+
+    [Fact]
+    public async Task TurnMetrics_ObservesRowAppendedAndRowDeltaAndEmitsFlattenedEvent()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_000_000));
+        var tracker = new TurnMetricsTracker("sess-tm", "turn-1", "deepseek/v4.1", clock);
+
+        // Real v4 wire shape: row.appended (empty streaming row) -> row.delta chunks -> toolCall -> state.updated(canStop=false)
+        tracker.ObservePayload(new JsonObject
+        {
+            ["deltas"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["op"] = "row.appended",
+                    ["row"] = new JsonObject { ["rowId"] = 10, ["kind"] = "assistantText", ["entityId"] = "a-1", ["text"] = "", ["state"] = "streaming" },
+                },
+                new JsonObject
+                {
+                    ["op"] = "row.appended",
+                    ["row"] = new JsonObject { ["rowId"] = 11, ["kind"] = "toolCall", ["toolCallId"] = "tc-1", ["toolName"] = "Bash", ["status"] = "running" },
+                },
+            },
+        });
+
+        clock.Advance(TimeSpan.FromMilliseconds(400));
+        tracker.ObservePayload(new JsonObject
+        {
+            ["deltas"] = new JsonArray
+            {
+                new JsonObject { ["op"] = "row.delta", ["rowId"] = 10, ["path"] = "text", ["append"] = new string('a', 160) },
+                new JsonObject
+                {
+                    ["op"] = "row.appended",
+                    ["row"] = new JsonObject { ["rowId"] = 12, ["kind"] = "toolCall", ["toolCallId"] = "tc-2", ["toolName"] = "Read", ["status"] = "error" },
+                },
+            },
+        });
+
+        clock.Advance(TimeSpan.FromMilliseconds(600));
+        var finalSnap = tracker.ObservePayload(new JsonObject
+        {
+            ["deltas"] = new JsonArray
+            {
+                new JsonObject { ["op"] = "row.delta", ["rowId"] = 10, ["path"] = "text", ["append"] = new string('b', 160) },
+                new JsonObject
+                {
+                    ["op"] = "state.updated",
+                    ["patch"] = new JsonObject
+                    {
+                        ["control"] = new JsonObject { ["canStop"] = false, ["stopState"] = "idle" },
+                    },
+                },
+            },
+        });
+
+        Assert.NotNull(finalSnap);
+        Assert.True(tracker.IsCompleted);
+        Assert.Equal("completed", finalSnap!.Status);
+        Assert.Equal(400, finalSnap.TtftMs);
+        Assert.Equal(320, finalSnap.OutputChars);
+        Assert.Equal(80, finalSnap.OutputTokens);
+        Assert.True(finalSnap.TokPerSec > 50, $"Expected tok/s > 50, got {finalSnap.TokPerSec}");
+        Assert.Equal(2, finalSnap.ToolCalls);
+        Assert.Equal(1, finalSnap.ToolErrors);
+
+        // Verify V4ProtocolTranslator emits flat TurnMetricsDto (not nested under "metrics")
+        var eventBus = new HostEventBus("tm-flat");
+        var emitted = new List<string>();
+        using var sub = eventBus.Subscribe(bytes => emitted.Add(Encoding.UTF8.GetString(bytes)));
+        var supervisor = new AgentSupervisor(new FakeAgentFactory(ws => new FakeAgentClient { WorkspacePath = ws }),
+            eventBus, new AgentSupervisorOptions { EnableReaper = false });
+        await using var life = supervisor;
+        var translator = new V4ProtocolTranslator(supervisor, eventBus, new ZCode.Host.Handlers.NotificationHandlers(eventBus));
+        translator.ArmTurnTracker("sess-flat", "turn-flat", "deepseek/v4.1");
+
+        var agent = new FakeAgentClient { WorkspacePath = _tempWorkspace };
+        translator.AttachAgent(agent);
+        agent.EmitNotification("v4/conversation/frame", new JsonObject
+        {
+            ["topic"] = "conversation/sess-flat",
+            ["frame"] = new JsonObject
+            {
+                ["payload"] = new JsonObject
+                {
+                    ["deltas"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["op"] = "row.appended",
+                            ["row"] = new JsonObject { ["rowId"] = 1, ["kind"] = "toolCall", ["toolCallId"] = "tc-x", ["toolName"] = "Bash", ["status"] = "success" },
+                        },
+                        new JsonObject
+                        {
+                            ["op"] = "row.delta",
+                            ["rowId"] = 2,
+                            ["path"] = "text",
+                            ["append"] = "Hello world streaming reply!",
+                        },
+                        new JsonObject
+                        {
+                            ["op"] = "state.updated",
+                            ["patch"] = new JsonObject { ["control"] = new JsonObject { ["phase"] = "completedSuccess" } },
+                        },
+                    },
+                },
+            },
+        });
+
+        var metricsEvent = emitted.Single(raw => raw.Contains("\"evt.session.turnMetrics\"", StringComparison.Ordinal));
+        using var doc = JsonDocument.Parse(metricsEvent);
+        var p = doc.RootElement.GetProperty("params");
+        Assert.False(p.TryGetProperty("metrics", out _), "evt.session.turnMetrics must be flattened for TurnMetricsDto");
+        Assert.Equal("sess-flat", p.GetProperty("sessionId").GetString());
+        Assert.Equal(1, p.GetProperty("toolCalls").GetInt32());
+        Assert.True(p.GetProperty("tokPerSec").GetDouble() > 0);
+        Assert.True(p.TryGetProperty("ttftMs", out _));
+    }
+
+    private sealed class FakeTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+        public void Advance(TimeSpan delta) => _now += delta;
+        public override DateTimeOffset GetUtcNow() => _now;
+    }
 }

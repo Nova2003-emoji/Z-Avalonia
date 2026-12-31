@@ -59,7 +59,7 @@
   </Window.Styles>
 
   <Grid x:Name="ShellRoot" Background="{DynamicResource BgCanvas}">
-    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource BgCanvas}">
+    <Grid RowDefinitions="Auto,*" Background="{DynamicResource BgCanvas}">
       <shell:TitleBarView Grid.Row="0" x:Name="TitleBar" />
 
       <Grid Grid.Row="1" x:Name="WorkspaceGrid" ColumnDefinitions="Auto,Auto,*">
@@ -84,7 +84,7 @@
               Background="{DynamicResource BgCanvas}"
               DragDrop.AllowDrop="True">
           <shell:TranscriptView Grid.Row="0" x:Name="Transcript" />
-          <shell:ComposerView Grid.Row="1" x:Name="Composer" Margin="16,4,16,12" />
+          <shell:ComposerView Grid.Row="1" x:Name="Composer" Margin="16,4,16,8" />
           <Border Grid.Row="2" x:Name="TerminalSplitter" Classes="resizeHandle"
                   Height="6" Margin="16,0" Cursor="SizeNorthSouth"
                   ToolTip.Tip="{DynamicResource Str_Splitter_Terminal}"
@@ -141,8 +141,6 @@
           <shell:SettingsView x:Name="EmbeddedSettings" DataContext="{Binding Settings}" />
         </Border>
       </Grid>
-
-      <shell:StatusBarView Grid.Row="2" />
     </Grid>
 
     <!-- Session action menu: a plain same-window overlay (IME-safe). -->

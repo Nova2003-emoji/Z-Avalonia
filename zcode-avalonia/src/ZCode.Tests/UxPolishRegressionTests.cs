@@ -654,4 +654,58 @@ public sealed class UxPolishRegressionTests : IDisposable
             if (File.Exists(tempPath)) File.Delete(tempPath);
         }
     }
+
+    [Fact]
+    public async Task StatusBarViewModel_seeds_historical_rate_ttft_and_tools_from_usage_detail()
+    {
+        var telemetry = new StubTelemetryService(new UsageDetailResult
+        {
+            Overview = new UsageOverviewDto
+            {
+                TotalTokens = 39_900,
+                AvgTokPerSec = 46.8,
+                AvgTtftMs = 820,
+                ToolCalls = 7,
+                ToolErrors = 1,
+                Turns = 3,
+                CostUsd = 0.0110,
+                CostCny = 0.0798,
+            },
+        });
+        using var statusBar = new StatusBarViewModel(telemetry, () => "sess_hist");
+        await statusBar.LoadAsync();
+
+        Assert.Equal("46.8 tok/s", statusBar.TokenRateLabel);
+        Assert.Equal("TTFT 0.8s", statusBar.TtftLabel);
+        Assert.Equal("会话 39.9K", statusBar.SessionTokensLabel);
+        Assert.Equal("工具 7", statusBar.ToolCallsLabel);
+        Assert.True(statusBar.HasToolErrors);
+    }
+
+    [Fact]
+    public void Metrics_strip_lives_under_composer_and_not_duplicated_at_window_bottom()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "ZCode.App")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var root = dir!.FullName;
+        var composer = File.ReadAllText(Path.Combine(root, "src", "ZCode.App", "Views", "Shell", "ComposerView.axaml"));
+        var mainWindow = File.ReadAllText(Path.Combine(root, "src", "ZCode.App", "Views", "MainWindow.axaml"));
+
+        Assert.Contains("x:Name=\"ComposerMetricsStrip\"", composer, StringComparison.Ordinal);
+        Assert.DoesNotContain("<shell:StatusBarView", mainWindow, StringComparison.Ordinal);
+    }
+
+    private sealed class StubTelemetryService(UsageDetailResult detail) : ITelemetryService
+    {
+        public event Action<TurnMetricsDto>? TurnMetricsReceived { add { } remove { } }
+        public Task<SessionTurnMetricsResult> GetTurnMetricsAsync(string? sessionId = null, string? turnId = null, CancellationToken ct = default) =>
+            Task.FromResult(new SessionTurnMetricsResult { SessionId = sessionId });
+        public Task<UsageDetailResult> GetUsageDetailAsync(UsageDetailParams parameters, CancellationToken ct = default) =>
+            Task.FromResult(detail);
+        public Task<UsageExportResult> ExportUsageAsync(UsageExportParams parameters, CancellationToken ct = default) =>
+            Task.FromResult(new UsageExportResult());
+        public void Dispose() { }
+    }
 }
