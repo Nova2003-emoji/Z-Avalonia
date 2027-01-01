@@ -444,13 +444,13 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public double RightDrawerOpacity => RightDrawerOpen ? 1.0 : 0.0;
 
-    /// <summary><c>home</c> | <c>files</c> | <c>git</c> | <c>plans</c> | <c>background</c> | <c>workflows</c> | <c>tool</c>.</summary>
+    /// <summary><c>home</c> | <c>files</c> | <c>git</c> | <c>plans</c> | <c>background</c> | <c>workflows</c> | <c>tool</c> | <c>webpreview</c>.</summary>
     public string RightDrawerTab
     {
         get => field;
         set
         {
-            var normalized = Normalize(value, "home", "git", "files", "plans", "background", "workflows", "tool");
+            var normalized = Normalize(value, "home", "git", "files", "plans", "background", "workflows", "tool", "webpreview");
             if (field == normalized) return;
             field = normalized;
             NotifyFieldChanged(nameof(RightDrawerTab));
@@ -461,6 +461,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             OnPropertyChanged(nameof(IsBackgroundTab));
             OnPropertyChanged(nameof(IsWorkflowsTab));
             OnPropertyChanged(nameof(IsToolTab));
+            OnPropertyChanged(nameof(IsWebPreviewTab));
         }
     }
 
@@ -471,6 +472,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     public bool IsBackgroundTab => RightDrawerTab == "background";
     public bool IsWorkflowsTab => RightDrawerTab == "workflows";
     public bool IsToolTab => RightDrawerTab == "tool";
+    public bool IsWebPreviewTab => RightDrawerTab == "webpreview";
 
     public double RightDrawerWidth
     {
@@ -743,7 +745,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             SidebarWidth = Clamp(state.SidebarWidth, MinSidebarWidth, MaxSidebarWidth, DefaultSidebarWidth);
             SidebarMode = Normalize(state.SidebarMode, "project", "pinned", "timeline", "unread");
             RightDrawerOpen = state.RightDrawerOpen;
-            RightDrawerTab = Normalize(state.RightDrawerTab, "home", "git", "files", "plans", "background", "workflows", "tool");
+            RightDrawerTab = Normalize(state.RightDrawerTab, "home", "git", "files", "plans", "background", "workflows", "tool", "webpreview");
             RightDrawerWidth = Clamp(state.RightDrawerWidth, MinRightDrawerWidth, MaxRightDrawerWidth,
                 DefaultRightDrawerWidth);
             TerminalVisible = state.TerminalVisible;

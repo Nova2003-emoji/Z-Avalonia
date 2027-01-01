@@ -5,6 +5,7 @@
              xmlns:session="using:ZCode.ViewModels.Session"
              xmlns:settings="using:ZCode.ViewModels.Settings"
              xmlns:controls="using:ZCode.Controls"
+             xmlns:preview="using:ZCode.Controls.Preview"
              x:Class="ZCode.App.Views.Shell.RightDrawerView"
              x:DataType="vm:MainViewModel">
   <UserControl.Styles>
@@ -223,6 +224,9 @@
                             <controls:LucideIcon Data="{StaticResource IconSparkles}" Width="13" Height="13"
                                                  Foreground="{DynamicResource TextSecondary}"
                                                  IsVisible="{Binding IsTool}"/>
+                            <controls:LucideIcon Data="{StaticResource IconGlobe}" Width="13" Height="13"
+                                                 Foreground="{DynamicResource AccentPrimary}"
+                                                 IsVisible="{Binding IsWebPreview}"/>
                             <controls:LucideIcon IconKey="{Binding FileIconKey}" Width="13" Height="13"
                                                  Foreground="{DynamicResource AccentPrimary}"
                                                  IsVisible="{Binding IsFileTab}"/>
@@ -409,6 +413,24 @@
                     <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
                             AutomationProperties.AutomationId="DrawerHomeOpenBackground"
                             Command="{Binding OpenBackgroundTasksCommand}"/>
+                  </Grid>
+                </Border>
+
+                <!-- Web 预览（仅当 Web Preview Studio 插件启用时显示） -->
+                <Border Classes="launcherRow" IsVisible="{Binding IsWebPreviewStudioActive}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10"
+                            Background="{DynamicResource BgElevated}"
+                            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                      <controls:LucideIcon Data="{StaticResource IconGlobe}" Width="17" Height="17"
+                                           Foreground="{DynamicResource AccentPrimary}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{DynamicResource Str_Drawer_WebPreview}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Classes="launcherOpen" Content="{DynamicResource Str_Common_Open}"
+                            AutomationProperties.AutomationId="DrawerHomeOpenWebPreview"
+                            Command="{Binding OpenWebPreviewCommand}"/>
                   </Grid>
                 </Border>
               </UniformGrid>
@@ -822,11 +844,11 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                      <!-- Markdown Preview / Source segmented toggle -->
+                      <!-- Markdown / HTML Preview / Source segmented toggle -->
                       <Border Classes="segmentedTrack" Padding="2" Height="26"
-                              IsVisible="{Binding CanPreviewMarkdown}" VerticalAlignment="Center">
+                              IsVisible="{Binding CanPreview}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="2">
-                          <Button Classes="fileModePill" Classes.active="{Binding IsMarkdownPreview}"
+                          <Button Classes="fileModePill" Classes.active="{Binding IsPreviewMode}"
                                   Command="{Binding SwitchToPreviewCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                               <controls:LucideIcon Data="{StaticResource IconEye}" Width="12" Height="12"
@@ -844,6 +866,26 @@
                           </Button>
                         </StackPanel>
                       </Border>
+
+                      <!-- HTML JS sandbox toggle -->
+                      <Button Classes="fileModePill" Classes.active="{Binding AllowHtmlScripts}"
+                              IsVisible="{Binding CanPreviewHtml}"
+                              Command="{Binding ToggleHtmlScriptsCommand}"
+                              ToolTip.Tip="{DynamicResource Str_Drawer_HtmlScriptsOnTip}">
+                        <TextBlock Text="{Binding HtmlScriptsLabel}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="{DynamicResource FontSizeXs}"
+                                   VerticalAlignment="Center"/>
+                      </Button>
+
+                      <!-- Open HTML preview in system browser -->
+                      <Button Classes="ghost-icon" Width="26" Height="26"
+                              IsVisible="{Binding CanPreviewHtml}"
+                              Click="OnOpenHtmlExternalClick"
+                              ToolTip.Tip="{DynamicResource Str_Drawer_HtmlOpenExternalTip}">
+                        <controls:LucideIcon Data="{StaticResource IconExternalLink}" Width="13" Height="13"
+                                             Foreground="{DynamicResource TextSecondary}"/>
+                      </Button>
 
                       <Button Classes="ghost-icon" Width="26" Height="26"
                               Command="{Binding ReloadCommand}"
@@ -920,6 +962,54 @@
                       <controls:MarkdownHost Markdown="{Binding Content}"/>
                     </ScrollViewer>
                   </Border>
+
+                  <!-- Pluggable HTML document preview (lazy-loaded, idle-recycled) -->
+                  <Grid Grid.Row="3" RowDefinitions="Auto,*" IsVisible="{Binding ShowHtmlPreview}">
+                    <!-- Console / runtime error pill bar (visible ONLY when Web Preview Studio is active & errors > 0) -->
+                    <Border Grid.Row="0"
+                            AutomationProperties.AutomationId="HtmlFilePreviewErrorBar"
+                            IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ShowPreviewErrorBadge}"
+                            Background="{DynamicResource StatusDangerBg}"
+                            BorderBrush="{DynamicResource StatusDanger}"
+                            BorderThickness="1" CornerRadius="8" Padding="8,5" Margin="0,0,0,8">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                        <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAlertTriangle}"
+                                             Width="13" Height="13"
+                                             Foreground="{DynamicResource StatusDanger}"
+                                             VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PreviewErrorBadgeLabel}"
+                                   FontSize="{DynamicResource FontSizeXs}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource StatusDanger}"
+                                   VerticalAlignment="Center"/>
+                        <Button Grid.Column="2" Classes="primary"
+                                AutomationProperties.AutomationId="HtmlFileSendErrorsButton"
+                                Content="{DynamicResource Str_Drawer_WebPreviewSendErrors}"
+                                FontSize="{DynamicResource FontSizeXs}" Padding="8,3" MinHeight="24"
+                                Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SendPreviewErrorsToAgentCommand}"
+                                ToolTip.Tip="{DynamicResource Str_Drawer_WebPreviewSendErrorsTip}"/>
+                        <Button Grid.Column="3" Classes="ghost-icon" Width="24" Height="24"
+                                Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ClearPreviewErrorsCommand}"
+                                ToolTip.Tip="{DynamicResource Str_Drawer_WebPreviewClearErrorsTip}">
+                          <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
+                                               Foreground="{DynamicResource StatusDanger}"/>
+                        </Button>
+                      </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource BgCanvas}"
+                            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                            CornerRadius="10" ClipToBounds="True">
+                      <preview:HtmlPreviewHost IsActive="{Binding ShowHtmlPreview}"
+                                               WorkspaceRoot="{Binding WorkspaceRoot}"
+                                               RelativePath="{Binding RelativePath}"
+                                               HtmlContent="{Binding Content}"
+                                               IsDirty="{Binding IsDirty}"
+                                               AllowJavaScript="{Binding AllowHtmlScripts}"
+                                               Revision="{Binding PreviewRevision}"/>
+                    </Border>
+                  </Grid>
 
                   <!-- Full-height code / Markdown source editor -->
                   <TextBox Grid.Row="3" IsVisible="{Binding ShowCodeEditor}"
@@ -1141,6 +1231,107 @@
             </ScrollViewer>
             <Button Grid.Row="2" Content="打开工作流编辑器" FontSize="{DynamicResource FontSizeSm}"
                     Margin="0,8,0,0" Command="{Binding OpenWorkflowsCommand}"/>
+          </Grid>
+
+          <!-- Web Preview Studio: Local Dev Server Live Preview panel (loopback-only) -->
+          <Grid RowDefinitions="Auto,Auto,Auto,*"
+                AutomationProperties.AutomationId="WebPreviewDevServerPanel"
+                IsVisible="{Binding IsWebPreviewPanelVisible}">
+            <!-- URL toolbar -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,8">
+              <Border Grid.Column="0" CornerRadius="8" Height="30" Padding="8,0"
+                      Background="{DynamicResource BgElevated}"
+                      BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                  <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconGlobe}" Width="13" Height="13"
+                                       Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                  <TextBox Grid.Column="1" x:Name="WebPreviewUrlBox"
+                           AutomationProperties.AutomationId="WebPreviewUrlBox"
+                           Classes="flat"
+                           FontFamily="{DynamicResource MonoFontFamily}"
+                           FontSize="{DynamicResource FontSizeXs}"
+                           VerticalAlignment="Center"
+                           Text="{Binding WebPreview.UrlInput, Mode=TwoWay}"
+                           PlaceholderText="{DynamicResource Str_Drawer_WebPreviewUrlPlaceholder}"
+                           KeyDown="OnWebPreviewUrlKeyDown"/>
+                </Grid>
+              </Border>
+              <Button Grid.Column="1" Classes="primary"
+                      AutomationProperties.AutomationId="WebPreviewGoButton"
+                      Content="{DynamicResource Str_Drawer_WebPreviewGo}"
+                      FontSize="{DynamicResource FontSizeXs}" Padding="10,4" MinHeight="30"
+                      Command="{Binding WebPreview.NavigateCommand}"/>
+              <Button Grid.Column="2" Classes="ghost-icon" Width="30" Height="30"
+                      Command="{Binding WebPreview.ReloadCommand}"
+                      ToolTip.Tip="{DynamicResource Str_Drawer_WebPreviewReloadTip}">
+                <controls:LucideIcon Data="{StaticResource IconRefresh}" Width="13" Height="13"
+                                     Foreground="{DynamicResource TextSecondary}"/>
+              </Button>
+              <Button Grid.Column="3" Classes="ghost-icon" Width="30" Height="30"
+                      Command="{Binding WebPreview.OpenExternalCommand}"
+                      ToolTip.Tip="{DynamicResource Str_Drawer_WebPreviewOpenExternalTip}">
+                <controls:LucideIcon Data="{StaticResource IconExternalLink}" Width="13" Height="13"
+                                     Foreground="{DynamicResource TextSecondary}"/>
+              </Button>
+            </Grid>
+
+            <!-- Loopback security guardrail error banner -->
+            <Border Grid.Row="1"
+                    AutomationProperties.AutomationId="WebPreviewValidationErrorBanner"
+                    IsVisible="{Binding WebPreview.HasValidationError}"
+                    Background="{DynamicResource StatusDangerBg}"
+                    BorderBrush="{DynamicResource StatusDanger}" BorderThickness="1"
+                    CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAlertTriangle}"
+                                     Width="14" Height="14"
+                                     Foreground="{DynamicResource StatusDanger}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding WebPreview.ValidationError}"
+                           FontSize="{DynamicResource FontSizeXs}"
+                           Foreground="{DynamicResource StatusDanger}"
+                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <!-- Console / runtime error pill bar (visible ONLY when Web Preview Studio is active & errors > 0) -->
+            <Border Grid.Row="2"
+                    AutomationProperties.AutomationId="WebPreviewErrorBar"
+                    IsVisible="{Binding ShowPreviewErrorBadge}"
+                    Background="{DynamicResource StatusDangerBg}"
+                    BorderBrush="{DynamicResource StatusDanger}" BorderThickness="1"
+                    CornerRadius="8" Padding="8,5" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <controls:LucideIcon Grid.Column="0" Data="{StaticResource IconAlertTriangle}"
+                                     Width="13" Height="13"
+                                     Foreground="{DynamicResource StatusDanger}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding PreviewErrorBadgeLabel}"
+                           FontSize="{DynamicResource FontSizeXs}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource StatusDanger}" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Classes="primary"
+                        AutomationProperties.AutomationId="WebPreviewSendErrorsButton"
+                        Content="{DynamicResource Str_Drawer_WebPreviewSendErrors}"
+                        FontSize="{DynamicResource FontSizeXs}" Padding="8,3" MinHeight="24"
+                        Command="{Binding SendPreviewErrorsToAgentCommand}"
+                        ToolTip.Tip="{DynamicResource Str_Drawer_WebPreviewSendErrorsTip}"/>
+                <Button Grid.Column="3" Classes="ghost-icon" Width="24" Height="24"
+                        Command="{Binding ClearPreviewErrorsCommand}"
+                        ToolTip.Tip="{DynamicResource Str_Drawer_WebPreviewClearErrorsTip}">
+                  <controls:LucideIcon Data="{StaticResource IconClose}" Width="11" Height="11"
+                                       Foreground="{DynamicResource StatusDanger}"/>
+                </Button>
+              </Grid>
+            </Border>
+
+            <!-- Pooled WebView host in loopback Dev Server mode -->
+            <Border Grid.Row="3"
+                    Background="{DynamicResource BgCanvas}"
+                    BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                    CornerRadius="10" ClipToBounds="True">
+              <preview:HtmlPreviewHost IsActive="{Binding IsWebPreviewPanelVisible}"
+                                       IsDevServerMode="True"
+                                       DirectUrl="{Binding WebPreview.ActiveUrl}"
+                                       Revision="{Binding WebPreview.Revision}"/>
+            </Border>
           </Grid>
         </Grid>
       </Grid>

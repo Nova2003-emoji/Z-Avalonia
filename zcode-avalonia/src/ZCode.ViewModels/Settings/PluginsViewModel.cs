@@ -195,6 +195,10 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
             {
                 IsDecisionConfigOpen = false;
             }
+            else if (string.Equals(plugin.Id, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal))
+            {
+                IsWebPreviewConfigOpen = false;
+            }
             RebuildAllPluginLists();
             StatusText = $"已卸载 {plugin.Name}（已恢复原版逻辑，可在插件市场重新安装）";
             return;
@@ -231,6 +235,12 @@ public sealed partial class PluginsViewModel : ObservableObject, IDisposable
                 LoadDecisionConfigFields();
                 RefreshDecisionAudits();
                 IsDecisionConfigOpen = true;
+            }
+            else if (string.Equals(entry.ClientPluginId, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal))
+            {
+                IsMarketplaceOpen = false;
+                LoadWebPreviewConfigFields();
+                IsWebPreviewConfigOpen = true;
             }
             return;
         }

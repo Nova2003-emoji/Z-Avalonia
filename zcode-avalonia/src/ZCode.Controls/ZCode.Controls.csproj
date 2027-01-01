@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
     <PackageReference Include="TKCode.Arc" />
     <PackageReference Include="TKCode.Arc.StreamMark" />
     <PackageReference Include="TKCode.Arc.Markdown" />

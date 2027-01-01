@@ -339,15 +339,15 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
         using var vm = new PluginsViewModel(plugins: plugins, clientPlugins: reg);
         await vm.LoadAsync();
 
-        // Counts: 3 native + 1 zcode-official + 1 claude-official + 1 restorable = 6 total.
-        Assert.Equal(6, vm.AllMarketplaceCount);
-        Assert.Equal(3, vm.NativeMarketplaceCount);
+        // Counts: 4 native + 1 zcode-official + 1 claude-official + 1 restorable = 7 total.
+        Assert.Equal(7, vm.AllMarketplaceCount);
+        Assert.Equal(4, vm.NativeMarketplaceCount);
         Assert.Equal(2, vm.ZcodeOfficialMarketplaceCount); // spreadsheets + zcode-guide
         Assert.Equal(1, vm.ClaudeOfficialMarketplaceCount);
         Assert.Equal(1, vm.RestorableBuiltinsCount);
 
         vm.SelectMarketplaceGroupCommand.Execute(PluginMarketplaceGroups.Native);
-        Assert.Equal(3, vm.FilteredMarketplaceItems.Count);
+        Assert.Equal(4, vm.FilteredMarketplaceItems.Count);
         Assert.All(vm.FilteredMarketplaceItems, i => Assert.True(i.IsClientPlugin));
 
         vm.SelectMarketplaceGroupCommand.Execute(PluginMarketplaceGroups.ZcodeOfficial);
@@ -646,6 +646,60 @@ public sealed class UnifiedPluginMarketplaceTests : IDisposable
         now = now.AddMinutes(15);
         await vm.SyncOfficialMarketplaceAsync(force: true);
         Assert.Equal(2, plugins.AddedMarketplaces.Count(s => s == OfficialMarketplaceConstants.ZAvaloniaPluginsRepoSource));
+    }
+
+    // ── 8. Cross-repo Z-Avalonia-Plugins catalog parsing (including browser-harness-mcp) ──
+
+    [Fact]
+    public async Task OfficialCatalogClient_ParsesBrowserHarnessMcp_AndResolvesDisplayCatalog()
+    {
+        const string json = """
+            {
+              "name": "z-avalonia-plugins",
+              "description": "Community and companion plugin marketplace for ZCode Avalonia and ZCode CLI.",
+              "plugins": [
+                {
+                  "name": "browser-harness-mcp",
+                  "version": "0.1.0",
+                  "displayName": "Browser Harness MCP",
+                  "description": "Zero-dependency swappable-engine headless browser MCP server (CDP or static HTTP).",
+                  "category": "development",
+                  "author": { "name": "Nova2003-emoji" },
+                  "tags": ["browser", "cdp", "mcp", "headless", "testing"],
+                  "componentTypes": ["mcp", "skill", "command"],
+                  "source": "./plugins/browser-harness-mcp",
+                  "listing": {
+                    "displayName": "Browser Harness MCP",
+                    "category": "development",
+                    "publisherType": "community",
+                    "tags": ["browser", "cdp", "mcp"]
+                  }
+                }
+              ]
+            }
+            """;
+
+        using var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        });
+        using var http = new HttpClient(handler);
+        using var client = new HttpOfficialMarketplaceCatalogClient(http);
+
+        var result = await client.FetchAsync(OfficialMarketplaceConstants.ZAvaloniaPluginsCatalogUrl);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(OfficialMarketplaceConstants.ZAvaloniaPluginsId, result.MarketplaceId);
+        var entry = Assert.Single(result.Plugins);
+        Assert.Equal("browser-harness-mcp@z-avalonia-plugins", entry.Id);
+        Assert.NotNull(entry.ComponentTypes);
+        Assert.Equal(["mcp", "skill", "command"], entry.ComponentTypes!);
+        Assert.Null(entry.Listing?.Webview);
+        Assert.Null(entry.Listing?.UiPages);
+        Assert.Null(entry.Listing?.UiSurfaces);
+        Assert.Equal("IconGlobe", PluginDisplayCatalog.ResolveIconKey(entry.Id, entry.Name, entry.Category, isClientPlugin: false));
+        Assert.Equal("无头浏览器自动化 MCP", PluginDisplayCatalog.ResolveDisplayName(entry.Id, entry.Name, entry.DisplayName));
+        Assert.Contains("CDP", PluginDisplayCatalog.ResolveDescription(entry.Id, entry.Name, entry.Description));
     }
 
     // ── Test doubles ──────────────────────────────────────────────────────────────────────

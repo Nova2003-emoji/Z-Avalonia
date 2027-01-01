@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Models;
+using ZCode.Domain.Preview;
 using ZCode.Services.ClientPlugins;
 
 namespace ZCode.ViewModels.Settings;
@@ -77,6 +78,45 @@ public sealed partial class PluginsViewModel
     [ObservableProperty]
     public partial bool IsTestingDecisionModel { get; set; }
 
+    // ── Web Preview Studio inline configuration ─────────────────────────────────
+
+    [ObservableProperty]
+    public partial bool IsWebPreviewConfigOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string WebPreviewEnginePreference { get; set; } = WebPreviewStudioConfig.EngineAuto;
+
+    [ObservableProperty]
+    public partial string WebPreviewIdleRecycleSeconds { get; set; } = "20";
+
+    [ObservableProperty]
+    public partial bool WebPreviewAllowCdnScripts { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool WebPreviewCaptureConsoleErrors { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string WebPreviewDefaultDevServerUrl { get; set; } = WebPreviewStudioConfig.FallbackDevServerUrl;
+
+    [ObservableProperty]
+    public partial string WebPreviewConfigStatus { get; set; } = "修改后点击「保存配置」立即生效；停用或卸载扩展后自动恢复原版零注入模式。";
+
+    public bool IsWebPreviewEngineAuto =>
+        string.Equals(WebPreviewEnginePreference, WebPreviewStudioConfig.EngineAuto, StringComparison.Ordinal);
+
+    public bool IsWebPreviewEngineNative =>
+        string.Equals(WebPreviewEnginePreference, WebPreviewStudioConfig.EngineNativeWebView, StringComparison.Ordinal);
+
+    public bool IsWebPreviewEngineExternal =>
+        string.Equals(WebPreviewEnginePreference, WebPreviewStudioConfig.EngineExternalBrowser, StringComparison.Ordinal);
+
+    partial void OnWebPreviewEnginePreferenceChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsWebPreviewEngineAuto));
+        OnPropertyChanged(nameof(IsWebPreviewEngineNative));
+        OnPropertyChanged(nameof(IsWebPreviewEngineExternal));
+    }
+
     public string DecisionApiKeyHint =>
         _clientPlugins?.HasStoredDecisionApiKey == true
             ? "已保存本地 API Key（留空保持不变，输入新值可覆盖）"
@@ -95,6 +135,7 @@ public sealed partial class PluginsViewModel
         }
         if (_clientPlugins is null) return;
         LoadDecisionConfigFields();
+        LoadWebPreviewConfigFields();
         RefreshDecisionAudits();
         RebuildAllPluginLists();
         if (_plugins is null)
@@ -200,17 +241,28 @@ public sealed partial class PluginsViewModel
             RefreshDecisionAudits();
             IsDecisionConfigOpen = !IsDecisionConfigOpen;
         }
+        else if (string.Equals(plugin.Id, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal))
+        {
+            LoadWebPreviewConfigFields();
+            IsWebPreviewConfigOpen = !IsWebPreviewConfigOpen;
+        }
     }
 
     [RelayCommand]
     public void OpenConfigureNativeExtension(PluginStoreRowViewModel? entry)
     {
         if (entry is null || !entry.IsClientPlugin || !entry.HasConfiguration) return;
-        if (string.Equals(entry.ClientPluginId ?? entry.Id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
+        var id = entry.ClientPluginId ?? entry.Id;
+        if (string.Equals(id, ClientPluginIds.AutonomousDecision, StringComparison.Ordinal))
         {
             LoadDecisionConfigFields();
             RefreshDecisionAudits();
             IsDecisionConfigOpen = !IsDecisionConfigOpen;
+        }
+        else if (string.Equals(id, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal))
+        {
+            LoadWebPreviewConfigFields();
+            IsWebPreviewConfigOpen = !IsWebPreviewConfigOpen;
         }
     }
 
@@ -235,12 +287,76 @@ public sealed partial class PluginsViewModel
         {
             IsDecisionConfigOpen = false;
         }
+        else if (string.Equals(id, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal))
+        {
+            IsWebPreviewConfigOpen = false;
+        }
         StatusText = $"已卸载原生扩展 {entry.Label}（已恢复原版逻辑）";
         RebuildAllPluginLists();
     }
 
     [RelayCommand]
     public void CloseDecisionConfig() => IsDecisionConfigOpen = false;
+
+    [RelayCommand]
+    public void CloseWebPreviewConfig() => IsWebPreviewConfigOpen = false;
+
+    [RelayCommand]
+    public void SelectWebPreviewEngine(string? preference)
+    {
+        WebPreviewEnginePreference = WebPreviewStudioConfig.NormalizeEnginePreference(preference);
+    }
+
+    [RelayCommand]
+    public void SaveWebPreviewConfig()
+    {
+        if (_clientPlugins is null) return;
+        var rawUrl = string.IsNullOrWhiteSpace(WebPreviewDefaultDevServerUrl)
+            ? WebPreviewStudioConfig.FallbackDevServerUrl
+            : WebPreviewDefaultDevServerUrl.Trim();
+        if (!HtmlPreviewSecurity.TryValidateLoopbackDevServerUrl(rawUrl, out var normalizedUri, out var urlError)
+            || normalizedUri is null)
+        {
+            WebPreviewConfigStatus = urlError ?? "默认 Dev Server URL 必须是本地回环地址（localhost / 127.0.0.1 / [::1]）。";
+            StatusText = "保存失败：" + WebPreviewConfigStatus;
+            return;
+        }
+
+        var config = new WebPreviewStudioConfig
+        {
+            EnginePreference = WebPreviewStudioConfig.NormalizeEnginePreference(WebPreviewEnginePreference),
+            IdleRecycleSeconds = ParseIntOr(
+                WebPreviewIdleRecycleSeconds,
+                WebPreviewStudioConfig.Default.IdleRecycleSeconds,
+                WebPreviewStudioConfig.MinIdleRecycleSeconds,
+                WebPreviewStudioConfig.MaxIdleRecycleSeconds),
+            AllowCdnScripts = WebPreviewAllowCdnScripts,
+            CaptureConsoleErrors = WebPreviewCaptureConsoleErrors,
+            DefaultDevServerUrl = normalizedUri.AbsoluteUri.TrimEnd('/'),
+        };
+
+        if (!_clientPlugins.SaveWebPreviewStudioConfig(config, out var error))
+        {
+            StatusText = "保存失败：" + (error ?? "本地配置目录不可写");
+            WebPreviewConfigStatus = "配置未保存（本地存储不可写），请检查 ~/.zcode 目录权限后重试。";
+            return;
+        }
+
+        LoadWebPreviewConfigFields();
+        StatusText = "已保存「Web 预览增强」配置";
+        WebPreviewConfigStatus = "配置已保存并实时生效。";
+    }
+
+    private void LoadWebPreviewConfigFields()
+    {
+        if (_clientPlugins is null) return;
+        var cfg = _clientPlugins.GetWebPreviewStudioConfig();
+        WebPreviewEnginePreference = cfg.EnginePreference;
+        WebPreviewIdleRecycleSeconds = cfg.IdleRecycleSeconds.ToString(CultureInfo.InvariantCulture);
+        WebPreviewAllowCdnScripts = cfg.AllowCdnScripts;
+        WebPreviewCaptureConsoleErrors = cfg.CaptureConsoleErrors;
+        WebPreviewDefaultDevServerUrl = cfg.DefaultDevServerUrl;
+    }
 
     [RelayCommand]
     public void SaveDecisionConfig()

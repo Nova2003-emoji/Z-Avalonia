@@ -49,6 +49,15 @@ public sealed class ClientPluginRegistry
             HasConfiguration: true,
             DefaultInstalled: false,
             DefaultEnabled: false),
+        new(
+            Id: ClientPluginIds.WebPreviewStudio,
+            Name: "Web 预览增强",
+            Version: "1.0.0",
+            Category: "预览与调试",
+            Description: "控制台报错一键发给 Agent 修复 + 本地 Dev Server 实时预览面板",
+            HasConfiguration: true,
+            DefaultInstalled: false,
+            DefaultEnabled: false),
     ];
 
     private readonly Lock _gate = new();
@@ -355,6 +364,73 @@ public sealed class ClientPluginRegistry
     public bool SaveDecisionConfig(AutonomousDecisionConfig config, string? apiKeyUpdate = null,
         bool clearStoredApiKey = false) =>
         SaveDecisionConfig(config, apiKeyUpdate, clearStoredApiKey, out _);
+
+    public WebPreviewStudioConfig GetWebPreviewStudioConfig()
+    {
+        lock (_gate)
+        {
+            var opts = GetStateLocked(ClientPluginIds.WebPreviewStudio).Options;
+            var def = WebPreviewStudioConfig.Default;
+            if (opts is null || opts.Count == 0) return def;
+
+            var rawUrl = ReadStr(opts, "defaultDevServerUrl", def.DefaultDevServerUrl);
+            return new WebPreviewStudioConfig
+            {
+                EnginePreference = WebPreviewStudioConfig.NormalizeEnginePreference(
+                    ReadStr(opts, "enginePreference", def.EnginePreference)),
+                IdleRecycleSeconds = WebPreviewStudioConfig.ClampIdleRecycleSeconds(
+                    ReadInt(opts, "idleRecycleSeconds", def.IdleRecycleSeconds)),
+                AllowCdnScripts = ReadBool(opts, "allowCdnScripts", def.AllowCdnScripts),
+                CaptureConsoleErrors = ReadBool(opts, "captureConsoleErrors", def.CaptureConsoleErrors),
+                DefaultDevServerUrl = string.IsNullOrWhiteSpace(rawUrl)
+                    ? WebPreviewStudioConfig.FallbackDevServerUrl
+                    : rawUrl.Trim(),
+            };
+        }
+    }
+
+    public bool SaveWebPreviewStudioConfig(WebPreviewStudioConfig config, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        error = null;
+        bool saved;
+        lock (_gate)
+        {
+            var prev = GetStateLocked(ClientPluginIds.WebPreviewStudio);
+            var url = string.IsNullOrWhiteSpace(config.DefaultDevServerUrl)
+                ? WebPreviewStudioConfig.FallbackDevServerUrl
+                : config.DefaultDevServerUrl.Trim();
+            var opts = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["enginePreference"] = WebPreviewStudioConfig.NormalizeEnginePreference(config.EnginePreference),
+                ["idleRecycleSeconds"] = WebPreviewStudioConfig.ClampIdleRecycleSeconds(config.IdleRecycleSeconds)
+                    .ToString(CultureInfo.InvariantCulture),
+                ["allowCdnScripts"] = config.AllowCdnScripts ? "true" : "false",
+                ["captureConsoleErrors"] = config.CaptureConsoleErrors ? "true" : "false",
+                ["defaultDevServerUrl"] = url,
+            };
+            _entries[ClientPluginIds.WebPreviewStudio] = prev with { Options = opts };
+            if (!TrySaveStoreLocked(out error))
+            {
+                _entries[ClientPluginIds.WebPreviewStudio] = prev;
+                saved = false;
+            }
+            else
+            {
+                saved = true;
+            }
+        }
+
+        if (saved)
+        {
+            PluginStateChanged?.Invoke(ClientPluginIds.WebPreviewStudio);
+        }
+
+        return saved;
+    }
+
+    public bool SaveWebPreviewStudioConfig(WebPreviewStudioConfig config) =>
+        SaveWebPreviewStudioConfig(config, out _);
 
     private ClientPluginEntryState GetStateLocked(string pluginId)
     {

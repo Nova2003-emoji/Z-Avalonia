@@ -8,6 +8,7 @@ public static class ClientPluginIds
     public const string SystemMonitor = "zcode.client.system-monitor";
     public const string ContextInsights = "zcode.client.context-insights";
     public const string AutonomousDecision = "zcode.client.autonomous-decision";
+    public const string WebPreviewStudio = "zcode.client.web-preview-studio";
 }
 
 /// <summary>Static catalog metadata for one native Avalonia client plugin.</summary>
@@ -63,6 +64,39 @@ public sealed record AutonomousDecisionConfig
     public string BlockedPatterns { get; init; } = string.Empty;
 
     public static AutonomousDecisionConfig Default { get; } = new();
+}
+
+/// <summary>Non-secret configuration for the Web Preview Studio client plugin.</summary>
+public sealed record WebPreviewStudioConfig
+{
+    public const string EngineAuto = "auto";
+    public const string EngineNativeWebView = "native-webview";
+    public const string EngineExternalBrowser = "external-browser";
+    public const int MinIdleRecycleSeconds = 5;
+    public const int MaxIdleRecycleSeconds = 300;
+    public const string FallbackDevServerUrl = "http://localhost:5173";
+
+    public string EnginePreference { get; init; } = EngineAuto;
+    public int IdleRecycleSeconds { get; init; } = 20;
+    public bool AllowCdnScripts { get; init; } = true;
+    public bool CaptureConsoleErrors { get; init; } = true;
+    public string DefaultDevServerUrl { get; init; } = FallbackDevServerUrl;
+
+    public static WebPreviewStudioConfig Default { get; } = new();
+
+    public static string NormalizeEnginePreference(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return EngineAuto;
+        return value.Trim().ToLowerInvariant() switch
+        {
+            EngineNativeWebView => EngineNativeWebView,
+            EngineExternalBrowser => EngineExternalBrowser,
+            _ => EngineAuto,
+        };
+    }
+
+    public static int ClampIdleRecycleSeconds(int seconds) =>
+        Math.Clamp(seconds, MinIdleRecycleSeconds, MaxIdleRecycleSeconds);
 }
 
 // ── OpenAI-compatible POST /v1/decisions wire DTOs (AOT-safe) ──

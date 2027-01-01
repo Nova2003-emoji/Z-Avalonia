@@ -346,6 +346,73 @@
           </StackPanel>
         </Border>
 
+        <!-- Inline configuration panel for the Web Preview Studio plugin -->
+        <Border Classes="resourceCard" Padding="18,16"
+                AutomationProperties.AutomationId="WebPreviewStudioConfigPanel"
+                IsVisible="{Binding Settings.Plugins.IsWebPreviewConfigOpen}">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Grid.Column="0" Text="Web 预览增强配置" FontSize="{DynamicResource FontSizeBase}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="ghostIcon" Command="{Binding Settings.Plugins.CloseWebPreviewConfigCommand}" ToolTip.Tip="收起配置">
+                <controls:LucideIcon Data="{StaticResource IconClose}" Width="14" Height="14"/>
+              </Button>
+            </Grid>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="预览引擎偏好" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="filterPill"
+                        Classes.active="{Binding Settings.Plugins.IsWebPreviewEngineAuto}"
+                        Content="自动（推荐）"
+                        Command="{Binding Settings.Plugins.SelectWebPreviewEngineCommand}"
+                        CommandParameter="auto"/>
+                <Button Classes="filterPill"
+                        Classes.active="{Binding Settings.Plugins.IsWebPreviewEngineNative}"
+                        Content="内嵌系统 WebView"
+                        Command="{Binding Settings.Plugins.SelectWebPreviewEngineCommand}"
+                        CommandParameter="native-webview"/>
+                <Button Classes="filterPill"
+                        Classes.active="{Binding Settings.Plugins.IsWebPreviewEngineExternal}"
+                        Content="外部系统浏览器"
+                        Command="{Binding Settings.Plugins.SelectWebPreviewEngineCommand}"
+                        CommandParameter="external-browser"/>
+              </StackPanel>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,12,180">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="默认本地 Dev Server 地址（仅允许回环地址）" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.WebPreviewDefaultDevServerUrl, Mode=TwoWay}"
+                         PlaceholderText="http://localhost:5173" FontSize="{DynamicResource FontSizeSm}"/>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Text="空闲自动回收 (5–300 秒)" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBox Text="{Binding Settings.Plugins.WebPreviewIdleRecycleSeconds, Mode=TwoWay}"
+                         PlaceholderText="20" FontSize="{DynamicResource FontSizeSm}"/>
+              </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="6">
+              <CheckBox IsChecked="{Binding Settings.Plugins.WebPreviewCaptureConsoleErrors, Mode=TwoWay}"
+                        Content="捕获控制台与运行时报错（在预览工具栏显示「发给 Agent 修复」）"
+                        FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"/>
+              <CheckBox IsChecked="{Binding Settings.Plugins.WebPreviewAllowCdnScripts, Mode=TwoWay}"
+                        Content="允许交互式 HTML 预览加载外部 HTTPS CDN 脚本（script-src / connect-src）"
+                        FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextPrimary}"/>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <Border Grid.Column="0" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                      BorderThickness="1" CornerRadius="8" Padding="10,8">
+                <TextBlock Text="{Binding Settings.Plugins.WebPreviewConfigStatus}" FontSize="{DynamicResource FontSizeSm}"
+                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+              </Border>
+              <Button Grid.Column="1" Classes="primaryAction" Content="保存配置" VerticalAlignment="Center"
+                      Command="{Binding Settings.Plugins.SaveWebPreviewConfigCommand}"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+
         <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
           <TextBlock Text="内置" FontSize="{DynamicResource FontSizeSm}" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}"/>
           <TextBlock Text="{Binding Settings.Plugins.BuiltInCount}" FontSize="{DynamicResource FontSizeSm}" Foreground="{DynamicResource TextMuted}"/>

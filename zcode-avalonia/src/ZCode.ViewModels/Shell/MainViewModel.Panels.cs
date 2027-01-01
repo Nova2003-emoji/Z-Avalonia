@@ -168,6 +168,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsSystemMonitorActive));
             OnPropertyChanged(nameof(IsContextInsightsActive));
             OnPropertyChanged(nameof(IsAutonomousDecisionActive));
+            OnPropertyChanged(nameof(IsWebPreviewStudioActive));
+            OnPropertyChanged(nameof(ShowPreviewErrorBadge));
 
             if (string.Equals(pluginId, ClientPluginIds.SystemMonitor, StringComparison.Ordinal))
             {
@@ -179,6 +181,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (!IsContextInsightsActive && ActiveWorkspacePage == "insights")
                 {
                     ActiveWorkspacePage = "chat";
+                }
+            }
+            else if (string.Equals(pluginId, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal))
+            {
+                if (!IsWebPreviewStudioActive)
+                {
+                    UpdatePreviewConsoleErrors([]);
+                    CloseRightDrawerTab("webpreview");
+                    if (IsWebPreviewPanelVisible)
+                    {
+                        ApplyRightDrawerTab("home");
+                    }
+                    WebPreview.Reset();
+                }
+                else
+                {
+                    WebPreview.ApplyConfigDefaultUrl(_clientPlugins.GetWebPreviewStudioConfig().DefaultDevServerUrl);
                 }
             }
 
@@ -351,6 +370,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
         yield return Palette("右侧抽屉：后台任务", "后台 bash 与捕获输出", "抽屉", "",
             "background bash 后台", async () => await OpenBackgroundTasksCommand.ExecuteAsync(null));
+        if (IsWebPreviewStudioActive)
+        {
+            yield return Palette("右侧抽屉：Web 预览", "本地 Dev Server 实时预览与控制台报错捕获", "抽屉", "",
+                "web preview dev server localhost 预览 调试", () =>
+            {
+                OpenWebPreviewCommand.Execute(null);
+                return Task.CompletedTask;
+            });
+        }
         yield return Palette("压缩上下文", "执行 /compact 释放上下文窗口", "Agent", "",
             "compact context 压缩 上下文", async () => await CompactContextCommand.ExecuteAsync(null));
         yield return Palette("搜索会话内容", "在转录中查找文本", "会话", shortcuts.GetGesture(ShortcutActionIds.SearchTranscript),
@@ -584,12 +612,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 IsBackgroundPanelVisible = false;
                 IsWorkflowsPanelVisible = false;
                 IsToolPanelVisible = false;
+                IsWebPreviewPanelVisible = false;
                 ActiveFileTab = openTab;
                 IsFileViewerPanelVisible = true;
                 EnsureRightDrawerTabOpen(openTab.TabKey);
                 OnFileTabDirtyChanged(openTab);
                 return;
             }
+        }
+
+        if (tab == "webpreview" && !IsWebPreviewStudioActive)
+        {
+            tab = "home";
         }
 
         IsFileViewerPanelVisible = false;
@@ -600,6 +634,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsBackgroundPanelVisible = tab == "background";
         IsWorkflowsPanelVisible = tab == "workflows";
         IsToolPanelVisible = tab == "tool";
+        IsWebPreviewPanelVisible = tab == "webpreview";
+        if (IsWebPreviewPanelVisible)
+        {
+            WebPreview.EnsureInitialized();
+        }
         EnsureRightDrawerTabOpen(tab);
     }
 
@@ -840,6 +879,77 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Layout.RightDrawerTab = "tool";
         }
+    }
+
+    partial void OnIsWebPreviewPanelVisibleChanged(bool value)
+    {
+        if (value && Layout is not null && Layout.RightDrawerTab != "webpreview")
+        {
+            Layout.RightDrawerTab = "webpreview";
+        }
+    }
+
+    partial void OnPreviewConsoleErrorCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasPreviewConsoleErrors));
+        OnPropertyChanged(nameof(ShowPreviewErrorBadge));
+        OnPropertyChanged(nameof(PreviewErrorBadgeLabel));
+        ActiveFileTab?.SetPreviewConsoleErrorCount(value);
+    }
+
+    /// <summary>Updates the active preview's captured console/runtime errors (called on UI thread).</summary>
+    public void UpdatePreviewConsoleErrors(IReadOnlyList<ZCode.Domain.Preview.HtmlPreviewConsoleError> errors)
+    {
+        var snapshot = errors is null || errors.Count == 0 ? [] : errors.ToArray();
+        _previewConsoleErrors = snapshot;
+        PreviewConsoleErrorCount = snapshot.Length;
+        OnPropertyChanged(nameof(PreviewConsoleErrors));
+        ActiveFileTab?.SetPreviewConsoleErrorCount(snapshot.Length);
+    }
+
+    [RelayCommand]
+    public void OpenWebPreview()
+    {
+        if (!IsWebPreviewStudioActive)
+        {
+            StatusText = ZCode.Domain.Localization.AppStrings.Pick(
+                "「Web 预览增强」插件未安装或已停用，可在扩展中心启用。",
+                "Web Preview Studio plugin is not enabled. Enable it in Extensions.");
+            return;
+        }
+
+        Layout.RightDrawerOpen = true;
+        Layout.RightDrawerTab = "webpreview";
+        ApplyRightDrawerTab("webpreview");
+    }
+
+    [RelayCommand]
+    public void SendPreviewErrorsToAgent()
+    {
+        if (!IsWebPreviewStudioActive || _previewConsoleErrors.Count == 0) return;
+
+        var targetLabel = IsWebPreviewPanelVisible
+            ? (WebPreview.ActiveUrl ?? WebPreview.UrlInput)
+            : ActiveFileTab is { IsHtmlFile: true } tab
+                ? tab.RelativePath
+                : null;
+
+        var prompt = ZCode.Domain.Preview.HtmlPreviewConsoleErrorBuffer.FormatForAgentPrompt(
+            _previewConsoleErrors,
+            targetLabel);
+        if (string.IsNullOrWhiteSpace(prompt)) return;
+
+        Composer.InsertPromptAndFocus(prompt);
+        StatusText = ZCode.Domain.Localization.AppStrings.Pick(
+            $"已将 {_previewConsoleErrors.Count} 条预览报错插入输入框",
+            $"Inserted {_previewConsoleErrors.Count} preview error(s) into Composer");
+    }
+
+    [RelayCommand]
+    public void ClearPreviewErrors()
+    {
+        UpdatePreviewConsoleErrors([]);
+        PreviewErrorsClearRequested?.Invoke();
     }
 
     partial void OnIsTerminalPanelVisibleChanged(bool value)

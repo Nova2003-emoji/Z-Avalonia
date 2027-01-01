@@ -384,10 +384,11 @@ public sealed class ShellAndThemeGuiTests
         Assert.NotNull(monitorPill);
         Assert.NotNull(insightsBtn);
 
-        // Fresh start: ALL 3 native client plugins MUST default to uninstalled and inactive.
+        // Fresh start: ALL 4 native client plugins MUST default to uninstalled and inactive.
         Assert.False(h.ViewModel.IsSystemMonitorActive);
         Assert.False(h.ViewModel.IsContextInsightsActive);
         Assert.False(h.ViewModel.IsAutonomousDecisionActive);
+        Assert.False(h.ViewModel.IsWebPreviewStudioActive);
         Assert.False(h.ViewModel.SystemMonitor.IsRunning);
         Assert.False(monitorPill!.IsEffectivelyVisible);
         Assert.False(insightsBtn!.IsEffectivelyVisible);
@@ -407,7 +408,7 @@ public sealed class ShellAndThemeGuiTests
         GuiTestHarness.PumpUi();
 
         Assert.True(h.ViewModel.Settings.Plugins.IsMarketplaceViewVisible);
-        Assert.Equal(3, h.ViewModel.Settings.Plugins.NativeMarketplaceCount);
+        Assert.Equal(4, h.ViewModel.Settings.Plugins.NativeMarketplaceCount);
 
         var searchBox = GuiTestHarness.FindById<TextBox>(h.Window, "MarketplaceSearchBox");
         Assert.NotNull(searchBox);
@@ -481,5 +482,59 @@ public sealed class ShellAndThemeGuiTests
         Assert.False(h.ViewModel.IsContextInsightsActive);
         Assert.False(h.ViewModel.IsInsightsPageOpen);
         Assert.False(insightsBtn.IsEffectivelyVisible);
+
+        // Install Web Preview Studio -> opens config panel, unlocks RightDrawer Dev Server tab & error-to-agent flow.
+        await h.ViewModel.OpenPluginsPageCommand.ExecuteAsync(null);
+        h.ViewModel.Settings.Plugins.OpenMarketplaceCommand.Execute(null);
+        GuiTestHarness.PumpUi();
+
+        var webPreviewEntry = h.ViewModel.Settings.Plugins.Available
+            .Single(a => a.ClientPluginId == ZCode.Domain.Models.ClientPluginIds.WebPreviewStudio);
+        await h.ViewModel.Settings.Plugins.InstallEntryCommand.ExecuteAsync(webPreviewEntry);
+        GuiTestHarness.PumpUi();
+
+        Assert.True(h.ViewModel.IsWebPreviewStudioActive);
+        Assert.True(h.ViewModel.Settings.Plugins.IsWebPreviewConfigOpen);
+        var webPreviewConfigPanel = h.Window.GetVisualDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "WebPreviewStudioConfigPanel");
+        Assert.NotNull(webPreviewConfigPanel);
+        Assert.True(webPreviewConfigPanel!.IsEffectivelyVisible);
+
+        // Open Web Preview right-drawer tab, reject non-loopback host, simulate console error -> send to Composer.
+        h.ViewModel.CloseWorkspacePageCommand.Execute(null);
+        h.ViewModel.OpenWebPreviewCommand.Execute(null);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.IsWebPreviewPanelVisible);
+        Assert.Contains(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "webpreview");
+
+        h.ViewModel.WebPreview.UrlInput = "https://example.com";
+        h.ViewModel.WebPreview.NavigateCommand.Execute(null);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.WebPreview.HasValidationError);
+
+        h.ViewModel.WebPreview.UrlInput = "http://localhost:5173";
+        h.ViewModel.WebPreview.NavigateCommand.Execute(null);
+        h.ViewModel.UpdatePreviewConsoleErrors([
+            new ZCode.Domain.Preview.HtmlPreviewConsoleError("error", "ReferenceError: foo is not defined", "app.js", 12, DateTimeOffset.UtcNow),
+        ]);
+        GuiTestHarness.PumpUi();
+        Assert.True(h.ViewModel.ShowPreviewErrorBadge);
+
+        h.ViewModel.SendPreviewErrorsToAgentCommand.Execute(null);
+        GuiTestHarness.PumpUi();
+        Assert.Contains("ReferenceError: foo is not defined", h.ViewModel.Composer.Text);
+
+        // Uninstall Web Preview Studio -> closes webpreview tab and hides error badge cleanly.
+        var webPreviewRow = h.ViewModel.Settings.Plugins.InstalledUserPlugins
+            .Single(p => p.Id == ZCode.Domain.Models.ClientPluginIds.WebPreviewStudio);
+        await h.ViewModel.Settings.Plugins.UninstallPluginCommand.ExecuteAsync(webPreviewRow);
+        GuiTestHarness.PumpUi();
+
+        Assert.Equal(3, confirmCalls);
+        Assert.False(h.ViewModel.IsWebPreviewStudioActive);
+        Assert.False(h.ViewModel.IsWebPreviewPanelVisible);
+        Assert.DoesNotContain(h.ViewModel.OpenRightDrawerTabs, t => t.Key == "webpreview");
+        Assert.False(h.ViewModel.ShowPreviewErrorBadge);
     }
 }

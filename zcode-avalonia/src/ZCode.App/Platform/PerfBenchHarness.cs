@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text;
 using Avalonia.Controls;
 using ZCode.App.Composition;
+using ZCode.Controls.Preview;
+using ZCode.Domain.Preview;
 using ZCode.Host.Host;
 using ZCode.ViewModels.Shell;
 
@@ -65,6 +67,9 @@ public static class PerfBenchHarness
                 case "multi_workspace":
                     await RunMultiWorkspaceReapAsync(viewModel, composition, Record);
                     break;
+                case "html_preview":
+                    await RunHtmlPreviewBenchAsync(viewModel, composition, Record);
+                    break;
                 default:
                     Record("error", $"unknown_scenario:{scenario}");
                     break;
@@ -103,6 +108,141 @@ public static class PerfBenchHarness
             }
 
             window.Close();
+        }
+    }
+
+    private static async Task RunHtmlPreviewBenchAsync(
+        MainViewModel viewModel,
+        AppComposition? composition,
+        Action<string, object?> record)
+    {
+        var manager = HtmlPreviewRuntime.Manager;
+        var server = composition?.HtmlPreviewServer;
+        if (manager is null || server is null)
+        {
+            record("error", "html_preview_runtime_missing");
+            return;
+        }
+
+        // Phase 0: idle state before any HTML preview
+        record("html.idle_has_backend", manager.HasActiveBackend);
+        record("html.idle_server_running", server.IsRunning);
+        Console.Error.WriteLine("[bench-phase] idle");
+        await Task.Delay(1200);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "zcode-html-bench-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            const string css = "body{font-family:system-ui;margin:24px;background:#111;color:#eee}.card{padding:16px;border-radius:10px;border:1px solid #333}";
+            const string html1 = "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='style.css'></head><body><div class='card'><h1 id='t'>Page 1</h1><script>document.getElementById('t').textContent='Page 1 JS OK';</script></div></body></html>";
+            const string html2 = "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='style.css'></head><body><div class='card'><h1>Page 2</h1><svg width='240' height='60'><rect width='240' height='60' rx='8' fill='#3b82f6'/></svg><canvas id='c' width='240' height='40'></canvas><script>const ctx=document.getElementById('c').getContext('2d');ctx.fillStyle='#22c55e';ctx.fillRect(0,0,240,40);</script></div></body></html>";
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "style.css"), css);
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "page1.html"), html1);
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "page2.html"), html2);
+
+            // Micro-benchmark: loopback static server publish + 50 warm HTTP GETs
+            var swPub = Stopwatch.StartNew();
+            var benchUri = server.Publish(new HtmlPreviewDocument(tempDir, "page1.html", null, true, true, 1));
+            swPub.Stop();
+            record("html.server_cold_publish_ms", swPub.Elapsed.TotalMilliseconds);
+
+            using (var http = new System.Net.Http.HttpClient())
+            {
+                var reqTimes = new List<double>(50);
+                for (var i = 0; i < 50; i++)
+                {
+                    var swReq = Stopwatch.StartNew();
+                    using var resp = await http.GetAsync(benchUri);
+                    _ = await resp.Content.ReadAsByteArrayAsync();
+                    swReq.Stop();
+                    reqTimes.Add(swReq.Elapsed.TotalMilliseconds);
+                }
+                reqTimes.Sort();
+                record("html.server_get_p50_ms", reqTimes[reqTimes.Count / 2]);
+                record("html.server_get_p95_ms", reqTimes[(int)Math.Ceiling(reqTimes.Count * 0.95) - 1]);
+            }
+
+            await server.StopAsync();
+
+            // Open right drawer + real HTML preview tab inside MainWindow
+            viewModel.Layout.RightDrawerOpen = true;
+            var tcsCold = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var tcsWarm = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Uri? coldTarget = null;
+            Uri? warmTarget = null;
+
+            void OnNavCompleted(Uri? uri, bool ok)
+            {
+                if (uri is null || string.Equals(uri.AbsoluteUri, "about:blank", StringComparison.OrdinalIgnoreCase)) return;
+                if (uri.AbsolutePath.EndsWith("page1.html", StringComparison.OrdinalIgnoreCase))
+                {
+                    coldTarget = uri;
+                    tcsCold.TrySetResult(ok);
+                }
+                else if (uri.AbsolutePath.EndsWith("page2.html", StringComparison.OrdinalIgnoreCase))
+                {
+                    warmTarget = uri;
+                    tcsWarm.TrySetResult(ok);
+                }
+            }
+
+            manager.NavigationCompleted += OnNavCompleted;
+            try
+            {
+                // Phase 1: Cold open page1.html via real RightDrawerView -> HtmlPreviewHost -> NativeWebView
+                var swCold = Stopwatch.StartNew();
+                var tab1 = new OpenFileTabViewModel(viewModel.Files, "page1.html");
+                tab1.ApplyRead(new ZCode.Domain.Rpc.FsReadResult { RelativePath = "page1.html", Content = html1, TotalBytes = html1.Length });
+                viewModel.Files.OpenFileTabs.Add(tab1);
+                viewModel.SelectRightDrawerTabCommand.Execute(tab1.TabKey);
+
+                var coldDone = await Task.WhenAny(tcsCold.Task, Task.Delay(15000)) == tcsCold.Task;
+                swCold.Stop();
+                record("html.cold_nav_completed", coldDone && tcsCold.Task.Result);
+                record("html.cold_open_ms", swCold.Elapsed.TotalMilliseconds);
+                record("html.engine_id", manager.ActiveEngineId ?? "none");
+                record("html.cold_uri_ok", coldTarget is not null);
+                Console.Error.WriteLine("[bench-phase] active_cold");
+                await Task.Delay(1500);
+
+                // Phase 2: Warm switch to page2.html (reusing pooled WebView2)
+                var swWarm = Stopwatch.StartNew();
+                var tab2 = new OpenFileTabViewModel(viewModel.Files, "page2.html");
+                tab2.ApplyRead(new ZCode.Domain.Rpc.FsReadResult { RelativePath = "page2.html", Content = html2, TotalBytes = html2.Length });
+                viewModel.Files.OpenFileTabs.Add(tab2);
+                viewModel.SelectRightDrawerTabCommand.Execute(tab2.TabKey);
+
+                var warmDone = await Task.WhenAny(tcsWarm.Task, Task.Delay(10000)) == tcsWarm.Task;
+                swWarm.Stop();
+                record("html.warm_nav_completed", warmDone && tcsWarm.Task.Result);
+                record("html.warm_switch_ms", swWarm.Elapsed.TotalMilliseconds);
+                record("html.warm_uri_ok", warmTarget is not null);
+                Console.Error.WriteLine("[bench-phase] active_warm");
+                await Task.Delay(1500);
+
+                // Phase 3: Switch to Source mode -> unload & wait for real 20s idle TTL recycle
+                var swRecycle = Stopwatch.StartNew();
+                tab2.SwitchToSource();
+                var recycled = await WaitAsync(() => !manager.HasActiveBackend && !server.IsRunning, TimeSpan.FromSeconds(28));
+                swRecycle.Stop();
+                record("html.recycled", recycled);
+                record("html.recycle_elapsed_ms", swRecycle.Elapsed.TotalMilliseconds);
+                record("html.post_recycle_has_backend", manager.HasActiveBackend);
+                record("html.post_recycle_server_running", server.IsRunning);
+                // Give OS 2s for WebView2 subprocess teardown to settle before sampling memory
+                await Task.Delay(2000);
+                Console.Error.WriteLine("[bench-phase] recycled");
+                await Task.Delay(1200);
+            }
+            finally
+            {
+                manager.NavigationCompleted -= OnNavCompleted;
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
 

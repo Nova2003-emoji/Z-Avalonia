@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Localization;
 using ZCode.Domain.Models;
+using ZCode.Domain.Preview;
 using ZCode.Domain.Rpc;
 using ZCode.Rpc;
 using ZCode.Services;
@@ -314,6 +315,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsToolPanelVisible { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsWebPreviewPanelVisible { get; set; }
+
+    private IReadOnlyList<HtmlPreviewConsoleError> _previewConsoleErrors = [];
+
+    [ObservableProperty]
+    public partial int PreviewConsoleErrorCount { get; set; }
+
+    public IReadOnlyList<HtmlPreviewConsoleError> PreviewConsoleErrors => _previewConsoleErrors;
+
+    public bool HasPreviewConsoleErrors => PreviewConsoleErrorCount > 0;
+
+    public bool ShowPreviewErrorBadge => IsWebPreviewStudioActive && PreviewConsoleErrorCount > 0;
+
+    public string PreviewErrorBadgeLabel =>
+        AppStrings.Pick($"{PreviewConsoleErrorCount} 报错", $"{PreviewConsoleErrorCount} err");
+
+    /// <summary>Raised when the user clears captured preview console errors so the runtime manager clears its buffer.</summary>
+    public event Action? PreviewErrorsClearRequested;
+
     /// <summary>Bottom terminal dock height / visibility are persisted by <see cref="Layout"/>.</summary>
     [ObservableProperty]
     public partial string HostMemoryLabel { get; set; } = "host —";
@@ -439,6 +460,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings.SettingsModelCatalogChanged += models => Automation.SyncAvailableModels(models);
         _clientPlugins.PluginStateChanged += OnClientPluginStateChanged;
         ToolDetail = new ToolDetailViewModel();
+        WebPreview = new WebPreviewDevServerViewModel(_clientPlugins.GetWebPreviewStudioConfig().DefaultDevServerUrl);
         // Callers that must not touch the user's real profile (GUI tests) pass their own layout
         // file; everything else keeps $ZCODE_HOME/avalonia-layout.json.
         Layout = new WorkbenchLayoutViewModel(layoutPath);
@@ -752,6 +774,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ToolDetailViewModel ToolDetail { get; }
 
+    /// <summary>Local Dev Server live preview panel (active only when Web Preview Studio plugin is enabled).</summary>
+    public WebPreviewDevServerViewModel WebPreview { get; }
+
     /// <summary>M7.0 workbench layout (theme/sidebar/drawer/terminal/status bar), persisted.</summary>
     public WorkbenchLayoutViewModel Layout { get; }
 
@@ -772,6 +797,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>True when the Autonomous Decision Gate client plugin is installed and enabled.</summary>
     public bool IsAutonomousDecisionActive => _clientPlugins.IsActive(ClientPluginIds.AutonomousDecision);
+
+    /// <summary>True when the Web Preview Studio client plugin is installed and enabled.</summary>
+    public bool IsWebPreviewStudioActive => _clientPlugins.IsActive(ClientPluginIds.WebPreviewStudio);
 
     /// <summary>M7.1 Ctrl+K command center (same-window overlay, never a Flyout).</summary>
     public CommandPaletteViewModel CommandPalette { get; }
@@ -847,6 +875,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AccountDisplayName));
         OnPropertyChanged(nameof(ComposerPlaceholder));
         OnPropertyChanged(nameof(SessionHeaderTitle));
+        OnPropertyChanged(nameof(PreviewErrorBadgeLabel));
     }
 
     private static readonly string?[] ProjectIconCycle =
@@ -926,7 +955,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (HasGit)
             {
                 if (!IsHomePanelVisible && !IsFilesPanelVisible && !IsFileViewerPanelVisible && !IsPlansPanelVisible &&
-                    !IsBackgroundPanelVisible && !IsWorkflowsPanelVisible && !IsToolPanelVisible)
+                    !IsBackgroundPanelVisible && !IsWorkflowsPanelVisible && !IsToolPanelVisible && !IsWebPreviewPanelVisible)
                 {
                     IsGitPanelVisible = true;
                 }

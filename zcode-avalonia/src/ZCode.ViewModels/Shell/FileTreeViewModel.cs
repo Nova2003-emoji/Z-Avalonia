@@ -591,6 +591,8 @@ public sealed partial class FileTreeViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectedFileMetaLabel));
     }
 
+    internal string? CurrentWorkspaceRoot => _root();
+
     internal void NotifyFileTabDirtyChanged(OpenFileTabViewModel tab) => FileTabDirtyChanged?.Invoke(tab);
 
     public async Task ReloadFileTabAsync(OpenFileTabViewModel tab, CancellationToken ct = default)

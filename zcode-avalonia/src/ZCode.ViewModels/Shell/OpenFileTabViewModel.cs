@@ -1,13 +1,14 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZCode.Domain.Localization;
+using ZCode.Domain.Preview;
 using ZCode.Domain.Rpc;
 
 namespace ZCode.ViewModels.Shell;
 
 /// <summary>
 /// One open file buffer hosted in its own dedicated right-drawer tab (<c>file:&lt;relativePath&gt;</c>).
-/// Markdown files open in rendered preview mode by default and can switch cleanly between Preview and Source.
+/// Markdown and HTML files open in rendered preview mode by default and can switch cleanly between Preview and Source.
 /// </summary>
 public sealed partial class OpenFileTabViewModel : ObservableObject
 {
@@ -37,7 +38,18 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
     public partial string? Error { get; set; }
 
     [ObservableProperty]
-    public partial bool IsMarkdownPreview { get; set; }
+    public partial bool IsPreviewMode { get; set; }
+
+    [ObservableProperty]
+    public partial bool AllowHtmlScripts { get; set; } = true;
+
+    [ObservableProperty]
+    public partial long PreviewRevision { get; set; }
+
+    [ObservableProperty]
+    public partial int PreviewConsoleErrorCount { get; set; }
+
+    public bool HasPreviewConsoleErrors => PreviewConsoleErrorCount > 0;
 
     public OpenFileTabViewModel(FileTreeViewModel owner, string relativePath)
     {
@@ -48,8 +60,8 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
         FileName = slash >= 0 ? RelativePath[(slash + 1)..] : RelativePath;
         DirectoryPath = slash > 0 ? RelativePath[..slash] : "/";
         _typeInfo = FileTypeCatalog.Resolve(FileName, isDirectory: false, isExpanded: false);
-        IsMarkdownFile = IsMarkdownFileName(FileName);
-        IsMarkdownPreview = IsMarkdownFile;
+        PreviewKind = ResolvePreviewKind(FileName);
+        IsPreviewMode = PreviewKind != FilePreviewKind.None;
     }
 
     public string RelativePath { get; }
@@ -60,27 +72,54 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
 
     public string DirectoryPath { get; }
 
+    public string? WorkspaceRoot => _owner.CurrentWorkspaceRoot;
+
     public string IconKey => _typeInfo.IconKey;
 
     public string TypeBadge => _typeInfo.Badge;
 
     public bool HasTypeBadge => !string.IsNullOrEmpty(TypeBadge);
 
-    public bool IsMarkdownFile { get; }
+    public FilePreviewKind PreviewKind { get; }
+
+    public bool IsMarkdownFile => PreviewKind == FilePreviewKind.Markdown;
+
+    public bool IsHtmlFile => PreviewKind == FilePreviewKind.Html;
+
+    public bool CanPreview => PreviewKind != FilePreviewKind.None && !IsBinary;
 
     public bool CanPreviewMarkdown => IsMarkdownFile && !IsBinary;
 
-    public bool ShowMarkdownPreview => CanPreviewMarkdown && IsMarkdownPreview;
+    public bool CanPreviewHtml => IsHtmlFile && !IsBinary;
 
-    public bool ShowCodeEditor => !IsBinary && !ShowMarkdownPreview;
+    /// <summary>Backwards-compatible alias for Markdown preview mode.</summary>
+    public bool IsMarkdownPreview
+    {
+        get => IsMarkdownFile && IsPreviewMode;
+        set
+        {
+            if (IsMarkdownFile)
+            {
+                IsPreviewMode = value;
+            }
+        }
+    }
 
-    public bool IsSourceMode => !IsMarkdownPreview;
+    public bool ShowMarkdownPreview => CanPreviewMarkdown && IsPreviewMode;
+
+    public bool ShowHtmlPreview => CanPreviewHtml && IsPreviewMode;
+
+    public bool ShowCodeEditor => !IsBinary && !ShowMarkdownPreview && !ShowHtmlPreview;
+
+    public bool IsSourceMode => !IsPreviewMode;
 
     public bool CanSave => !IsBinary && !IsTruncated && !IsBusy;
 
     public bool IsPreviewReadOnly => IsBinary || IsTruncated;
 
     public bool ShowSaveButton => !IsBinary && (ShowCodeEditor || IsDirty);
+
+    public string HtmlScriptsLabel => AllowHtmlScripts ? "JS" : "No-JS";
 
     public string MetaLabel
     {
@@ -113,8 +152,9 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
         Error = null;
         if (IsBinary)
         {
-            IsMarkdownPreview = false;
+            IsPreviewMode = false;
         }
+        PreviewRevision++;
         NotifyComputed();
     }
 
@@ -127,6 +167,7 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
         {
             IsDirty = true;
         }
+        PreviewRevision++;
         OnPropertyChanged(nameof(MetaLabel));
     }
 
@@ -135,7 +176,16 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
         TotalBytes = bytesWritten;
         IsDirty = false;
         Error = null;
+        PreviewRevision++;
         NotifyComputed();
+    }
+
+    public void SetPreviewConsoleErrorCount(int count)
+    {
+        var clamped = Math.Max(0, count);
+        if (PreviewConsoleErrorCount == clamped) return;
+        PreviewConsoleErrorCount = clamped;
+        OnPropertyChanged(nameof(HasPreviewConsoleErrors));
     }
 
     public void RefreshLocalizedLabels() => OnPropertyChanged(nameof(MetaLabel));
@@ -143,20 +193,37 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
     [RelayCommand]
     public void SwitchToPreview()
     {
-        if (CanPreviewMarkdown)
+        if (!CanPreview) return;
+        if (IsHtmlFile)
         {
-            IsMarkdownPreview = true;
+            PreviewRevision++;
         }
+        IsPreviewMode = true;
     }
 
     [RelayCommand]
-    public void SwitchToSource() => IsMarkdownPreview = false;
+    public void SwitchToSource() => IsPreviewMode = false;
+
+    [RelayCommand]
+    public void ToggleHtmlScripts()
+    {
+        if (!IsHtmlFile) return;
+        AllowHtmlScripts = !AllowHtmlScripts;
+        PreviewRevision++;
+    }
 
     [RelayCommand]
     public Task SaveAsync(CancellationToken ct = default) => _owner.SaveFileTabAsync(this, ct);
 
     [RelayCommand]
     public Task ReloadAsync(CancellationToken ct = default) => _owner.ReloadFileTabAsync(this, ct);
+
+    public static FilePreviewKind ResolvePreviewKind(string? fileName)
+    {
+        if (IsMarkdownFileName(fileName)) return FilePreviewKind.Markdown;
+        if (IsHtmlFileName(fileName)) return FilePreviewKind.Html;
+        return FilePreviewKind.None;
+    }
 
     public static bool IsMarkdownFileName(string? fileName)
     {
@@ -166,6 +233,14 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
             || lower.EndsWith(".markdown", StringComparison.Ordinal)
             || lower.EndsWith(".mdx", StringComparison.Ordinal)
             || lower.EndsWith(".mkd", StringComparison.Ordinal);
+    }
+
+    public static bool IsHtmlFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return false;
+        var lower = fileName.Trim().ToLowerInvariant();
+        return lower.EndsWith(".html", StringComparison.Ordinal)
+            || lower.EndsWith(".htm", StringComparison.Ordinal);
     }
 
     partial void OnContentChanged(string value)
@@ -191,23 +266,36 @@ public sealed partial class OpenFileTabViewModel : ObservableObject
         _owner.NotifyFileTabDirtyChanged(this);
     }
 
-    partial void OnIsMarkdownPreviewChanged(bool value)
+    partial void OnIsPreviewModeChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsMarkdownPreview));
         OnPropertyChanged(nameof(IsSourceMode));
         OnPropertyChanged(nameof(ShowMarkdownPreview));
+        OnPropertyChanged(nameof(ShowHtmlPreview));
         OnPropertyChanged(nameof(ShowCodeEditor));
         OnPropertyChanged(nameof(ShowSaveButton));
     }
 
+    partial void OnAllowHtmlScriptsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HtmlScriptsLabel));
+    }
+
     private void NotifyComputed()
     {
+        OnPropertyChanged(nameof(WorkspaceRoot));
+        OnPropertyChanged(nameof(CanPreview));
         OnPropertyChanged(nameof(CanPreviewMarkdown));
+        OnPropertyChanged(nameof(CanPreviewHtml));
+        OnPropertyChanged(nameof(IsMarkdownPreview));
         OnPropertyChanged(nameof(ShowMarkdownPreview));
+        OnPropertyChanged(nameof(ShowHtmlPreview));
         OnPropertyChanged(nameof(ShowCodeEditor));
         OnPropertyChanged(nameof(IsSourceMode));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(IsPreviewReadOnly));
         OnPropertyChanged(nameof(ShowSaveButton));
+        OnPropertyChanged(nameof(HtmlScriptsLabel));
         OnPropertyChanged(nameof(MetaLabel));
     }
 }

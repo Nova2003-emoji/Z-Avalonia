@@ -981,6 +981,17 @@ public sealed partial class ComposerViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>Inserts a generated prompt snippet into the Composer and moves caret/focus to its end.</summary>
+    public void InsertPromptAndFocus(string prompt)
+    {
+        if (string.IsNullOrWhiteSpace(prompt)) return;
+        var snippet = prompt.Trim();
+        Text = string.IsNullOrWhiteSpace(Text)
+            ? snippet
+            : Text.TrimEnd() + "\n\n" + snippet;
+        CaretMoveRequested?.Invoke(Text.Length);
+    }
+
     /// <summary>Clear all queued items for <paramref name="sessionId"/> (or the active session).</summary>
     public int ClearQueue(string? sessionId = null)
     {

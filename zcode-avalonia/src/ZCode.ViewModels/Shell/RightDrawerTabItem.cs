@@ -40,6 +40,7 @@ public sealed partial class RightDrawerTabItem : ObservableObject
     public bool IsWorkflows => Key == "workflows";
     public bool IsBackground => Key == "background";
     public bool IsTool => Key == "tool";
+    public bool IsWebPreview => Key == "webpreview";
     public bool IsFileTab => IsFileTabKey(Key);
 
     public string? FileRelativePath => ExtractFilePath(Key);
@@ -75,6 +76,7 @@ public sealed partial class RightDrawerTabItem : ObservableObject
             "workflows" => AppStrings.Pick("工作流", "Workflows"),
             "background" => AppStrings.Pick("后台", "Background"),
             "tool" => AppStrings.Pick("工具详情", "Tool details"),
+            "webpreview" => AppStrings.Pick("Web 预览", "Web Preview"),
             _ => AppStrings.Pick("新标签页", "New Tab"),
         };
     }

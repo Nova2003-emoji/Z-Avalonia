@@ -1001,6 +1001,11 @@ public sealed partial class PluginDetailViewModel : ObservableObject
             {
                 new PluginComponentItemViewModel("自主模式决策门控", "硬规则快速通道 + 标准 POST /v1/decisions 决策模型 + 连续拦截熔断兜底。"),
             },
+            ClientPluginIds.WebPreviewStudio => new[]
+            {
+                new PluginComponentItemViewModel("控制台与运行时报错捕获", "在 WebView 预览中自动捕获 error / unhandledrejection / console.error，一键插入输入框发给 Agent 修复。"),
+                new PluginComponentItemViewModel("本地 Dev Server 实时预览面板", "右侧抽屉新增受限回环（localhost / 127.0.0.1 / [::1]）实时预览页签，复用单实例 WebView 与空闲自动回收。"),
+            },
             _ => [new PluginComponentItemViewModel(descriptor.Name, descriptor.Description)],
         };
         vm.Components.Add(new PluginComponentGroupViewModel("native", "原生客户端扩展能力", items));

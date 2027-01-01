@@ -26,6 +26,10 @@ public static class PluginDisplayCatalog
             "IconShieldCheck",
             "自主模式决策门控",
             "基于 /v1/decisions 模型的自主模式自动审批与高危拦截"),
+        [ClientPluginIds.WebPreviewStudio] = new(
+            "IconGlobe",
+            "Web 预览增强",
+            "控制台报错一键发给 Agent 修复 + 本地 Dev Server 实时预览面板"),
 
         // Official ZCode plugins
         ["visualize"] = new(
@@ -114,6 +118,10 @@ public static class PluginDisplayCatalog
             "IconListChecks",
             "项目便签与任务清单 MCP",
             "纯 Node.js 零依赖本地 stdio MCP 服务（读写项目内 .zcode-notes.json）与 /todo 命令。"),
+        ["browser-harness-mcp"] = new(
+            "IconGlobe",
+            "无头浏览器自动化 MCP",
+            "零依赖本地 stdio MCP 服务，CDP 驱动真实无头浏览器（或纯 HTTP 静态引擎）做页面快照、点击、输入、控制台捕获与截图，及 /browse 命令。"),
     };
 
     public static string ResolveIconKey(string? id, string? name, string? category, bool isClientPlugin)

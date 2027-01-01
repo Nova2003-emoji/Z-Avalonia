@@ -2,6 +2,7 @@ using ZCode.Domain.Rpc;
 using ZCode.Host.Host;
 using ZCode.Rpc;
 using ZCode.Services;
+using ZCode.Services.Preview;
 using ZCode.Services.WebRemote;
 #if ZCODE_DEV_HARNESS
 using ZCode.Services.Mock;
@@ -61,6 +62,7 @@ public sealed class AppComposition : IAsyncDisposable
         RpcSystemEditorsService systemEditors,
         RpcWorkspacePreferencesService workspacePreferences,
         LocalWebRemoteService localWebRemote,
+        LocalPreviewStaticServer htmlPreviewServer,
         bool isMock)
     {
         Transport = transport;
@@ -98,6 +100,7 @@ public sealed class AppComposition : IAsyncDisposable
         SystemEditors = systemEditors;
         WorkspacePreferences = workspacePreferences;
         LocalWebRemote = localWebRemote;
+        HtmlPreviewServer = htmlPreviewServer;
         IsMock = isMock;
     }
 
@@ -136,6 +139,7 @@ public sealed class AppComposition : IAsyncDisposable
     public RpcSystemEditorsService SystemEditors { get; }
     public RpcWorkspacePreferencesService WorkspacePreferences { get; }
     public LocalWebRemoteService LocalWebRemote { get; }
+    public LocalPreviewStaticServer HtmlPreviewServer { get; }
     public bool IsMock { get; }
 
     public static AppComposition Create(IRpcLogger logger)
@@ -211,6 +215,7 @@ public sealed class AppComposition : IAsyncDisposable
             new RpcSystemEditorsService(rpc),
             new RpcWorkspacePreferencesService(rpc),
             new LocalWebRemoteService(logger: logger),
+            new LocalPreviewStaticServer(logger),
             isMock);
     }
 
@@ -227,6 +232,7 @@ public sealed class AppComposition : IAsyncDisposable
         Telemetry.Dispose();
         OfficialMarketplaceCatalog.Dispose();
         await LocalWebRemote.DisposeAsync().ConfigureAwait(false);
+        await HtmlPreviewServer.DisposeAsync().ConfigureAwait(false);
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 }

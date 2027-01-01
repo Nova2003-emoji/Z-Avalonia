@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using ZCode.Domain.Models;
+using ZCode.Domain.Preview;
 using ZCode.Domain.Rpc;
 
 namespace ZCode.Domain.Json;
@@ -431,6 +432,7 @@ namespace ZCode.Domain.Json;
 [JsonSerializable(typeof(Dictionary<string, ClientPluginEntryState>))]
 [JsonSerializable(typeof(ClientPluginStoreState))]
 [JsonSerializable(typeof(ClientPluginSecretsState))]
+[JsonSerializable(typeof(HtmlPreviewErrorMessageDto))]
 [JsonSerializable(typeof(DecisionApiChoiceOption))]
 [JsonSerializable(typeof(DecisionApiChoiceOption[]))]
 [JsonSerializable(typeof(DecisionApiScoreLevel))]

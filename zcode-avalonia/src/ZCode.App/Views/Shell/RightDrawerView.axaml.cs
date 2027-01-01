@@ -6,6 +6,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using ZCode.Controls.Preview;
+using ZCode.Domain.Preview;
 using ZCode.ViewModels.Shell;
 
 namespace ZCode.App.Views.Shell;
@@ -61,8 +63,15 @@ public partial class RightDrawerView : UserControl
             or nameof(MainViewModel.IsPlansPanelVisible)
             or nameof(MainViewModel.IsBackgroundPanelVisible)
             or nameof(MainViewModel.IsWorkflowsPanelVisible)
-            or nameof(MainViewModel.IsToolPanelVisible))
+            or nameof(MainViewModel.IsToolPanelVisible)
+            or nameof(MainViewModel.IsWebPreviewPanelVisible))
         {
+            if (ViewModel is { } vm
+                && (!vm.IsFileViewerPanelVisible || vm.ActiveFileTab is not { ShowHtmlPreview: true })
+                && !vm.IsWebPreviewPanelVisible)
+            {
+                HtmlPreviewRuntime.Manager?.Deactivate(null);
+            }
             ScrollActiveTabIntoView();
         }
     }
@@ -136,6 +145,31 @@ public partial class RightDrawerView : UserControl
         if (ViewModel is not { } vm) return;
         e.Handled = true;
         vm.Files.SearchCommand.Execute(null);
+    }
+
+    private void OnWebPreviewUrlKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (ViewModel is not { } vm) return;
+        e.Handled = true;
+        vm.WebPreview.NavigateCommand.Execute(null);
+    }
+
+    private void OnOpenHtmlExternalClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel?.ActiveFileTab is not { CanPreviewHtml: true } tab) return;
+        var manager = HtmlPreviewRuntime.Manager;
+        if (manager is null) return;
+
+        var doc = new HtmlPreviewDocument(
+            tab.WorkspaceRoot,
+            tab.RelativePath,
+            tab.Content,
+            tab.AllowHtmlScripts,
+            ViewModel.Layout.IsActualDarkTheme,
+            tab.PreviewRevision,
+            PreferInMemory: tab.IsDirty);
+        _ = manager.OpenInExternalBrowserAsync(doc);
     }
 
     private void OnFilePreviewKeyDown(object? sender, KeyEventArgs e)

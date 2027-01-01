@@ -79,13 +79,15 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
     {
         var reg = new ClientPluginRegistry(_storePath, _secretsPath);
 
-        // All 3 native client plugins MUST default to uninstalled & disabled on a fresh start.
+        // All 4 native client plugins MUST default to uninstalled & disabled on a fresh start.
         Assert.False(reg.IsInstalled(ClientPluginIds.SystemMonitor));
         Assert.False(reg.IsActive(ClientPluginIds.SystemMonitor));
         Assert.False(reg.IsInstalled(ClientPluginIds.ContextInsights));
         Assert.False(reg.IsActive(ClientPluginIds.ContextInsights));
         Assert.False(reg.IsInstalled(ClientPluginIds.AutonomousDecision));
         Assert.False(reg.IsActive(ClientPluginIds.AutonomousDecision));
+        Assert.False(reg.IsInstalled(ClientPluginIds.WebPreviewStudio));
+        Assert.False(reg.IsActive(ClientPluginIds.WebPreviewStudio));
 
         var changedIds = new List<string>();
         reg.PluginStateChanged += id => changedIds.Add(id);
@@ -133,6 +135,75 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
         Assert.Equal(0.50, cfg.MaxAutoApproveRiskScore, 2);
         Assert.Equal(4500, cfg.TimeoutMs);
         Assert.Equal(2, cfg.MaxConsecutiveDenies);
+    }
+
+    [Fact]
+    public void WebPreviewStudio_install_enable_disable_and_config_roundtrip()
+    {
+        var reg = new ClientPluginRegistry(_storePath, _secretsPath);
+
+        Assert.False(reg.IsInstalled(ClientPluginIds.WebPreviewStudio));
+        Assert.False(reg.IsActive(ClientPluginIds.WebPreviewStudio));
+
+        var def = reg.GetWebPreviewStudioConfig();
+        Assert.Equal(WebPreviewStudioConfig.EngineAuto, def.EnginePreference);
+        Assert.Equal(20, def.IdleRecycleSeconds);
+        Assert.True(def.AllowCdnScripts);
+        Assert.True(def.CaptureConsoleErrors);
+        Assert.Equal("http://localhost:5173", def.DefaultDevServerUrl);
+
+        var changed = new List<string>();
+        reg.PluginStateChanged += id => changed.Add(id);
+
+        reg.Install(ClientPluginIds.WebPreviewStudio);
+        Assert.True(reg.IsInstalled(ClientPluginIds.WebPreviewStudio));
+        Assert.True(reg.IsActive(ClientPluginIds.WebPreviewStudio));
+
+        reg.SetEnabled(ClientPluginIds.WebPreviewStudio, false);
+        Assert.True(reg.IsInstalled(ClientPluginIds.WebPreviewStudio));
+        Assert.False(reg.IsActive(ClientPluginIds.WebPreviewStudio));
+
+        reg.SetEnabled(ClientPluginIds.WebPreviewStudio, true);
+        Assert.True(reg.IsActive(ClientPluginIds.WebPreviewStudio));
+
+        Assert.True(reg.SaveWebPreviewStudioConfig(new WebPreviewStudioConfig
+        {
+            EnginePreference = WebPreviewStudioConfig.EngineNativeWebView,
+            IdleRecycleSeconds = 999, // must clamp to 300
+            AllowCdnScripts = false,
+            CaptureConsoleErrors = false,
+            DefaultDevServerUrl = "http://127.0.0.1:3000",
+        }, out var err));
+        Assert.Null(err);
+        Assert.Contains(ClientPluginIds.WebPreviewStudio, changed);
+
+        // Reload fresh instance from disk and verify round-trip + clamping.
+        var reloaded = new ClientPluginRegistry(_storePath, _secretsPath);
+        Assert.True(reloaded.IsActive(ClientPluginIds.WebPreviewStudio));
+        var cfg = reloaded.GetWebPreviewStudioConfig();
+        Assert.Equal(WebPreviewStudioConfig.EngineNativeWebView, cfg.EnginePreference);
+        Assert.Equal(300, cfg.IdleRecycleSeconds);
+        Assert.False(cfg.AllowCdnScripts);
+        Assert.False(cfg.CaptureConsoleErrors);
+        Assert.Equal("http://127.0.0.1:3000", cfg.DefaultDevServerUrl);
+
+        // Clamp lower bound & normalize invalid engine preference.
+        Assert.True(reloaded.SaveWebPreviewStudioConfig(new WebPreviewStudioConfig
+        {
+            EnginePreference = "unknown-engine",
+            IdleRecycleSeconds = 1,
+            AllowCdnScripts = true,
+            CaptureConsoleErrors = true,
+            DefaultDevServerUrl = "  ",
+        }));
+        var clamped = reloaded.GetWebPreviewStudioConfig();
+        Assert.Equal(WebPreviewStudioConfig.EngineAuto, clamped.EnginePreference);
+        Assert.Equal(5, clamped.IdleRecycleSeconds);
+        Assert.Equal("http://localhost:5173", clamped.DefaultDevServerUrl);
+
+        reloaded.Uninstall(ClientPluginIds.WebPreviewStudio);
+        Assert.False(reloaded.IsInstalled(ClientPluginIds.WebPreviewStudio));
+        Assert.False(reloaded.IsActive(ClientPluginIds.WebPreviewStudio));
     }
 
     [Fact]
@@ -374,18 +445,19 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
         var reg = new ClientPluginRegistry(_storePath, _secretsPath);
         using var vm = new PluginsViewModel(plugins: null, workspace: null, clientPlugins: reg);
 
-        // Fresh start: all 3 native client plugins are uninstalled and available in marketplace.
+        // Fresh start: all 4 native client plugins are uninstalled and available in marketplace.
         Assert.Equal(0, vm.InstalledUserCount);
-        Assert.Equal(3, vm.Available.Count);
+        Assert.Equal(4, vm.Available.Count);
         Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.SystemMonitor);
         Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.ContextInsights);
         Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.AutonomousDecision);
+        Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.WebPreviewStudio);
 
         // Install AutonomousDecision → moves to installed and opens inline config panel.
         var decisionEntry = vm.Available.Single(a => a.ClientPluginId == ClientPluginIds.AutonomousDecision);
         await vm.InstallEntryCommand.ExecuteAsync(decisionEntry);
         Assert.Equal(1, vm.InstalledUserCount);
-        Assert.Equal(2, vm.Available.Count);
+        Assert.Equal(3, vm.Available.Count);
         Assert.True(vm.IsDecisionConfigOpen);
         Assert.True(reg.IsActive(ClientPluginIds.AutonomousDecision));
 
@@ -398,9 +470,37 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
         var sysRow = vm.InstalledUserPlugins.Single(p => p.Id == ClientPluginIds.SystemMonitor);
         await vm.UninstallPluginCommand.ExecuteAsync(sysRow);
         Assert.Equal(1, vm.InstalledUserCount);
-        Assert.Equal(2, vm.Available.Count);
+        Assert.Equal(3, vm.Available.Count);
         Assert.Contains(vm.Available, a => a.ClientPluginId == ClientPluginIds.SystemMonitor);
         Assert.False(reg.IsActive(ClientPluginIds.SystemMonitor));
+
+        // Install WebPreviewStudio → opens inline config, rejects external dev server URL, persists valid loopback URL.
+        var webEntry = vm.Available.Single(a => a.ClientPluginId == ClientPluginIds.WebPreviewStudio);
+        await vm.InstallEntryCommand.ExecuteAsync(webEntry);
+        Assert.True(vm.IsWebPreviewConfigOpen);
+        Assert.True(reg.IsActive(ClientPluginIds.WebPreviewStudio));
+
+        vm.WebPreviewDefaultDevServerUrl = "https://example.com";
+        vm.SaveWebPreviewConfigCommand.Execute(null);
+        Assert.Equal("http://localhost:5173", reg.GetWebPreviewStudioConfig().DefaultDevServerUrl);
+
+        vm.SelectWebPreviewEngineCommand.Execute(WebPreviewStudioConfig.EngineNativeWebView);
+        vm.WebPreviewIdleRecycleSeconds = "60";
+        vm.WebPreviewAllowCdnScripts = false;
+        vm.WebPreviewCaptureConsoleErrors = true;
+        vm.WebPreviewDefaultDevServerUrl = "http://localhost:4173";
+        vm.SaveWebPreviewConfigCommand.Execute(null);
+        var savedWebCfg = reg.GetWebPreviewStudioConfig();
+        Assert.Equal(WebPreviewStudioConfig.EngineNativeWebView, savedWebCfg.EnginePreference);
+        Assert.Equal(60, savedWebCfg.IdleRecycleSeconds);
+        Assert.False(savedWebCfg.AllowCdnScripts);
+        Assert.True(savedWebCfg.CaptureConsoleErrors);
+        Assert.Equal("http://localhost:4173", savedWebCfg.DefaultDevServerUrl);
+
+        var webRow = vm.InstalledUserPlugins.Single(p => p.Id == ClientPluginIds.WebPreviewStudio);
+        await vm.UninstallPluginCommand.ExecuteAsync(webRow);
+        Assert.False(vm.IsWebPreviewConfigOpen);
+        Assert.False(reg.IsActive(ClientPluginIds.WebPreviewStudio));
     }
 
     [Fact]
@@ -420,17 +520,19 @@ public sealed class ClientPluginsAndDecisionGateTests : IDisposable
 
         await main.EnsureInitializedAsync();
 
-        // 1. All 3 native plugins are inactive by default.
+        // 1. All 4 native plugins are inactive by default.
         Assert.False(main.IsSystemMonitorActive);
         Assert.False(main.IsContextInsightsActive);
         Assert.False(main.IsAutonomousDecisionActive);
+        Assert.False(main.IsWebPreviewStudioActive);
 
         // 2. System monitor is hidden and performs zero background sampling.
         Assert.False(main.SystemMonitor.IsRunning);
 
-        // 3. Context insights is absent from CommandPalette.
+        // 3. Context insights and Web Preview are absent from CommandPalette.
         main.CommandPalette.Open();
         Assert.DoesNotContain(main.CommandPalette.Items, i => i.Title == "打开上下文洞察");
+        Assert.DoesNotContain(main.CommandPalette.Items, i => i.Title == "右侧抽屉：Web 预览");
 
         // 4. Autonomous decision gate falls back to manual approval in 0ms with 0 model calls.
         var gateResult = await main.DecisionGate.EvaluateAsync(MakeBashRequest("fresh_1", "dotnet add package Foo"));

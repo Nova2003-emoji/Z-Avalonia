@@ -11,7 +11,11 @@ using ZCode.App.Dialogs;
 using ZCode.App.Platform;
 using ZCode.App.Views;
 using ZCode.Controls;
+using ZCode.Controls.Preview;
 using ZCode.Domain.Localization;
+using ZCode.Domain.Models;
+using ZCode.Domain.Platform;
+using ZCode.Domain.Preview;
 using ZCode.Rpc;
 using ZCode.Services;
 using ZCode.Services.DeepLinks;
@@ -28,6 +32,7 @@ public partial class App : Application
     private WorkflowsWindow? _workflowsWindow;
     private INotificationService? _notifications;
     private IDisposable? _tray;
+    private HtmlPreviewLeaseManager? _htmlPreviewManager;
 
     public override void Initialize()
     {
@@ -43,6 +48,11 @@ public partial class App : Application
             StartupProbe.Log("framework-init");
 
             _composition = AppComposition.Create(logger);
+            _htmlPreviewManager = new HtmlPreviewLeaseManager(
+                _composition.HtmlPreviewServer,
+                PlatformBrowser.OpenAsync,
+                ResolveHtmlPreviewCacheDir);
+            HtmlPreviewRuntime.Configure(_htmlPreviewManager);
 
             var presenter = new DialogPresenter(() => desktop.MainWindow, logger);
             _viewModel = new MainViewModel(
@@ -105,6 +115,12 @@ public partial class App : Application
             _viewModel.ModelPickerRequested += OnModelPickerRequested;
             _viewModel.TrustRequested += OnTrustRequested;
             _viewModel.WorkflowsRequested += OnWorkflowsRequested;
+
+            ApplyWebPreviewStudioRuntimeConfig();
+            _viewModel.ClientPlugins.PluginStateChanged += OnClientPluginStateChangedForPreview;
+            _viewModel.PreviewErrorsClearRequested += OnPreviewErrorsClearRequested;
+            _viewModel.WebPreview.OpenExternalRequested += OnWebPreviewOpenExternalRequested;
+            _htmlPreviewManager.ConsoleErrorsChanged += OnHtmlPreviewConsoleErrorsChanged;
 
             var window = new MainWindow(_viewModel, _composition);
             window.FontSize = _viewModel.Layout.UiFontSize;
@@ -345,6 +361,13 @@ public partial class App : Application
             {
                 _viewModel.Layout.ThemeModeChanged -= ApplyThemeMode;
                 _viewModel.Layout.AppearanceChanged -= ApplyAppearance;
+                _viewModel.ClientPlugins.PluginStateChanged -= OnClientPluginStateChangedForPreview;
+                _viewModel.PreviewErrorsClearRequested -= OnPreviewErrorsClearRequested;
+                _viewModel.WebPreview.OpenExternalRequested -= OnWebPreviewOpenExternalRequested;
+            }
+            if (_htmlPreviewManager is not null)
+            {
+                _htmlPreviewManager.ConsoleErrorsChanged -= OnHtmlPreviewConsoleErrorsChanged;
             }
             ActualThemeVariantChanged -= OnActualThemeVariantChanged;
             _viewModel?.Dispose();
@@ -353,6 +376,7 @@ public partial class App : Application
             _workflowsWindow?.Close();
             _notifications?.Dispose();
             _notifications = null;
+            HtmlPreviewRuntime.Configure(null);
         }
         catch (Exception ex)
         {
@@ -361,13 +385,23 @@ public partial class App : Application
 
         // Best effort: process exit will close the pipe anyway, but this lets hostd shut its agent
         // down gracefully (stdin EOF → 1.8 s grace → job/process-group kill).
-        if (_composition is { } composition)
+        var htmlPreviewManager = _htmlPreviewManager;
+        _htmlPreviewManager = null;
+        var composition = _composition;
+        if (composition is not null || htmlPreviewManager is not null)
         {
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    await composition.DisposeAsync().ConfigureAwait(false);
+                    if (htmlPreviewManager is not null)
+                    {
+                        await htmlPreviewManager.DisposeAsync().ConfigureAwait(false);
+                    }
+                    if (composition is not null)
+                    {
+                        await composition.DisposeAsync().ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -379,5 +413,41 @@ public partial class App : Application
                 }
             });
         }
+    }
+
+    private void ApplyWebPreviewStudioRuntimeConfig()
+    {
+        if (_htmlPreviewManager is null || _viewModel is null) return;
+        var isActive = _viewModel.ClientPlugins.IsActive(ClientPluginIds.WebPreviewStudio);
+        var cfg = isActive ? _viewModel.ClientPlugins.GetWebPreviewStudioConfig() : null;
+        _htmlPreviewManager.ApplyStudioConfig(isActive, cfg);
+    }
+
+    private void OnClientPluginStateChangedForPreview(string pluginId)
+    {
+        if (!string.Equals(pluginId, ClientPluginIds.WebPreviewStudio, StringComparison.Ordinal)) return;
+        ApplyWebPreviewStudioRuntimeConfig();
+    }
+
+    private void OnHtmlPreviewConsoleErrorsChanged(IReadOnlyList<HtmlPreviewConsoleError> errors)
+    {
+        Dispatcher.UIThread.Post(() => _viewModel?.UpdatePreviewConsoleErrors(errors));
+    }
+
+    private void OnPreviewErrorsClearRequested() => _htmlPreviewManager?.ClearConsoleErrors();
+
+    private void OnWebPreviewOpenExternalRequested(string url)
+    {
+        _ = _htmlPreviewManager?.OpenDirectLoopbackInExternalBrowserAsync(url);
+    }
+
+    private static string ResolveHtmlPreviewCacheDir()
+    {
+        var portableRoot = Environment.GetEnvironmentVariable(PortableRuntime.PortableDirEnvVar);
+        if (!string.IsNullOrWhiteSpace(portableRoot))
+        {
+            return Path.Combine(portableRoot.Trim(), "cache", "html-preview");
+        }
+        return Path.Combine(Path.GetTempPath(), "zcode-html-preview");
     }
 }
